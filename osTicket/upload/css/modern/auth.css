@@ -547,3 +547,9 @@ body {
     font-size: 1rem;
 }
 .auth-card img.sign-in-image { display: block; margin: 0 auto; }
+.auth-card .external-auth-icon svg { display: block; }
+.auth-card a.external-sign-in:focus-visible { outline: none; }
+.auth-card a.external-sign-in:focus-visible .external-auth-box {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(0, 74, 119, .25);
+}
