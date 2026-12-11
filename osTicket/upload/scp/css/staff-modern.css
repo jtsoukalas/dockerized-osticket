@@ -1386,3 +1386,31 @@ form.form-card div[style*="margin-left:1%"] > div:first-child { padding-top: 0 !
     color: var(--st-muted);
 }
 .thread-event .type-icon::after { border-color: var(--st-bg); }
+
+/* ======================================================================
+   Ticket "custom data" tables (Ticket Details and other custom forms)
+   Same card as the info boxes above: header bar with padding, label column
+   styled like the "Status:" labels, light row dividers.
+   ====================================================================== */
+.ticket_info.custom-data thead th {
+    padding: 10px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--st-border);
+    background: #f8fafc;
+    color: var(--st-text);
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+}
+table.ticket_info.custom-data > tbody > tr > td {
+    padding: 9px 16px;
+    border-top: 0;
+    border-bottom: 1px solid #eef2f7;
+    vertical-align: middle;
+}
+table.ticket_info.custom-data > tbody > tr:last-child > td { border-bottom: 0; }
+table.ticket_info.custom-data > tbody > tr > td:first-child {
+    color: var(--st-muted);
+    font-size: 12px;
+    font-weight: 600;
+}
