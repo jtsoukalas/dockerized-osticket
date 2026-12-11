@@ -175,6 +175,37 @@ class Issue {
         return $worst;
     }
 
+    /* ---- public (customer facing) ---- */
+
+    /** Latest public update of an issue, or null */
+    static function latestPublicUpdate($issueId) {
+        return self::row(sprintf("SELECT * FROM %s WHERE issue_id=%d AND is_public=1 ORDER BY created DESC, id DESC LIMIT 1",
+            self::t('issue_update'), (int)$issueId));
+    }
+
+    /** Issues for the public status page: active first, then recently resolved */
+    static function publicIssues($resolvedDays=14, $limit=10) {
+        $active = self::rows("SELECT * FROM ".self::t('issue')." WHERE stage <> 'resolved' ORDER BY updated DESC");
+        $recent = self::rows(sprintf("SELECT * FROM %s WHERE stage = 'resolved' AND resolved >= DATE_SUB(NOW(), INTERVAL %d DAY)
+            ORDER BY resolved DESC LIMIT %d", self::t('issue'), (int)$resolvedDays, (int)$limit));
+        return array($active, $recent);
+    }
+
+    /** Per-day worst severity for the last $days days (for the status bar) */
+    static function dailyHealth($days=30) {
+        $rank = array('info'=>1, 'minor'=>2, 'major'=>3, 'critical'=>4);
+        $out = array();
+        for ($i = $days - 1; $i >= 0; $i--)
+            $out[date('Y-m-d', strtotime("-$i day"))] = 0;
+        $rows = self::rows(sprintf("SELECT severity, DATE(created) d0, DATE(COALESCE(resolved, NOW())) d1 FROM %s
+            WHERE COALESCE(resolved, NOW()) >= DATE_SUB(CURDATE(), INTERVAL %d DAY)", self::t('issue'), (int)$days));
+        foreach ($rows as $r)
+            foreach ($out as $day => $v)
+                if ($day >= $r['d0'] && $day <= $r['d1'])
+                    $out[$day] = max($out[$day], $rank[$r['severity']] ?? 1);
+        return $out;
+    }
+
     static function stageLabel($k)    { return __(self::$stages[$k] ?? $k); }
     static function severityLabel($k) { return __(self::$severities[$k] ?? $k); }
     static function stateLabel($k)    { return __(self::$states[$k] ?? $k); }
