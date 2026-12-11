@@ -294,3 +294,36 @@ button[type="submit"]:active,
 }
 /* Cloudflare Turnstile widget (optional, see the Turnstile plugin) */
 .login-turnstile { display: flex; justify-content: center; margin: 4px 0 14px; min-height: 0; }
+
+/* External sign-in (OAuth2 / OpenID Connect, e.g. Keycloak) */
+.external-auth a.external-sign-in { display: block; text-decoration: none; }
+.external-auth .external-auth-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 11px 14px;
+    border: 1px solid rgba(0,0,0,0.15);
+    border-radius: 8px;
+    background: #fff;
+    color: #1e293b;
+    font-weight: 600;
+    transition: background .2s, border-color .2s;
+}
+.external-auth a.external-sign-in:hover .external-auth-box { background: #f1f5f9; border-color: rgba(0,0,0,0.3); }
+.external-auth .external-auth-icon,
+.external-auth .external-auth-name {
+    display: inline;
+    width: auto;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    line-height: 1.2;
+    font-size: 14px;
+}
+.external-auth .external-auth-icon svg { display: block; }
+.external-auth a.external-sign-in:focus-visible { outline: none; }
+.external-auth a.external-sign-in:focus-visible .external-auth-box {
+    border-color: #f97316;
+    box-shadow: 0 0 0 3px rgba(249, 115, 22, .3);
+}

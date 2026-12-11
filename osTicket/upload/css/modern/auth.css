@@ -498,3 +498,60 @@ body {
 }
 /* Cloudflare Turnstile widget (optional, see the Turnstile plugin) */
 .login-turnstile { display: flex; justify-content: center; margin: 4px 0 16px; min-height: 0; }
+/* External sign-in (OAuth2 / OpenID Connect, e.g. Keycloak) */
+.auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 1.5rem 0 1.25rem;
+    color: #718096;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+}
+.auth-divider::before,
+.auth-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #e2e8f0;
+}
+.auth-card .external-auth + .external-auth { margin-top: 10px; }
+.auth-card a.external-sign-in {
+    display: block;
+    text-decoration: none;
+}
+.auth-card .external-auth-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: #1a202c;
+    font-weight: 600;
+    transition: background .2s, border-color .2s;
+}
+.auth-card a.external-sign-in:hover .external-auth-box {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+}
+.auth-card .external-auth-icon,
+.auth-card .external-auth-name {
+    display: inline;
+    width: auto;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    line-height: 1.2;
+    font-size: 1rem;
+}
+.auth-card img.sign-in-image { display: block; margin: 0 auto; }
+.auth-card .external-auth-icon svg { display: block; }
+.auth-card a.external-sign-in:focus-visible { outline: none; }
+.auth-card a.external-sign-in:focus-visible .external-auth-box {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(0, 74, 119, .25);
+}
