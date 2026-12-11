@@ -1083,3 +1083,15 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
     display: flex;
     gap: 8px;
 }
+
+/* ---- Compact search card ------------------------------------------------ */
+#content #basic_search,
+.views-main #basic_search { padding: 6px 10px; margin-bottom: 10px; }
+#content #basic_search .attached.input { flex: 1 1 200px; max-width: 360px; }
+#content #basic_search .attached.input input[type=text],
+#content #basic_search .attached.input input[type=search] { height: 30px; font-size: 13px; padding: 0 10px; }
+#content #basic_search .attached.input button.attached.button { height: 30px; width: 36px; }
+#content #basic_search .attached.input button i { font-size: 13px; }
+#content #basic_search form > a { font-size: 12.5px; }
+#content #basic_search .action-button,
+#content #basic_search .action-button.muted { height: 30px; padding: 0 10px; font-size: 13px; line-height: 28px; }
