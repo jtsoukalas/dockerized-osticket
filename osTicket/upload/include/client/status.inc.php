@@ -6,7 +6,7 @@ $sevName = array(0 => __('No issues'), 1 => __('Informational'), 2 => __('Minor'
 
 $flash = function() use ($h, &$notice, &$error) {
     if ($notice) echo '<div class="status-flash ok" role="status">'.$h($notice).'</div>';
-    if ($error) echo '<div class="status-flash err" role="alert">'.$h($error).'</div>';
+    if ($error && $GLOBALS['a'] != 'subscribe') echo '<div class="status-flash err" role="alert">'.$h($error).'</div>';
 };
 $ago = function($ts) {
     if (!$ts) return '';
@@ -33,10 +33,10 @@ $subscribeForm = function($issueId=0) use ($h) { $fid = 'sub-email-'.(int) $issu
         <?php csrf_token(); ?>
         <input type="hidden" name="a" value="subscribe">
         <input type="hidden" name="issue" value="<?php echo (int) $issueId; ?>">
-        <label for="<?php echo $fid; ?>"><?php echo $issueId ? __('Get emailed about this issue') : __('Subscribe to updates by email'); ?></label>
+        <label for="<?php echo $fid; ?>"><?php echo $issueId ? __('Get emailed about this issue') : __('Email address'); ?></label>
         <?php if (!$issueId && ($svcs = Issue::services())) { ?>
         <fieldset class="status-sub-services">
-            <legend><?php echo __('Which services? Leave all unticked for everything.'); ?></legend>
+            <legend><?php echo __('Which services? Leave all unticked to follow everything.'); ?></legend>
             <?php foreach ($svcs as $sv) { ?>
                 <label><input type="checkbox" name="services[]" value="<?php echo (int) $sv['id']; ?>"> <?php echo $h($sv['name']); ?></label>
             <?php } ?>
@@ -152,7 +152,7 @@ else { // overview
             <h1 class="state-<?php echo $h($overall); ?>"><?php echo $h($title[$overall]); ?></h1>
             <?php if ($updated) { ?><p><?php echo sprintf(__('Last updated %s'), $h($ago($updated))); ?></p><?php } ?>
         </div>
-        <a class="hero-subscribe" href="#subscribe"><?php echo $icon('bell'); ?> <?php echo __('Subscribe to Updates'); ?></a>
+        <a class="hero-subscribe" href="#subscribe" data-open-subscribe><?php echo $icon('bell'); ?> <?php echo __('Subscribe to Updates'); ?></a>
     </div>
 
     <h2 class="status-h2"><?php echo __('90-Day Status Timeline'); ?></h2>
@@ -214,6 +214,30 @@ else { // overview
         <?php if (!$history) echo '<p class="status-empty">'.__('No resolved incidents in this period.').'</p>'; ?>
     </div>
 
-    <div class="status-card" id="subscribe"><?php $subscribeForm(0); ?></div>
+    <dialog id="subscribe-dialog" class="status-dialog" aria-labelledby="sub-title"<?php if ($a == 'subscribe' && $error) echo ' data-open="1"'; ?>>
+        <div class="dlg-inner" id="subscribe">
+            <div class="dlg-head">
+                <h2 id="sub-title"><?php echo __('Subscribe to updates'); ?></h2>
+                <button type="button" class="dlg-close" data-close aria-label="<?php echo __('Close'); ?>">&times;</button>
+            </div>
+            <p class="dlg-sub"><?php echo __('We will email you when something changes. You confirm your address first, and every message has an unsubscribe link.'); ?></p>
+            <?php if ($error && $a == 'subscribe') echo '<div class="status-flash err" role="alert">'.$h($error).'</div>'; ?>
+            <?php $subscribeForm(0); ?>
+        </div>
+    </dialog>
+    <noscript><style>#subscribe-dialog{display:block;position:static;margin:0 auto 36px;max-width:none;box-shadow:none}.dlg-close{display:none}</style></noscript>
+    <script>
+    (function () {
+        var d = document.getElementById('subscribe-dialog');
+        if (!d || !d.showModal) return;
+        [].forEach.call(document.querySelectorAll('[data-open-subscribe]'), function (b) {
+            b.addEventListener('click', function (e) { e.preventDefault(); d.showModal(); });
+        });
+        d.querySelector('[data-close]').addEventListener('click', function () { d.close(); });
+        // a click on the dimmed area (the dialog box itself, outside its content) closes it
+        d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+        if (d.dataset.open) d.showModal();
+    })();
+    </script>
 <?php } ?>
 </div>

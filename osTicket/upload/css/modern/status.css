@@ -171,3 +171,32 @@
 }
 .status-page > p > a { color: #1d4ed8; text-decoration: none; font-weight: 500; display: inline-block; padding: 8px 0; }
 .status-page > p > a:hover { text-decoration: underline; }
+
+/* ---- subscribe pop-up ------------------------------------------------- */
+.status-dialog {
+    width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; padding: 0;
+    border: 0; border-radius: 18px; color: #111827; background: #fff; box-shadow: 0 24px 60px rgba(15, 23, 42, .35);
+}
+.status-dialog::backdrop { background: rgba(15, 23, 42, .55); }
+.status-dialog[open] { animation: dlg-in .18s ease-out; }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .status-dialog[open] { animation: none; } }
+.dlg-inner { padding: 22px 24px 24px; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dlg-head h2 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.dlg-close { width: 44px; height: 44px; margin: -8px -10px 0 0; border: 0; border-radius: 10px; background: transparent; color: #4b5563; font-size: 1.8rem; line-height: 1; cursor: pointer; }
+.dlg-close:hover { background: #f3f4f6; color: #111827; }
+.dlg-sub { margin: 6px 0 16px; color: #4b5563; font-size: .92rem; }
+.status-dialog .status-sub-services { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.status-dialog .status-sub-services legend { grid-column: 1 / -1; margin-bottom: 4px; }
+.status-dialog .status-sub-services label {
+    display: flex; align-items: center; gap: 10px; margin: 0; min-height: 44px; padding: 0 12px;
+    border: 1px solid #d1d5db; border-radius: 10px; cursor: pointer;
+}
+.status-dialog .status-sub-services label:hover { background: #f9fafb; }
+.status-dialog .status-sub-services label:has(input:checked) { border-color: #1d4ed8; background: #eff6ff; }
+.status-dialog .status-sub-services input { width: 18px; height: 18px; flex: none; }
+.status-dialog .status-subscribe .row { flex-direction: column; }
+.status-dialog .status-subscribe button { width: 100%; }
+.status-dialog .status-flash { margin: 0 0 14px; }
+@media (min-width: 481px) { .status-dialog .status-subscribe .row { flex-direction: row; } .status-dialog .status-subscribe button { width: auto; } }
