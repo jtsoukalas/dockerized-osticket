@@ -35,6 +35,7 @@ else
                 <input id="ticketno" type="text" name="lticket" placeholder="<?php echo __('e.g. 051243'); ?>"
                     value="<?php echo $ticketid; ?>" class="nowarn">
             </div>
+            <?php Signal::send('login.challenge.render', 'client'); ?>
             <button type="submit" class="btn-primary"><?php echo $button; ?></button>
         </form>
     </div>

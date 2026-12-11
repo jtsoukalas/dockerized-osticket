@@ -325,3 +325,6 @@ button[type="submit"]:active,
     border-color: #f97316;
     box-shadow: 0 0 0 3px rgba(249, 115, 22, .3);
 }
+
+/* Cloudflare Turnstile widget (optional, see the Turnstile plugin) */
+.login-turnstile { display: flex; justify-content: center; margin: 4px 0 14px; min-height: 0; }
