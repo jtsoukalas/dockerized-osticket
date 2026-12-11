@@ -1707,3 +1707,95 @@ html[data-theme="dark"] .required { color: #f87171; }
 html[data-theme="dark"] .select2-results [style*="background-color"],
 html[data-theme="dark"] .select2-selection [style*="background-color"],
 html[data-theme="dark"] .select2-selection__rendered [style*="background-color"] { color: #1e293b; }
+
+/* ======================================================================
+   Issues & system status
+   ====================================================================== */
+.issues-page { max-width: 1100px; }
+.issues-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.issues-head h2 { margin: 0; }
+.issues-tabs { display: flex; gap: 6px; align-items: center; }
+.issues-tabs a {
+    padding: 7px 14px; border-radius: 8px; color: var(--st-muted); font-weight: 500; text-decoration: none;
+}
+.issues-tabs a:hover { background: var(--st-hover); color: var(--st-text); }
+.issues-tabs a.active { background: var(--st-sel); color: var(--st-primary); font-weight: 600; }
+.issues-tabs a.button-link { border: 1px solid var(--st-border-strong); background: var(--st-card); color: var(--st-text); }
+
+.issue-card {
+    margin: 0 0 16px; padding: 16px 18px; border: 1px solid var(--st-border);
+    border-radius: var(--st-radius); background: var(--st-card); box-shadow: var(--st-shadow);
+}
+.issue-card h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; color: var(--st-text); }
+.issue-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.issue-title-row h3 { font-size: 18px; }
+
+.issue-banner {
+    margin: 0 0 16px; padding: 14px 18px; border-radius: var(--st-radius); font-weight: 600; font-size: 15px;
+    border: 1px solid transparent;
+}
+.issue-banner.state-operational { background: #dcfce7; border-color: #86efac; color: #14532d; }
+.issue-banner.state-degraded    { background: #fef3c7; border-color: #fcd34d; color: #78350f; }
+.issue-banner.state-outage      { background: #fee2e2; border-color: #fca5a5; color: #7f1d1d; }
+
+.issue-badge {
+    display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--st-chip); color: var(--st-text); white-space: nowrap;
+}
+.issue-badge.stage-investigating { background: #fee2e2; color: #991b1b; }
+.issue-badge.stage-in_progress   { background: #ffedd5; color: #9a3412; }
+.issue-badge.stage-monitoring    { background: #dbeafe; color: #1e40af; }
+.issue-badge.stage-resolved      { background: #dcfce7; color: #166534; }
+.issue-badge.sev-critical { background: #7f1d1d; color: #fff; }
+.issue-badge.sev-major    { background: #fecaca; color: #7f1d1d; }
+.issue-badge.sev-minor    { background: #fef3c7; color: #78350f; }
+.issue-badge.sev-info     { background: #e0e7ff; color: #3730a3; }
+.issue-badge.internal     { background: #fef9c3; color: #713f12; }
+.issue-badge.state-operational { background: #dcfce7; color: #166534; }
+.issue-badge.state-degraded    { background: #fef3c7; color: #78350f; }
+.issue-badge.state-outage      { background: #fee2e2; color: #991b1b; }
+
+.issue-table { width: 100%; border-collapse: collapse; }
+.issue-table th { text-align: left; color: var(--st-muted); font-size: 12px; font-weight: 600; padding: 6px 10px; border-bottom: 1px solid var(--st-border); }
+.issue-table td { padding: 10px; border-bottom: 1px solid var(--st-line); vertical-align: middle; }
+.issue-table tr:last-child td { border-bottom: 0; }
+.issue-table td.right { text-align: right; }
+.issue-table select.state-operational { border-color: #86efac; }
+.issue-table select.state-degraded { border-color: #fcd34d; }
+.issue-table select.state-outage { border-color: #fca5a5; }
+form.inline { display: inline; margin: 0; }
+.link-button { border: 0; background: none; color: var(--st-muted); cursor: pointer; padding: 4px 6px; }
+.link-button:hover { color: #dc2626; }
+
+.issue-form label { display: block; margin: 0 0 12px; font-weight: 600; color: var(--st-text); }
+.issue-form label input[type=text], .issue-form label textarea, .issue-form textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 5px; max-width: none; }
+.issue-form label.check, .issue-services label.check { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; margin: 0 14px 6px 0; }
+.issue-services { border: 0; padding: 0; margin: 0 0 12px; }
+.issue-services legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
+.issue-actions, .issue-update-row { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.issue-update-row label { margin: 0; }
+.issue-update-row .action-button { margin-left: auto; }
+.issue-inline-add { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.issue-inline-add input[type=text] { flex: 1 1 220px; }
+.issue-affected { margin-top: 10px; color: var(--st-muted); }
+.issue-chip { display: inline-block; margin: 0 4px; padding: 2px 9px; border-radius: 999px; background: var(--st-sel); color: var(--st-primary); font-size: 12px; font-weight: 600; }
+
+.issue-timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--st-border); }
+.issue-timeline li { position: relative; padding: 0 0 18px 16px; }
+.issue-timeline li::before {
+    content: ""; position: absolute; left: -22px; top: 4px; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--st-primary-solid); border: 2px solid var(--st-card);
+}
+.issue-timeline li.internal::before { background: #ca8a04; }
+.issue-timeline .meta { color: var(--st-muted); font-size: 12.5px; margin-bottom: 4px; }
+.issue-timeline .body { color: var(--st-text); line-height: 1.5; }
+.issue-timeline li.internal .body { background: var(--st-note-bg); border: 1px solid var(--st-note-bd); border-radius: 6px; padding: 8px 10px; }
+
+html[data-theme="dark"] .issue-banner.state-operational { background: #14341f; border-color: #1e6b3a; color: #bbf7d0; }
+html[data-theme="dark"] .issue-banner.state-degraded    { background: #3a2f14; border-color: #7a5d12; color: #fde68a; }
+html[data-theme="dark"] .issue-banner.state-outage      { background: #3b1717; border-color: #8a2a2a; color: #fecaca; }
+html[data-theme="dark"] .issue-badge.internal { color: #fde68a; background: #3a3414; }
+button.link-button[type="submit"], .issue-table button.link-button {
+    background: transparent !important; border: 0 !important; color: var(--st-muted); box-shadow: none; padding: 4px 8px;
+}
+button.link-button[type="submit"]:hover { color: #dc2626; background: transparent !important; }

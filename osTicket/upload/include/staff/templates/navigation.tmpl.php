@@ -7,7 +7,7 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
         static $tabIcons = array(
             'dashboard' => 'icon-dashboard', 'users' => 'icon-group',
             'tasks' => 'icon-tasks', 'tickets' => 'icon-inbox',
-            'kbase' => 'icon-book', 'apps' => 'icon-th-large',
+            'kbase' => 'icon-book', 'issues' => 'icon-warning-sign', 'apps' => 'icon-th-large',
             'settings' => 'icon-cog', 'manage' => 'icon-wrench',
             'emails' => 'icon-envelope', 'staff' => 'icon-user',
         );

@@ -139,6 +139,7 @@ class StaffNav {
             $this->tabs['tickets'] = array('desc'=>__('Tickets'),'href'=>'tickets.php','title'=>__('Ticket Queue'));
 
             $this->tabs['kbase'] = array('desc'=>__('Knowledgebase'),'href'=>'kb.php','title'=>__('Knowledgebase'));
+            $this->tabs['issues'] = array('desc'=>__('Issues'),'href'=>'issues.php','title'=>__('Issues & System Status'));
             if (!is_null($this->getRegisteredApps()))
                 $this->tabs['apps']=array('desc'=>__('Applications'),'href'=>'apps.php','title'=>__('Applications'));
         }
@@ -161,6 +162,10 @@ class StaffNav {
                     $subnav[]=array('desc'=>__('Dashboard'),'href'=>'dashboard.php','iconclass'=>'logs');
                     $subnav[]=array('desc'=>__('Agent Directory'),'href'=>'directory.php','iconclass'=>'teams');
                     $subnav[]=array('desc'=>__('My Profile'),'href'=>'profile.php','iconclass'=>'users');
+                    break;
+                case 'issues':
+                    $subnav[] = array('desc' => __('Issues'), 'href' => 'issues.php', 'iconclass' => 'logs');
+                    $subnav[] = array('desc' => __('Services'), 'href' => 'issues.php?a=services', 'iconclass' => 'departments');
                     break;
                 case 'users':
                     $subnav[] = array('desc' => __('User Directory'), 'href' => 'users.php', 'iconclass' => 'teams');
