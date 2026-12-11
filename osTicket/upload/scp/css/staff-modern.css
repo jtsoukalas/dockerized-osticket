@@ -722,3 +722,124 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
     border-radius: var(--st-radius);
     background: #f8fafc;
 }
+
+/* ======================================================================
+   Phase 4: generic lists, search bars and settings/forms
+   ====================================================================== */
+
+/* Search bar above lists on every page (the ticket list overrides below) */
+#content #basic_search {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+}
+
+/* Generic list tables (users, help topics, agents, logs, ...) */
+#content table.list:not(.queue) {
+    width: 100%;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+}
+#content table.list:not(.queue) caption {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--st-border);
+    border-radius: var(--st-radius) var(--st-radius) 0 0;
+    background: #f8fafc;
+    color: var(--st-text);
+    font-size: 14px;
+}
+#content table.list:not(.queue) thead td,
+#content table.list:not(.queue) thead th {
+    padding: 10px 8px;
+    border: 0;
+    border-bottom: 1px solid var(--st-border);
+    background: #f8fafc;
+    color: var(--st-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+}
+#content table.list:not(.queue) thead th a,
+#content table.list:not(.queue) thead th a.asc,
+#content table.list:not(.queue) thead th a.desc {
+    color: var(--st-muted);
+    background-color: transparent;
+}
+#content table.list:not(.queue) thead th.sorted,
+#content table.list:not(.queue) thead th:has(a.asc),
+#content table.list:not(.queue) thead th:has(a.desc) { background: #eef2ff; }
+#content table.list:not(.queue) tbody td,
+#content table.list:not(.queue) tbody tr:nth-child(2n+1) td {
+    padding: 10px 8px;
+    border: 0;
+    border-bottom: 1px solid #eef2f7;
+    background: var(--st-card);
+    vertical-align: middle;
+}
+#content table.list:not(.queue) tbody tr:hover td,
+#content table.list:not(.queue) tbody tr:nth-child(2n+1):hover td { background: #f1f5ff; }
+#content table.list:not(.queue) tbody tr:last-child td { border-bottom: 0; }
+#content table.list:not(.queue) tfoot td {
+    padding: 10px 12px;
+    border: 0;
+    border-top: 1px solid var(--st-border);
+    background: #f8fafc;
+    color: var(--st-muted);
+    font-size: 12px;
+}
+
+/* Settings / edit forms: sections as cards */
+#content table.form_table {
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+    margin-bottom: 16px;
+}
+#content table.form_table th,
+#content table.form_table div.section-break {
+    padding: 10px 12px;
+    border: 0;
+    border-top: 1px solid var(--st-border);
+    background: #f8fafc;
+    color: var(--st-text);
+    font-style: normal;
+}
+#content table.form_table > thead:first-child > tr:first-child > th,
+#content table.form_table > tbody:first-child > tr:first-child > th {
+    border-top: 0;
+    border-radius: var(--st-radius) var(--st-radius) 0 0;
+}
+#content table.form_table th h4 { font-size: 14px; font-weight: 600; color: var(--st-text); margin: 0; }
+#content table.form_table th em { font-style: normal; color: var(--st-muted); font-weight: 400; }
+#content table.form_table td {
+    padding: 8px 12px;
+    border-bottom: 1px solid #eef2f7;
+}
+#content table.form_table tr:last-child > td { border-bottom: 0; }
+#content table.form_table td:first-child { color: var(--st-text); }
+#content table.form_table td em,
+#content table.form_table .faded { color: var(--st-muted); }
+
+/* Dialogs */
+.dialog {
+    border-radius: 12px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, .35);
+}
+.dialog h3 { color: var(--st-text); }
+
+/* Page headings */
+#content h2 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+
+/* Header rows whose first cell does not span the whole table (help topics) */
+#content table.list:not(.queue) thead { background: #f8fafc; }
