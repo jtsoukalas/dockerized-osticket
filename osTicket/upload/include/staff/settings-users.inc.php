@@ -136,6 +136,14 @@ if(!defined('OSTADMININC') || !$thisstaff || !$thisstaff->isAdmin() || !$config)
               <i class="help-tip icon-question-sign" href="#client_session_timeout"></i>
             </td>
         </tr>
+        <tr><td><?php echo __('User Session Lifetime'); ?>:</td>
+            <td>
+              <input type="text" name="client_session_max_lifetime" size=6 value="<?php echo Format::htmlchars($config['client_session_max_lifetime']); ?>">
+              <?php echo __('minutes'); ?> <em><?php echo __('(0 to disable)'); ?></em>.
+              <i class="help-tip icon-question-sign" href="#client_session_max_lifetime"></i>
+              &nbsp;<font class="error"><?php echo $errors['client_session_max_lifetime']; ?></font>
+            </td>
+        </tr>
         <tr><td><?php echo __('Authentication Token'); ?>:</td>
             <td><input type="checkbox" name="allow_auth_tokens" <?php
                 if ($config['allow_auth_tokens'])

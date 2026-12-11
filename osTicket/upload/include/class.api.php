@@ -474,6 +474,12 @@ class ApiJsonDataParser extends JsonDataParser {
                 // Allow message specified in RFC 2397 format
                 $data = Format::strip_emoticons(Format::parseRfc2397($value, 'utf-8'));
 
+                // Plain string sent with "format": "html"
+                if (strncmp((string)$value, 'data:', 5)
+                        && isset($current['format'])
+                        && !strcasecmp($current['format'], 'html'))
+                    $data['type'] = 'text/html';
+
                 if (isset($data['type']) && $data['type'] == 'text/html')
                     $value = new HtmlThreadEntryBody($data['data']);
                 else
@@ -481,6 +487,14 @@ class ApiJsonDataParser extends JsonDataParser {
 
             } else if ($key == "attachments") {
                 foreach ($value as &$info) {
+                    // Structured format: {"name", "type", "data", "encoding"}
+                    if (is_array($info) && isset($info['name'], $info['data'])) {
+                        if (isset($info['encoding']) && !strcasecmp($info['encoding'], 'base64'))
+                            $info['data'] = base64_decode($info['data'], true);
+                        unset($info['encoding']);
+                        continue;
+                    }
+                    // Legacy format: {"filename": "data:<type>;base64,<data>"}
                     $data = reset($info);
                     # PHP5: fopen("data://$data[5:]");
                     $contents = Format::parseRfc2397($data, 'utf-8', false);

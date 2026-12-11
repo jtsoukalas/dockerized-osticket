@@ -72,7 +72,9 @@ if (!$thisstaff || !$thisstaff->getId() || !$thisstaff->isValid()) {
     if (isset($_SESSION['_staff']['auth']['msg'])) {
         $msg = $_SESSION['_staff']['auth']['msg'];
         unset($_SESSION['_staff']['auth']['msg']);
-    } elseif ($thisstaff && !$thisstaff->isValid())
+    } elseif ($thisstaff && $thisstaff->isSessionLifetimeExceeded())
+        $msg = __('Session expired, please log in again');
+    elseif ($thisstaff && !$thisstaff->isValid())
         $msg = __('Session timed out due to inactivity');
     else
         $msg = __('Authentication Required');
