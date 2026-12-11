@@ -1,6 +1,15 @@
 # osTicket helpdesk software - Community Edition
 # http://osticket.com
 
+# Security headers (needs mod_headers; silently skipped if it is not enabled)
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    # setifempty: pages that set their own policy (e.g. email-change.php) win
+    Header always setifempty Referrer-Policy "strict-origin-when-cross-origin"
+    Header always setifempty Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+    Header unset X-Powered-By
+</IfModule>
+
 # Enable RewriteEngine
 RewriteEngine On
 RewriteBase /
