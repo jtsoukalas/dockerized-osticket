@@ -32,6 +32,12 @@ else
 
 $suggest_pwreset = false;
 
+// Message left by an external sign-in (OAuth2) that failed
+if (!$_POST && !empty($_SESSION['_client']['auth']['msg'])) {
+    $errors['err'] = $_SESSION['_client']['auth']['msg'];
+    unset($_SESSION['_client']['auth']['msg']);
+}
+
 // Check the CSRF token, and ensure that future requests will have to use a
 // different CSRF token. This will help ward off both parallel and serial
 // brute force attacks, because new tokens will have to be requested for
