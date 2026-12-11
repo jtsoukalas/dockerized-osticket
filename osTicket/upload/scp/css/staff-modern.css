@@ -1,0 +1,305 @@
+/* staff-modern.css - Staff/Admin panel shell (phase 1).
+ *
+ * Loaded after scp.css. Restyles the page frame only: design tokens, a left
+ * navigation rail, a top bar and a full-width content area. It does not touch
+ * the markup of individual pages, so PJAX, plugins and old pages keep working.
+ * To disable the new look, remove the <link> to this file in
+ * include/staff/header.inc.php.
+ */
+
+:root {
+    --st-rail-w: 96px;
+    --st-top-h: 56px;
+
+    --st-navy: #0b2a5b;
+    --st-navy-hover: #14407f;
+    --st-navy-active: #1e40af;
+    --st-on-navy: #c7d4ee;
+
+    --st-bg: #f1f5f9;
+    --st-card: #ffffff;
+    --st-border: #dbe3ee;
+    --st-text: #1e293b;
+    --st-muted: #475569;
+    --st-primary: #1e40af;
+    --st-accent: #d97706;
+
+    --st-radius: 8px;
+    --st-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 3px rgba(15, 23, 42, .06);
+    --st-font: "Inter", "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body {
+    background: var(--st-bg);
+    color: var(--st-text);
+    font-family: var(--st-font);
+    letter-spacing: 0;
+}
+
+/* ---- Frame -------------------------------------------------------------- */
+
+#container {
+    width: auto;
+    margin: 0 0 0 var(--st-rail-w);
+    padding: 0;
+}
+
+#header {
+    position: sticky;
+    top: 0;
+    z-index: 150;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-direction: row-reverse;
+    height: var(--st-top-h);
+    padding: 0 24px;
+    border: 0;
+    border-bottom: 1px solid var(--st-border);
+    background: var(--st-card);
+    box-shadow: none;
+}
+
+#logo {
+    display: flex;
+    align-items: center;
+    height: var(--st-top-h);
+    max-width: 320px;
+    padding: 0;
+}
+#logo img {
+    max-height: 36px;
+    max-width: 220px;
+}
+#logo .valign-helper { display: none; }
+
+#header p#info {
+    float: none;
+    margin: 0;
+    padding: 0;
+    max-width: none;
+    background: none;
+    border: 0;
+    color: var(--st-muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+#header p#info a {
+    display: inline-block;
+    padding: 6px 8px;
+    border-radius: 6px;
+    color: var(--st-primary);
+    font-weight: 500;
+}
+#header p#info a:hover {
+    background: var(--st-bg);
+    text-decoration: none;
+}
+
+/* ---- Navigation rail ---------------------------------------------------- */
+
+#nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 200;
+    width: var(--st-rail-w);
+    height: auto;
+    margin: 0;
+    padding: 12px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border: 0;
+    background: var(--st-navy);
+    line-height: 1.2;
+    white-space: normal;
+    box-sizing: border-box;
+}
+
+#nav > li,
+#nav > li.active,
+#nav > li.inactive {
+    display: block;
+    position: relative;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    margin: 0 8px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--st-radius);
+    background: transparent;
+    box-shadow: none;
+    text-align: center;
+}
+#nav > li + li { margin-left: 8px; }
+
+#nav > li > a,
+#nav > li.inactive > a,
+#nav > li.active > a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 10px 4px 8px;
+    border-radius: var(--st-radius);
+    color: var(--st-on-navy);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.15;
+    overflow-wrap: break-word;
+    text-decoration: none;
+    transition: background-color .15s ease, color .15s ease;
+}
+#nav > li > a > i {
+    font-size: 20px;
+    line-height: 1;
+    width: auto;
+}
+
+#nav > li.inactive:hover > a,
+#nav > li > a:focus-visible {
+    background: var(--st-navy-hover);
+    color: #fff;
+}
+#nav > li.active > a {
+    background: var(--st-navy-active);
+    color: #fff;
+    font-weight: 600;
+}
+#nav > li > a:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+}
+
+/* Fly-out submenu for the inactive tabs (opens to the right of the rail) */
+#nav li.inactive > ul {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 6px);
+    width: 230px;
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+}
+/* Bridge the gap so the menu does not close while the pointer crosses it */
+#nav li.inactive > ul::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -8px;
+    width: 8px;
+}
+#nav .inactive li a {
+    display: block;
+    padding: 8px 10px;
+    border-radius: 6px;
+    color: var(--st-text);
+    font-size: 13px;
+    line-height: 1.3;
+    text-align: left;
+    background-position: -9999px 0;
+}
+#nav .inactive li a:hover {
+    background: var(--st-bg);
+    color: var(--st-primary);
+    text-decoration: none;
+}
+
+/* ---- Sub navigation (queues / section links) ---------------------------- */
+
+#customQ_nav,
+nav#sub_nav_wrap {
+    margin: 0;
+}
+
+#sub_nav {
+    height: auto;
+    min-height: 44px;
+    padding: 0 24px;
+    border: 0;
+    border-bottom: 1px solid var(--st-border);
+    background: var(--st-card);
+    line-height: 44px;
+}
+#sub_nav > li > a,
+#customQ_nav .jb-overflowmenu-menu-primary li.item > a {
+    color: var(--st-muted);
+    font-weight: 500;
+}
+#sub_nav > li > a:hover,
+#customQ_nav .jb-overflowmenu-menu-primary li.item:hover > a {
+    color: var(--st-primary);
+}
+#sub_nav a.active,
+#sub_nav li.active > a {
+    color: var(--st-primary);
+    font-weight: 600;
+}
+#customQ_nav .jb-overflowmenu-menu-primary li.item:hover {
+    padding: 3px 6px 4px;
+    border: 0;
+    background: var(--st-bg);
+    border-radius: 6px;
+}
+
+/* ---- Content ------------------------------------------------------------ */
+
+/* scp.css and many templates hard-code a 940-960px page; let it fill the column */
+.jb-overflowmenu { width: 100%; }
+#content table[width="940"],
+#content table.list,
+#content table.form_table,
+#content table.dashboard-stats {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+#content {
+    margin: 0;
+    padding: 20px 24px 32px;
+    border: 0;
+    background: var(--st-bg);
+}
+
+#content > h1,
+#content h2 {
+    color: var(--st-text);
+}
+
+#footer {
+    padding: 16px 24px;
+    color: var(--st-muted);
+}
+
+/* Banners sit above the top bar, inside the content column */
+#error_bar, #warning_bar, #notice_bar {
+    border-radius: 0;
+}
+
+/* ---- Small screens: rail collapses to a top strip ----------------------- */
+
+@media (max-width: 760px) {
+    #container { margin-left: 0; }
+    #nav {
+        position: static;
+        width: auto;
+        flex-direction: row;
+        overflow-x: auto;
+        padding: 6px;
+    }
+    #nav > li, #nav > li.active, #nav > li.inactive { margin: 0 2px; min-width: 72px; }
+    #nav li.inactive > ul { display: none; }
+    #header { padding: 0 12px; }
+    #content { padding: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #nav > li > a { transition: none; }
+}

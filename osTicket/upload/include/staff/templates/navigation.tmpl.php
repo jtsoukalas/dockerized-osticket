@@ -3,10 +3,20 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
     foreach($tabs as $name =>$tab) {
         if ($tab['href'][0] != '/')
             $tab['href'] = ROOT_PATH . 'scp/' . $tab['href'];
-        echo sprintf('<li class="%s %s"><a href="%s">%s</a>',
+        // Icon for the navigation rail (staff-modern.css); unknown tabs get a dot
+        static $tabIcons = array(
+            'dashboard' => 'icon-dashboard', 'users' => 'icon-group',
+            'tasks' => 'icon-tasks', 'tickets' => 'icon-inbox',
+            'kbase' => 'icon-book', 'apps' => 'icon-th-large',
+            'settings' => 'icon-cog', 'manage' => 'icon-wrench',
+            'emails' => 'icon-envelope', 'staff' => 'icon-user',
+        );
+        $tabIcon = $tabIcons[$name] ?? 'icon-circle';
+        echo sprintf('<li class="%s %s"><a href="%s" title="%s"><i class="%s" aria-hidden="true"></i><span>%s</span></a>',
             isset($tab['active']) ? 'active':'inactive',
             @$tab['class'] ?: '',
-            $tab['href'],$tab['desc']);
+            $tab['href'], Format::htmlchars($tab['title'] ?? $tab['desc']),
+            $tabIcon, $tab['desc']);
         if(!isset($tab['active']) && ($subnav=$nav->getSubMenu($name))){
             echo "<ul>\n";
             foreach($subnav as $k => $item) {
@@ -28,7 +38,7 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
     // Add custom asset upload link for admins, only on admin panel
     global $thisstaff;
     if (defined('ADMINPAGE') && $thisstaff && $thisstaff->isAdmin()) {
-        echo '<li class="inactive"><a href="' . ROOT_PATH . 'scp/admin-upload.php" target="_blank"><i class="icon-upload"></i> Custom Asset Upload</a></li>';
+        echo '<li class="inactive"><a href="' . ROOT_PATH . 'scp/admin-upload.php" target="_blank" title="Custom Asset Upload"><i class="icon-upload" aria-hidden="true"></i><span>Assets</span></a></li>';
     }
 }
 ?>
