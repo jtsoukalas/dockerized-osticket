@@ -328,3 +328,4 @@ button[type="submit"]:active,
 
 /* Cloudflare Turnstile widget (optional, see the Turnstile plugin) */
 .login-turnstile { display: flex; justify-content: center; margin: 4px 0 14px; min-height: 0; }
+.login-actions button.ts-wait, form button.ts-wait { opacity: .55; cursor: wait; }

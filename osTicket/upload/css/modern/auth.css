@@ -556,3 +556,4 @@ body {
 
 /* Cloudflare Turnstile widget (optional, see the Turnstile plugin) */
 .login-turnstile { display: flex; justify-content: center; margin: 4px 0 16px; min-height: 0; }
+.auth-card button.ts-wait { opacity: .55; cursor: wait; }
