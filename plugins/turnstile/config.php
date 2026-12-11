@@ -17,7 +17,21 @@ class CloudflareTurnstileConfig extends PluginConfig {
                 'required'=>true,
                 'label' => 'Secret Key',
                 'configuration' => array('size'=>60, 'length'=>100),
-            ))
+            )),
+            'login-break' => new SectionBreakField(array(
+                'label' => 'Login pages',
+                'hint' => 'Ask for the Turnstile check before the password is tried. Single sign-on (Keycloak/OAuth2) is not affected.',
+            )),
+            'protect-agent-login' => new BooleanField(array(
+                'label' => 'Agent login',
+                'default' => false,
+                'configuration' => array('desc' => 'Require the check on the agent (staff) login page'),
+            )),
+            'protect-client-login' => new BooleanField(array(
+                'label' => 'End-user login',
+                'default' => false,
+                'configuration' => array('desc' => 'Require the check on the end-user login and "check ticket status" pages'),
+            )),
         );
     }
     function pre_save(&$config, &$errors) {

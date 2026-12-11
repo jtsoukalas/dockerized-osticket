@@ -553,3 +553,6 @@ body {
     border-color: var(--primary-color);
     box-shadow: 0 0 0 3px rgba(0, 74, 119, .25);
 }
+
+/* Cloudflare Turnstile widget (optional, see the Turnstile plugin) */
+.login-turnstile { display: flex; justify-content: center; margin: 4px 0 16px; min-height: 0; }

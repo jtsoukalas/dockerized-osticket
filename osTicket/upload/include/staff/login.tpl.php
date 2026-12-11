@@ -47,6 +47,7 @@ if ($thisstaff && $thisstaff->is2FAPending())
                 echo $info['userid'] ?? null; ?>" placeholder="<?php echo __('Email or Username'); ?>"
                 autofocus autocorrect="off" autocapitalize="off">
             <input type="password" name="passwd" id="pass" maxlength="128" placeholder="<?php echo __('Password'); ?>" autocorrect="off" autocapitalize="off">
+                <?php Signal::send('login.challenge.render', 'agent'); ?>
                 <div class="login-actions">
                     <h3><a id="reset-link" class="<?php
                         if (!$show_reset || !$cfg->allowPasswordReset()) echo 'hidden';
@@ -151,6 +152,8 @@ if (($bks=StaffAuthenticationBackend::getExternal())) { ?>
                     }
                     // Clear the password field
                     $('#pass').val('').focus();
+                    // Turnstile tokens are single use
+                    if (window.stTurnstileReset) stTurnstileReset();
                     break
                 case 302:
                     if (json && json.redirect)

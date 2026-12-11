@@ -73,14 +73,19 @@ if ($_POST) {
 if ($_POST && isset($_POST['userid'])) {
     // Lookup support backends for this staff
     $username = trim($_POST['userid']);
-    if (Validator::is_userid($username, $errors['err'], false)
+    // Optional bot check (e.g. Cloudflare Turnstile plugin) before any
+    // password is tried
+    $challenge = array('scope' => 'agent', 'error' => null);
+    Signal::send('login.challenge.verify', null, $challenge);
+    if (!$challenge['error']
+        && Validator::is_userid($username, $errors['err'], false)
         && ($user = StaffAuthenticationBackend::process($username,
             substr($_POST['passwd'], 0, 128), $errors))) {
         $redirect($user->isValid() ? $dest : 'login.php');
     }
 
-    $msg = $errors['err'] ?: __('Invalid login');
-    $show_reset = true;
+    $msg = $challenge['error'] ?: $errors['err'] ?: __('Invalid login');
+    $show_reset = !$challenge['error'];
 
     if ($json) {
         $respond(401, ['message' => $msg, 'show_reset' => $show_reset]);

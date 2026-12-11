@@ -43,6 +43,7 @@ if ($content) {
                 <input id="passwd" placeholder="<?php echo __('Enter password'); ?>" type="password" name="lpasswd" maxlength="128" value="<?php echo $passwd; ?>" class="nowarn">
             </div>
 
+            <?php Signal::send('login.challenge.render', 'client'); ?>
             <button type="submit" class="btn-primary"><?php echo __('Sign In'); ?></button>
         </form>
 
