@@ -28,6 +28,40 @@ docker compose logs -f
 docker compose down
 ```
 
+### Updating an existing Docker install
+
+Rebuild to pick up code, PHP and hardening changes (security headers, hidden
+version numbers, PHP session settings are all baked into the image):
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+No database or `.env` changes are needed for the hardening update itself.
+
+**Coming from the old layout** (code bind-mounted from `./osTicket/upload`, with
+`ost-config.php` inside that folder)? The image now keeps the config in a Docker
+volume. The container detects your existing database, skips the automatic
+install (nothing is overwritten) and prints these steps in `docker compose logs web`.
+Copy your config into the volume once:
+
+```bash
+docker compose build
+docker compose run --rm -T --no-deps --entrypoint sh web -c \
+  'cat > /var/osticket-config/ost-config.php && chown www-data:www-data /var/osticket-config/ost-config.php' \
+  < osTicket/upload/include/ost-config.php
+docker compose restart web
+```
+
+Then open `http://<host>/setup/` to run the database upgrader if the site shows
+"offline", and remove `setup/` afterwards. Back up the database first
+(`docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' > backup.sql`).
+
+Files uploaded through **Custom Assets** are written to `images/` inside the
+container and are not on a volume, so they are lost when the container is
+recreated; keep a copy in `osTicket/upload/images/` and rebuild.
+
 ### Manual Update (Non-Docker)
 
 For upgrading an existing osTicket installation on a traditional LAMP/LEMP server:
@@ -50,8 +84,9 @@ The script prompts for the web root directory. Press Enter to use the default
 The script will:
 - Backup your existing osTicket files (config, plugins, languages, attachments)
 - Remove old installation files from `/var/www/html` (or your specified web root)
-- Copy new osTicket files from `osTicket/upload/`
+- Copy new osTicket files from `osTicket/upload/` (including `.htaccess`)
 - Restore your backed-up configuration and data
+- Install Apache hardening (`apache/zz-osticket-security.conf`, `mod_headers`) and merge the `php.ini` settings
 - Set proper file permissions
 - Clear cache
 

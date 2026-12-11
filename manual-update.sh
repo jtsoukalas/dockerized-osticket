@@ -273,6 +273,53 @@ check_prerequisites() {
     return 0
 }
 
+# Install the Apache hardening snippet and enable mod_headers.
+# - Debian/Ubuntu: conf-available + a2enconf. RHEL family: /etc/httpd/conf.d.
+# - Idempotent: re-running just refreshes the file.
+# Also warns about things that would make the .htaccess headers or the php.ini
+# settings silently ineffective.
+install_apache_hardening() {
+    local src="$SCRIPT_DIR/apache/zz-osticket-security.conf"
+    if [ ! -f "$src" ]; then
+        echo "  ⚠ $src not found, skipping Apache hardening"
+        return 0
+    fi
+
+    if command -v a2enmod &> /dev/null; then
+        a2enmod headers >/dev/null 2>&1 && echo "  ✓ Apache mod_headers enabled" \
+            || echo "  ⚠ Could not enable mod_headers (security headers will be skipped)"
+    fi
+
+    if [ -d /etc/apache2/conf-available ]; then
+        cp "$src" /etc/apache2/conf-available/zz-osticket-security.conf
+        if command -v a2enconf &> /dev/null && a2enconf zz-osticket-security >/dev/null 2>&1; then
+            echo "  ✓ Installed Apache hardening (ServerTokens Prod, ServerSignature Off)"
+        else
+            echo "  ⚠ Copied conf but could not enable it: run 'a2enconf zz-osticket-security'"
+        fi
+    elif [ -d /etc/httpd/conf.d ]; then
+        cp "$src" /etc/httpd/conf.d/zz-osticket-security.conf
+        echo "  ✓ Installed Apache hardening to /etc/httpd/conf.d/"
+    else
+        echo "  ⚠ No Apache conf directory found. Add the contents of"
+        echo "    $src to your Apache configuration manually."
+    fi
+
+    # .htaccess is only honoured when AllowOverride permits it
+    local ao
+    ao=$(grep -rhs -A12 "<Directory $WEB_ROOT" /etc/apache2 /etc/httpd 2>/dev/null | grep -i AllowOverride | head -1)
+    if echo "$ao" | grep -qi 'None'; then
+        echo -e "  ${YELLOW}⚠ AllowOverride is 'None' for $WEB_ROOT: the .htaccess security headers"
+        echo -e "    and URL rewrites will be ignored. Set 'AllowOverride All' for that directory.${NC}"
+    fi
+
+    # PHP-FPM keeps its own php.ini; the merge above only edits Apache ones
+    if ls /etc/php/*/fpm/php.ini /etc/php-fpm.d 2>/dev/null | grep -q .; then
+        echo -e "  ${YELLOW}⚠ PHP-FPM detected: apply the settings in $SCRIPT_DIR/php.ini to the FPM php.ini too"
+        echo -e "    (expose_php, session.cookie_httponly, session.cookie_samesite, session.use_strict_mode).${NC}"
+    fi
+}
+
 # Dump the osTicket database to $1 (gzip). Credentials come from ost-config.php
 # and are passed through a temporary 0600 defaults file, never on the command line.
 backup_database() {
@@ -549,6 +596,7 @@ fi
 echo -e "${YELLOW}[7/7] Enabling Apache mod_rewrite...${NC}"
 if enable_apache_rewrite; then
     echo "  ✓ Apache mod_rewrite module enabled for API support"
+    install_apache_hardening
     # Restart Apache to apply changes
     if command -v systemctl &> /dev/null; then
         systemctl restart apache2 2>/dev/null || systemctl restart httpd 2>/dev/null || echo "  ⚠ Could not auto-restart Apache, please restart manually"
