@@ -49,6 +49,7 @@ class Issue {
                 db_query("ALTER TABLE `".self::t('issue_subscriber')."` ADD `service_id` int unsigned NOT NULL DEFAULT 0 AFTER `issue_id`");
                 db_query("ALTER TABLE `".self::t('issue_subscriber')."` DROP INDEX `sub`, ADD UNIQUE KEY `sub` (`email`,`issue_id`,`service_id`), ADD KEY `token` (`token`)");
             }
+            self::migrateChecks();
             return;
         }
         $q = array();
@@ -100,6 +101,25 @@ class Issue {
         ) DEFAULT CHARSET=utf8mb4";
         foreach ($q as $sql)
             db_query($sql);
+        self::migrateChecks();
+    }
+
+    /** Service health checks (added after the first release) */
+    static function migrateChecks() {
+        $c = db_query("SHOW COLUMNS FROM `".self::t('service')."` LIKE 'check_type'", false);
+        if ($c && db_num_rows($c)) return;
+        db_query("ALTER TABLE `".self::t('service')."`
+            ADD `check_type` varchar(12) NOT NULL DEFAULT '',
+            ADD `check_target` varchar(255) NOT NULL DEFAULT '',
+            ADD `check_expect` varchar(16) NOT NULL DEFAULT '',
+            ADD `check_token` char(32) NOT NULL DEFAULT '',
+            ADD `check_auto` tinyint(1) NOT NULL DEFAULT 0,
+            ADD `auto_state` tinyint(1) NOT NULL DEFAULT 0,
+            ADD `check_ok` tinyint(1) DEFAULT NULL,
+            ADD `check_fails` int unsigned NOT NULL DEFAULT 0,
+            ADD `check_msg` varchar(255) NOT NULL DEFAULT '',
+            ADD `check_last` datetime DEFAULT NULL,
+            ADD `last_beat` datetime DEFAULT NULL");
     }
 
     static function rows($sql) {
@@ -324,7 +344,156 @@ class Issue {
         return self::rows("SELECT * FROM ".self::t('issue')." $where ORDER BY created DESC LIMIT 500");
     }
 
+    /* ---- editing and deleting ---- */
+
+    static function edit($id, $title, $severity, array $serviceIds) {
+        if (!isset(self::$severities[$severity])) $severity = 'minor';
+        $id = (int) $id;
+        db_query(sprintf("UPDATE %s SET title=%s, severity=%s, updated=NOW() WHERE id=%d",
+            self::t('issue'), db_input($title), db_input($severity), $id));
+        db_query(sprintf("DELETE FROM %s WHERE issue_id=%d", self::t('issue_service'), $id));
+        foreach ($serviceIds as $sid)
+            db_query(sprintf("INSERT IGNORE INTO %s SET issue_id=%d, service_id=%d", self::t('issue_service'), $id, (int) $sid));
+    }
+
+    static function delete($id) {
+        $id = (int) $id;
+        foreach (array('issue_update', 'issue_service', 'issue_subscriber') as $t)
+            db_query(sprintf("DELETE FROM %s WHERE issue_id=%d", self::t($t), $id));
+        db_query(sprintf("DELETE FROM %s WHERE id=%d", self::t('issue'), $id));
+    }
+
+    static function getUpdate($uid) {
+        return self::row("SELECT * FROM ".self::t('issue_update')." WHERE id=".(int) $uid);
+    }
+
+    /** Fix wording / visibility of an update. No email is sent for edits. */
+    static function editUpdate($uid, $body, $isPublic) {
+        db_query(sprintf("UPDATE %s SET body=%s, is_public=%d WHERE id=%d",
+            self::t('issue_update'), db_input($body), $isPublic ? 1 : 0, (int) $uid));
+    }
+
+    /** Remove an update and bring the issue's stage back in line with what is left */
+    static function deleteUpdate($uid) {
+        if (!($u = self::getUpdate($uid))) return;
+        db_query("DELETE FROM ".self::t('issue_update')." WHERE id=".(int) $u['id']);
+        $iid = (int) $u['issue_id'];
+        $last = self::row(sprintf("SELECT stage, created FROM %s WHERE issue_id=%d AND stage IS NOT NULL ORDER BY created DESC, id DESC LIMIT 1",
+            self::t('issue_update'), $iid));
+        $stage = $last ? $last['stage'] : 'investigating';
+        db_query(sprintf("UPDATE %s SET stage=%s, resolved=%s, updated=NOW() WHERE id=%d",
+            self::t('issue'), db_input($stage),
+            $stage == 'resolved' ? db_input($last['created']) : 'NULL', $iid));
+    }
+
+    /* ---- service health checks ---- */
+
+    static $checkTypes = array(
+        ''          => 'No check',
+        'http'      => 'Web address (HTTP/HTTPS)',
+        'tcp'       => 'TCP port',
+        'heartbeat' => 'Heartbeat (the system calls us)',
+    );
+
+    static function getService($id) {
+        return self::row("SELECT * FROM ".self::t('service')." WHERE id=".(int) $id);
+    }
+
+    /** Admin: save how a service is checked */
+    static function saveCheck($id, $type, $target, $expect, $auto) {
+        if (!isset(self::$checkTypes[$type])) $type = '';
+        $target = trim($target);
+        $expect = trim($expect);
+        if ($type == 'http' && !preg_match('~^https?://[^\s]+$~i', $target)) $type = '';
+        if ($type == 'tcp' && !preg_match('~^[A-Za-z0-9._:\[\]-]+:\d{1,5}$~', $target)) $type = '';
+        if ($type == 'http' && $expect !== '' && !preg_match('/^[1-5]\d\d$/', $expect)) $expect = '';
+        if ($type == 'heartbeat') {
+            $target = '';
+            $expect = (string) max(1, min(1440, (int) $expect ?: 10)); // minutes allowed between beats
+        }
+        $svc = self::getService($id);
+        $token = ($type == 'heartbeat') ? ($svc['check_token'] ?: bin2hex(random_bytes(16))) : '';
+        db_query(sprintf("UPDATE %s SET check_type=%s, check_target=%s, check_expect=%s, check_token=%s, check_auto=%d,
+            check_ok=NULL, check_fails=0, check_msg='', check_last=NULL%s WHERE id=%d",
+            self::t('service'), db_input($type), db_input($target), db_input($expect), db_input($token),
+            ($type && $auto) ? 1 : 0, $type === '' ? ', auto_state=0' : '', (int) $id));
+        return true;
+    }
+
+    /** A system calls status.php?a=beat&t=TOKEN; proves it is alive */
+    static function heartbeat($token) {
+        if (!preg_match('/^[0-9a-f]{32}$/', (string) $token)) return false;
+        db_query(sprintf("UPDATE %s SET last_beat=NOW() WHERE check_type='heartbeat' AND check_token=%s",
+            self::t('service'), db_input($token)));
+        return db_affected_rows() > 0;
+    }
+
+    /** Run one check and store the result. Returns array(ok, message) or null when none is set. */
+    static function runCheck($svc) {
+        if (!is_array($svc)) $svc = self::getService($svc);
+        if (!$svc || !$svc['check_type']) return null;
+        list($ok, $msg) = self::probe($svc);
+        $fails = $ok ? 0 : ((int) $svc['check_fails'] + 1);
+        $set = sprintf("check_ok=%d, check_fails=%d, check_msg=%s, check_last=NOW()", $ok ? 1 : 0, $fails, db_input(mb_substr($msg, 0, 250)));
+        // Optional automatic status: two failures in a row mark the service as down,
+        // and a pass clears it, but only if the check (not an agent) set it
+        if ($svc['check_auto']) {
+            if (!$ok && $fails >= 2 && $svc['state'] != 'outage')
+                $set .= ", state='outage', auto_state=1, updated=NOW()";
+            elseif ($ok && $svc['auto_state'])
+                $set .= ", state='operational', auto_state=0, updated=NOW()";
+        }
+        db_query(sprintf("UPDATE %s SET $set WHERE id=%d", self::t('service'), (int) $svc['id']));
+        return array($ok, $msg);
+    }
+
+    static function probe($svc) {
+        $t0 = microtime(true);
+        $ms = function() use ($t0) { return round((microtime(true) - $t0) * 1000).' ms'; };
+        switch ($svc['check_type']) {
+        case 'http':
+            if (!function_exists('curl_init')) return array(false, __('PHP curl is not available'));
+            $ch = curl_init($svc['check_target']);
+            curl_setopt_array($ch, array(
+                CURLOPT_RETURNTRANSFER => true, CURLOPT_NOBODY => false, CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 6, CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_USERAGENT => 'osTicket-status-check',
+                CURLOPT_RANGE => '0-1023', // we only need the status line
+            ));
+            curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $err = curl_error($ch);
+            curl_close($ch);
+            if (!$code) return array(false, $err ?: __('No response'));
+            $want = $svc['check_expect'];
+            $ok = $want !== '' ? ($code == (int) $want || ($code == 206 && (int) $want == 200)) : ($code >= 200 && $code < 400);
+            return array($ok, sprintf('HTTP %d in %s', $code, $ms()));
+        case 'tcp':
+            $errno = 0; $errstr = '';
+            $pos = strrpos($svc['check_target'], ':'); // host:port
+            $fp = @fsockopen(substr($svc['check_target'], 0, $pos), (int) substr($svc['check_target'], $pos + 1), $errno, $errstr, 5);
+            if ($fp) { fclose($fp); return array(true, sprintf(__('Port open in %s'), $ms())); }
+            return array(false, $errstr ?: __('Connection failed'));
+        case 'heartbeat':
+            $mins = (int) $svc['check_expect'] ?: 10;
+            if (!$svc['last_beat']) return array(false, __('No heartbeat received yet'));
+            $age = time() - strtotime($svc['last_beat']);
+            return array($age <= $mins * 60, sprintf(__('Last heartbeat %d min ago (allowed %d)'), floor($age / 60), $mins));
+        }
+        return array(false, __('Unknown check'));
+    }
+
+    /** Cron: run every configured check (at most once every 4 minutes per service) */
+    static function onCron($o=null, &$data=null) {
+        self::ensureSchema();
+        foreach (self::rows("SELECT * FROM ".self::t('service')." WHERE check_type <> ''
+                AND (check_last IS NULL OR check_last < DATE_SUB(NOW(), INTERVAL 4 MINUTE))") as $svc)
+            self::runCheck($svc);
+    }
+
     static function stageLabel($k)    { return __(self::$stages[$k] ?? $k); }
     static function severityLabel($k) { return __(self::$severities[$k] ?? $k); }
     static function stateLabel($k)    { return __(self::$states[$k] ?? $k); }
 }
+
+Signal::connect('cron', array('Issue', 'onCron'));

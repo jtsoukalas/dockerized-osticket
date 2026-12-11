@@ -64,7 +64,7 @@ $sevBadge = function($sev) use ($h) {
     <h3><?php echo __('Services'); ?></h3>
     <p class="faded"><?php echo __('The systems customers depend on. Set a service to degraded or outage while an issue affects it.'); ?></p>
     <table class="issue-table">
-        <thead><tr><th><?php echo __('Service'); ?></th><th><?php echo __('Status'); ?></th><th></th></tr></thead>
+        <thead><tr><th><?php echo __('Service'); ?></th><th><?php echo __('Status'); ?></th><th><?php echo __('Check'); ?></th><th></th></tr></thead>
         <tbody>
         <?php foreach ($services as $s) { ?>
             <tr>
@@ -83,6 +83,20 @@ $sevBadge = function($sev) use ($h) {
                     </form>
                     <?php } else echo '<span class="issue-badge state-'.$h($s['state']).'">'.$h(Issue::stateLabel($s['state'])).'</span>'; ?>
                 </td>
+                <td class="check-cell">
+                    <?php if ($s['check_type']) {
+                        $cls = $s['check_ok'] === null ? 'unknown' : ($s['check_ok'] ? 'ok' : 'fail'); ?>
+                        <span class="check-dot <?php echo $cls; ?>"></span>
+                        <span class="faded"><?php echo $s['check_last'] ? $h($s['check_msg']).' · '.$h($when($s['check_last'])) : __('Not run yet'); ?></span>
+                        <?php if ($s['check_auto'] && $s['auto_state']) echo '<div class="issue-badge state-outage">'.__('Marked down by check').'</div>'; ?>
+                        <form method="post" action="issues.php" class="inline">
+                            <?php csrf_token(); ?>
+                            <input type="hidden" name="do" value="check-run">
+                            <input type="hidden" name="service_id" value="<?php echo (int) $s['id']; ?>">
+                            <button type="submit" class="link-button" title="<?php echo __('Check now'); ?>"><i class="icon-refresh"></i> <?php echo __('Check now'); ?></button>
+                        </form>
+                    <?php } else echo '<span class="faded">'.__('Not checked').'</span>'; ?>
+                </td>
                 <td class="right">
                     <?php if ($thisstaff->isAdmin()) { ?>
                     <form method="post" action="issues.php" class="inline" onsubmit="return confirm('<?php echo __('Remove this service?'); ?>')">
@@ -94,7 +108,36 @@ $sevBadge = function($sev) use ($h) {
                     <?php } ?>
                 </td>
             </tr>
-        <?php } if (!$services) echo '<tr><td colspan="3" class="faded">'.__('No services yet.').'</td></tr>'; ?>
+            <?php if ($thisstaff->isAdmin()) { ?>
+            <tr class="check-config-row"><td colspan="4">
+                <details>
+                    <summary><?php echo __('Configure check'); ?></summary>
+                    <form method="post" action="issues.php" class="issue-form check-form">
+                        <?php csrf_token(); ?>
+                        <input type="hidden" name="do" value="check-save">
+                        <input type="hidden" name="service_id" value="<?php echo (int) $s['id']; ?>">
+                        <label><?php echo __('How is it checked?'); ?>
+                            <select name="check_type">
+                                <?php foreach (Issue::$checkTypes as $k => $v)
+                                    echo '<option value="'.$k.'"'.($s['check_type'] == $k ? ' selected' : '').'>'.$h(__($v)).'</option>'; ?>
+                            </select></label>
+                        <label><?php echo __('Address'); ?>
+                            <input type="text" name="check_target" maxlength="255" value="<?php echo $h($s['check_target']); ?>"
+                                placeholder="https://portal.example.com/health   or   mail.example.com:993"></label>
+                        <label><?php echo __('Expected HTTP code, or minutes allowed between heartbeats'); ?>
+                            <input type="text" name="check_expect" maxlength="16" value="<?php echo $h($s['check_expect']); ?>" placeholder="200"></label>
+                        <label class="check"><input type="checkbox" name="check_auto" value="1" <?php if ($s['check_auto']) echo 'checked'; ?>>
+                            <?php echo __('Mark the service as down after two failed checks, and back to operational when it passes again'); ?></label>
+                        <?php if ($s['check_type'] == 'heartbeat' && $s['check_token']) { ?>
+                            <p class="faded"><?php echo __('Have the monitored system request this address regularly (for example from cron with curl):'); ?>
+                                <br><code><?php echo $h(Issue::baseUrl().'/status.php?a=beat&t='.$s['check_token']); ?></code></p>
+                        <?php } ?>
+                        <button type="submit" class="action-button"><?php echo __('Save check'); ?></button>
+                    </form>
+                </details>
+            </td></tr>
+            <?php } ?>
+        <?php } if (!$services) echo '<tr><td colspan="4" class="faded">'.__('No services yet.').'</td></tr>'; ?>
         </tbody>
     </table>
     <?php if ($thisstaff->isAdmin()) { ?>
@@ -110,6 +153,61 @@ $sevBadge = function($sev) use ($h) {
     <?php } ?>
 </div>
 
+<?php } elseif ($issue && $a == 'edit') {
+    $mine = array_map(function($r) { return (int) $r['id']; }, Issue::issueServices($issue['id'])); ?>
+<form method="post" action="issues.php?id=<?php echo (int) $issue['id']; ?>" class="issue-card issue-form">
+    <?php csrf_token(); ?>
+    <input type="hidden" name="do" value="edit">
+    <h3><?php echo __('Edit issue'); ?></h3>
+    <label><?php echo __('Title'); ?>
+        <input type="text" name="title" maxlength="200" value="<?php echo $h($_POST['title'] ?? $issue['title']); ?>">
+        <?php if (!empty($errors['title'])) echo '<span class="error">'.$h($errors['title']).'</span>'; ?>
+    </label>
+    <label><?php echo __('Severity'); ?>
+        <select name="severity">
+            <?php foreach (Issue::$severities as $k => $v)
+                echo '<option value="'.$k.'"'.(($_POST['severity'] ?? $issue['severity']) == $k ? ' selected' : '').'>'.$h(__($v)).'</option>'; ?>
+        </select>
+    </label>
+    <fieldset class="issue-services">
+        <legend><?php echo __('Affected services'); ?></legend>
+        <?php foreach ($services as $s) { ?>
+            <label class="check"><input type="checkbox" name="services[]" value="<?php echo (int) $s['id']; ?>"
+                <?php if (in_array((int) $s['id'], $_POST ? array_map('intval', (array) ($_POST['services'] ?? array())) : $mine)) echo 'checked'; ?>> <?php echo $h($s['name']); ?></label>
+        <?php } ?>
+    </fieldset>
+    <div class="issue-actions">
+        <button type="submit" class="action-button"><?php echo __('Save changes'); ?></button>
+        <a href="issues.php?id=<?php echo (int) $issue['id']; ?>" class="button-link"><?php echo __('Cancel'); ?></a>
+    </div>
+</form>
+<?php if ($thisstaff->isAdmin()) { ?>
+<form method="post" action="issues.php?id=<?php echo (int) $issue['id']; ?>" class="issue-card issue-danger"
+      onsubmit="return confirm('<?php echo __('Delete this issue and all of its updates? This cannot be undone.'); ?>')">
+    <?php csrf_token(); ?>
+    <input type="hidden" name="do" value="delete-issue">
+    <h3><?php echo __('Delete issue'); ?></h3>
+    <p class="faded"><?php echo __('Removes the issue, its updates and any subscriptions to it. Use this for issues created by mistake.'); ?></p>
+    <button type="submit" class="action-button danger"><?php echo __('Delete issue'); ?></button>
+</form>
+<?php } ?>
+
+<?php } elseif ($issue && $a == 'editupdate' && $canTouch($upd)) { ?>
+<form method="post" action="issues.php?id=<?php echo (int) $issue['id']; ?>" class="issue-card issue-form">
+    <?php csrf_token(); ?>
+    <input type="hidden" name="do" value="update-edit">
+    <input type="hidden" name="uid" value="<?php echo (int) $upd['id']; ?>">
+    <h3><?php echo __('Edit update'); ?></h3>
+    <textarea name="body" rows="5"><?php echo $h($_POST['body'] ?? $upd['body']); ?></textarea>
+    <?php if (!empty($errors['body'])) echo '<span class="error">'.$h($errors['body']).'</span>'; ?>
+    <p class="faded"><?php echo __('Editing does not email subscribers again.'); ?></p>
+    <div class="issue-update-row">
+        <label class="check"><input type="checkbox" name="is_public" value="1" <?php if ($upd['is_public']) echo 'checked'; ?>> <?php echo __('Public update (shown on the status page)'); ?></label>
+        <button type="submit" class="action-button"><?php echo __('Save changes'); ?></button>
+        <a href="issues.php?id=<?php echo (int) $issue['id']; ?>" class="button-link"><?php echo __('Cancel'); ?></a>
+    </div>
+</form>
+
 <?php } elseif ($issue) {
     // note: header/nav templates reuse $id, so read it from the issue itself
     $iid = (int) $issue['id'];
@@ -118,7 +216,8 @@ $sevBadge = function($sev) use ($h) {
 <div class="issue-card">
     <div class="issue-title-row">
         <h3><?php echo $h($issue['title']); ?></h3>
-        <div><?php echo $sevBadge($issue['severity']).' '.$stageBadge($issue['stage']); ?></div>
+        <div><?php echo $sevBadge($issue['severity']).' '.$stageBadge($issue['stage']); ?>
+            <a href="issues.php?id=<?php echo $iid; ?>&amp;a=edit" class="button-link issue-edit"><i class="icon-pencil"></i> <?php echo __('Edit'); ?></a></div>
     </div>
     <div class="faded"><?php echo sprintf(__('Opened %s by %s'), $h($when($issue['created'])), $h($staffName($issue['staff_id']))); ?>
         <?php if ($issue['resolved']) echo ' · '.sprintf(__('Resolved %s'), $h($when($issue['resolved']))); ?></div>
@@ -157,6 +256,18 @@ $sevBadge = function($sev) use ($h) {
                 <?php if (!$u['is_public']) echo ' <span class="issue-badge internal">'.__('Internal').'</span>'; ?>
             </div>
             <div class="body"><?php echo nl2br($h($u['body'])); ?></div>
+            <?php if ($canTouch($u)) { ?>
+            <div class="issue-update-actions">
+                <a href="issues.php?id=<?php echo $iid; ?>&amp;a=editupdate&amp;uid=<?php echo (int) $u['id']; ?>"><?php echo __('Edit'); ?></a>
+                <form method="post" action="issues.php?id=<?php echo $iid; ?>" class="inline"
+                      onsubmit="return confirm('<?php echo __('Delete this update?'); ?>')">
+                    <?php csrf_token(); ?>
+                    <input type="hidden" name="do" value="update-delete">
+                    <input type="hidden" name="uid" value="<?php echo (int) $u['id']; ?>">
+                    <button type="submit" class="link-button"><?php echo __('Delete'); ?></button>
+                </form>
+            </div>
+            <?php } ?>
         </li>
     <?php } ?>
     </ol>

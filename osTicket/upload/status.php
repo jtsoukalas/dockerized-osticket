@@ -40,6 +40,13 @@ elseif ($a == 'unsub') {
     else
         $error = __('This link is no longer valid. You may already be unsubscribed.');
 }
+elseif ($a == 'beat') {
+    // heartbeat from a monitored system; the token is the credential
+    header('Content-Type: text/plain');
+    if (Issue::heartbeat($_REQUEST['t'] ?? '')) { echo "ok\n"; }
+    else { header('HTTP/1.1 404 Not Found'); echo "unknown token\n"; }
+    exit;
+}
 elseif ($a == 'history')
     $view = 'history';
 

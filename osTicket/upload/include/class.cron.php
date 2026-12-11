@@ -19,6 +19,8 @@
 require_once INCLUDE_DIR.'class.signal.php';
 // Registers the webhook retry queue on the 'cron' signal
 require_once INCLUDE_DIR.'class.webhook.php';
+// Registers the service health checks of Issues & System Status
+require_once INCLUDE_DIR.'class.issue.php';
 
 class Cron {
 

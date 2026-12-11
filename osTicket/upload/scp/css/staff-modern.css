@@ -1801,3 +1801,17 @@ button.link-button[type="submit"], .issue-table button.link-button {
     background: transparent !important; border: 0 !important; color: var(--st-muted); box-shadow: none; padding: 4px 8px;
 }
 button.link-button[type="submit"]:hover { color: #dc2626; background: transparent !important; }
+
+/* Issues: edit / delete / service checks */
+.issue-edit { margin-left: 8px; padding: 3px 10px; border: 1px solid var(--st-border-strong); border-radius: 8px; font-size: 12px; text-decoration: none; }
+.issue-danger { border-color: #fca5a5; }
+.action-button.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+.issue-update-actions { margin-top: 4px; font-size: 12.5px; display: flex; gap: 10px; align-items: center; }
+.issue-update-actions .link-button { padding: 0; }
+.check-cell { min-width: 220px; }
+.check-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; margin-right: 6px; }
+.check-dot.ok { background: #22c55e; } .check-dot.fail { background: #ef4444; }
+.check-config-row td { padding-top: 0; }
+.check-config-row summary { cursor: pointer; color: var(--st-primary); font-size: 13px; padding: 4px 0; }
+.check-form { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--st-border); border-radius: 8px; background: var(--st-surface2); }
+.check-form code { word-break: break-all; }

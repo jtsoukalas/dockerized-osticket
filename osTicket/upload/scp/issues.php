@@ -14,6 +14,16 @@ $a = $_REQUEST['a'] ?? '';
 $issue = $id ? Issue::get($id) : null;
 if ($id && !$issue)
     Http::redirect('issues.php');
+// Agents can fix their own updates; administrators can fix any
+$upd = null;
+if ($issue && ($uid = (int) ($_REQUEST['uid'] ?? 0))) {
+    $upd = Issue::getUpdate($uid);
+    if (!$upd || $upd['issue_id'] != $issue['id'])
+        $upd = null;
+}
+$canTouch = function($u) use ($thisstaff) {
+    return $u && ($thisstaff->isAdmin() || $u['staff_id'] == $thisstaff->getId());
+};
 
 if ($_POST) {
     if (!$ost->checkCSRFToken()) {
@@ -43,6 +53,46 @@ if ($_POST) {
             Issue::addUpdate($id, $body, !empty($_POST['is_public']), $stage ?: null, $thisstaff->getId());
         }
         Http::redirect('issues.php?id='.$id);
+        break;
+    case 'edit':
+        $title = trim($_POST['title'] ?? '');
+        if ($issue && $title !== '') {
+            Issue::edit($id, $title, $_POST['severity'] ?? 'minor', array_map('intval', (array) ($_POST['services'] ?? array())));
+            Http::redirect('issues.php?id='.$id);
+        }
+        $errors['title'] = __('A title is required');
+        $a = 'edit';
+        break;
+    case 'delete-issue':
+        if ($issue && $thisstaff->isAdmin()) {
+            Issue::delete($id);
+            Http::redirect('issues.php');
+        }
+        Http::redirect('issues.php?id='.$id);
+        break;
+    case 'update-edit':
+        $body = trim($_POST['body'] ?? '');
+        if ($issue && $canTouch($upd) && $body !== '') {
+            Issue::editUpdate($upd['id'], $body, !empty($_POST['is_public']));
+            Http::redirect('issues.php?id='.$id);
+        }
+        $errors['body'] = __('The update cannot be empty');
+        $a = 'editupdate';
+        break;
+    case 'update-delete':
+        if ($issue && $canTouch($upd))
+            Issue::deleteUpdate($upd['id']);
+        Http::redirect('issues.php?id='.$id);
+        break;
+    case 'check-save':
+        if ($thisstaff->isAdmin())
+            Issue::saveCheck((int) $_POST['service_id'], $_POST['check_type'] ?? '', $_POST['check_target'] ?? '',
+                $_POST['check_expect'] ?? '', !empty($_POST['check_auto']));
+        Http::redirect('issues.php?a=services');
+        break;
+    case 'check-run':
+        Issue::runCheck((int) $_POST['service_id']);
+        Http::redirect('issues.php?a=services');
         break;
     case 'service-add':
     case 'service-state':
