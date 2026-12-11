@@ -7,9 +7,9 @@ files, so edit the source here and rebuild:
 php -d phar.readonly=0 plugins/src/build.php auth-2fa
 ```
 
-This writes `plugins/auth-2fa.phar` and
-`osTicket/upload/include/plugins/auth-2fa.phar`. The second one is the copy
-the Docker image ships. Rebuild the image afterwards (`docker compose up -d --build`).
+This writes `plugins/auth-2fa.phar`. To use it, copy it into
+`osTicket/upload/include/plugins/` and rebuild the image
+(`docker compose up -d --build`).
 
 Don't copy these directories into `include/plugins/`. osTicket would load
 them next to the phar and see the same plugin twice.

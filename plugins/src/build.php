@@ -6,7 +6,6 @@
  *
  * Reads   plugins/src/<name>/
  * Writes  plugins/<name>.phar
- *         osTicket/upload/include/plugins/<name>.phar  (the copy baked into the image)
  */
 if (PHP_SAPI !== 'cli')
     exit(1);
@@ -28,6 +27,7 @@ if (!is_file("$src/plugin.php")) {
     exit(1);
 }
 
+$out = "$root/plugins/$name.phar";
 $tmp = sys_get_temp_dir() . "/$name-" . getmypid() . '.phar';
 @unlink($tmp);
 $phar = new Phar($tmp);
@@ -40,12 +40,10 @@ $phar->stopBuffering();
 $count = count($phar);
 unset($phar);
 
-foreach (array("$root/plugins/$name.phar",
-               "$root/osTicket/upload/include/plugins/$name.phar") as $out) {
-    if (!copy($tmp, $out)) {
-        fwrite(STDERR, "Could not write $out\n");
-        exit(1);
-    }
-    echo "wrote $out ($count files)\n";
+if (!copy($tmp, $out)) {
+    fwrite(STDERR, "Could not write $out\n");
+    unlink($tmp);
+    exit(1);
 }
 unlink($tmp);
+echo "wrote $out ($count files)\n";
