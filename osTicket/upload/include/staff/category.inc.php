@@ -37,7 +37,7 @@ $values = ($errors && $_POST) ? $_POST : $info;
 $info = Format::htmlchars(array_diff_key($values, array_flip(['description', 'notes', 'trans'])), true);
 
 ?>
-<form action="categories.php?<?php echo Http::build_query($qs); ?>" method="post" class="save">
+<form action="categories.php?<?php echo Http::build_query($qs); ?>" method="post" class="save form-card">
  <?php csrf_token(); ?>
  <input type="hidden" name="do" value="<?php echo $action; ?>">
  <input type="hidden" name="a" value="<?php echo Format::htmlchars($_REQUEST['a']); ?>">

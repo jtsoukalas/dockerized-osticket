@@ -1122,3 +1122,68 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
     white-space: nowrap;
     box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .08);
 }
+
+/* ======================================================================
+   Add / edit forms for categories and FAQs: same card look as the
+   settings pages (the two templates carry the form-card class)
+   ====================================================================== */
+
+form.form-card {
+    margin: 0 0 16px;
+    padding: 0 24px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+    overflow: hidden;
+}
+form.form-card > h2 {
+    margin: 0 -24px 16px;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--st-border);
+    background: #f8fafc;
+    color: var(--st-text);
+    font-size: 17px;
+    font-weight: 600;
+}
+form.form-card > h2 small { color: var(--st-muted); font-size: 14px; font-weight: 400; }
+
+form.form-card .faded { color: var(--st-muted); font-size: 12.5px; }
+form.form-card b { color: var(--st-text); font-weight: 600; }
+
+/* Category type: spaced radio list */
+form.form-card input[type=radio] { margin: 0 8px 0 0; vertical-align: middle; }
+form.form-card div[style*="margin-left:5px"] { line-height: 2.1; margin-left: 0 !important; }
+
+/* Fields */
+form.form-card input[type=text],
+form.form-card select:not([multiple]) {
+    height: 34px;
+    border: 1px solid var(--st-border);
+    border-radius: 6px;
+    background: #fff;
+    font-size: 13.5px;
+    box-sizing: border-box;
+}
+form.form-card input[type=text] { width: 100%; padding: 0 10px; }
+form.form-card select:not([multiple]) { min-width: 260px; max-width: 100%; padding: 0 8px; }
+form.form-card input[type=text]:focus,
+form.form-card select:focus {
+    outline: none;
+    border-color: var(--st-primary);
+    box-shadow: 0 0 0 3px rgba(30, 64, 175, .15);
+}
+
+/* Tabs and their content */
+form.form-card ul.tabs { margin: 8px 0 0; }
+form.form-card .tab_content { padding: 16px 0 0; }
+
+/* Action row: pinned look like the settings forms */
+form.form-card > div[style*="clear: both"] { height: 8px !important; }
+form.form-card > p[style*="text-align:center"] {
+    margin: 12px -24px 0 !important;
+    padding: 14px 24px;
+    border-top: 1px solid var(--st-border);
+    background: #f8fafc;
+}
+form.form-card div[style*="margin-left:1%"] > div:first-child { padding-top: 0 !important; }
