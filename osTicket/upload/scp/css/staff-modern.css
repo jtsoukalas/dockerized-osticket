@@ -1601,3 +1601,16 @@ html[data-theme="dark"] #warning_bar a, html[data-theme="dark"] #notice_bar a, h
 
 /* Dashboard chart is drawn on a white plot: darken it as a whole */
 html[data-theme="dark"] #line-chart-here svg { filter: invert(.9) hue-rotate(180deg); border-radius: var(--st-radius); }
+
+/* Reply / note tabs: make the tab strip the top of the form card, so the tabs
+   and the form read as one panel instead of floating above it */
+#response_options ul.tabs {
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid var(--st-border);
+    border-bottom: 1px solid var(--st-border);
+    border-radius: var(--st-radius) var(--st-radius) 0 0;
+    background: var(--st-surface2);
+    box-shadow: var(--st-shadow);
+}
+#response_options ul.tabs li.active { background: transparent; }
