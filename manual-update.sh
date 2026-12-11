@@ -17,6 +17,7 @@ NC='\033[0m' # No Color
 WEB_ROOT="/var/www/html"
 BACKUP_DIR="$HOME/osticket-backup-$(date +%Y%m%d_%H%M%S)"
 FULL_BACKUP_ARCHIVE=""
+DB_BACKUP=""
 WEB_USER="www-data"
 WEB_GROUP="www-data"
 
@@ -93,6 +94,246 @@ enable_apache_rewrite() {
     fi
 }
 
+# Read a define('NAME', 'value') constant from an osTicket config file
+get_config_value() {
+    local name=$1 file=$2
+    sed -n "s/^[[:space:]]*define([[:space:]]*['\"]${name}['\"][[:space:]]*,[[:space:]]*['\"]\(.*\)['\"][[:space:]]*);.*/\1/p" "$file" \
+        | head -1 | sed "s/\\\\\(['\\\\]\)/\1/g"
+}
+
+# Read the osTicket version from a tree (bootstrap.php THIS_VERSION)
+get_tree_version() {
+    sed -n "s/.*define('THIS_VERSION',[[:space:]]*'\([^']*\)'.*/\1/p" "$1/bootstrap.php" 2>/dev/null | head -1
+}
+
+# Minimum PHP is taken from the osTicket tree being installed
+# (include/class.setup.php: $prereq['php']); fall back to 8.2.
+get_min_php() {
+    sed -n "s/.*'php' => '\([0-9.]*\)'.*/\1/p" "$1/include/class.setup.php" 2>/dev/null | head -1
+}
+
+# Make sure the PHP in use still receives security fixes and is up to date.
+#  1. The branch must not be past its security end-of-life (EOL table below,
+#     from php.net/supported-versions: 2 yrs active + 2 yrs security support).
+#  2. Upstream/Docker builds must be on the latest patch release of their
+#     branch (looked up on php.net).
+#  3. Distro builds (Debian/Ubuntu/RHEL...) backport fixes without changing the
+#     version number, so a version compare would be wrong. For those we check
+#     that no php package updates are pending instead.
+# Returns 1 on a hard failure. Set PHP_PATCH_CHECK=off to skip only this check.
+check_php_patched() {
+    local php_bin=$1 php_ver=$2
+    local branch=${php_ver%.*} eol="" latest="" distro=0 failed=0
+
+    [ "${PHP_PATCH_CHECK:-on}" = "off" ] && { echo "  ⚠ PHP patch-level check disabled (PHP_PATCH_CHECK=off)"; return 0; }
+
+    case "$branch" in
+        8.2) eol="2026-12-31" ;;
+        8.3) eol="2027-12-31" ;;
+        8.4) eol="2028-12-31" ;;
+        8.5) eol="2029-12-31" ;;
+    esac
+
+    if [ -n "$eol" ]; then
+        local today
+        today=$(date +%Y-%m-%d)
+        if [[ "$today" > "$eol" ]]; then
+            echo -e "  ${RED}✗ PHP $branch no longer receives security fixes (ended $eol).${NC}"
+            failed=1
+        else
+            local days=""
+            days=$(( ( $(date -d "$eol" +%s 2>/dev/null || echo 0) - $(date -d "$today" +%s 2>/dev/null || echo 0) ) / 86400 ))
+            if [ "$days" -gt 0 ] && [ "$days" -le 120 ]; then
+                echo -e "  ${YELLOW}⚠ PHP $branch security support ends $eol ($days days). Plan to move to a newer PHP.${NC}"
+            else
+                echo "  ✓ PHP $branch is still security-supported (until $eol)"
+            fi
+        fi
+    else
+        echo -e "  ${YELLOW}⚠ Unknown PHP branch $branch: cannot verify its support status.${NC}"
+    fi
+
+    # Distro build? (version string carries a package suffix, or php -v names the distro)
+    local real_bin
+    real_bin=$(readlink -f "$(command -v "$php_bin")" 2>/dev/null)
+    if [[ "$php_ver" =~ [^0-9.] ]] \
+            || { command -v dpkg >/dev/null 2>&1 && dpkg -S "$real_bin" >/dev/null 2>&1; } \
+            || { command -v rpm >/dev/null 2>&1 && rpm -qf "$real_bin" >/dev/null 2>&1; }; then
+        distro=1
+    fi
+
+    if [ $distro -eq 1 ]; then
+        local pending=""
+        if command -v apt-get >/dev/null 2>&1; then
+            pending=$(apt-get -s upgrade 2>/dev/null | grep -E '^Inst php' | awk '{print $2}' | tr '\n' ' ')
+        elif command -v dnf >/dev/null 2>&1; then
+            pending=$(dnf -q check-update 'php*' 2>/dev/null | awk '/^php/ {print $1}' | tr '\n' ' ')
+        elif command -v yum >/dev/null 2>&1; then
+            pending=$(yum -q check-update 'php*' 2>/dev/null | awk '/^php/ {print $1}' | tr '\n' ' ')
+        fi
+        if [ -n "$pending" ]; then
+            echo -e "  ${RED}✗ PHP security updates are pending from your distribution: $pending${NC}"
+            echo "    Install them (apt upgrade / dnf update), restart the web server and re-run."
+            failed=1
+        else
+            echo "  ✓ Distribution PHP build (backported fixes): no pending php package updates"
+            echo "    (package lists may be stale - run 'apt update' / 'dnf makecache' first)"
+        fi
+    else
+        latest=$(curl -fsS -m 10 "https://www.php.net/releases/index.php?json&version=$branch" 2>/dev/null \
+            | grep -o '"version": *"[^"]*"' | head -1 | cut -d'"' -f4)
+        if [ -z "$latest" ]; then
+            echo -e "  ${YELLOW}⚠ Could not reach php.net to check the latest patch release; verify $php_ver is current.${NC}"
+        elif [ "$(printf '%s\n%s\n' "$php_ver" "$latest" | sort -V | tail -1)" != "$php_ver" ]; then
+            echo -e "  ${RED}✗ PHP $php_ver is outdated: the latest $branch release is $latest (may contain security fixes).${NC}"
+            echo "    Update PHP to $latest or newer and re-run."
+            failed=1
+        else
+            echo "  ✓ PHP $php_ver is the latest $branch release"
+        fi
+    fi
+
+    return $failed
+}
+
+# Verify the PHP that will run osTicket meets the new version's requirements.
+# The web server's PHP can differ from the CLI one, so prefer a php binary that
+# matches an /etc/php/<ver>/apache2 install, and override with PHP_BIN=/path/php.
+# Aborts (return 1) on a hard failure; warnings do not abort.
+check_prerequisites() {
+    local min_php php_bin="${PHP_BIN:-}" ver d failed=0
+
+    min_php=$(get_min_php "$SCRIPT_DIR/osTicket/upload")
+    min_php=${min_php:-8.2}
+
+    if [ -z "$php_bin" ]; then
+        for d in $(ls -d /etc/php/*/apache2 2>/dev/null | sort -V -r); do
+            ver=$(basename "$(dirname "$d")")
+            if command -v "php$ver" >/dev/null 2>&1; then php_bin="php$ver"; break; fi
+        done
+        [ -z "$php_bin" ] && php_bin=$(command -v php || true)
+    fi
+
+    if [ -z "$php_bin" ] || ! command -v "$php_bin" >/dev/null 2>&1; then
+        echo -e "  ${RED}✗ PHP command-line binary not found${NC} (set PHP_BIN=/path/to/php)"
+        return 1
+    fi
+
+    local php_ver modules
+    php_ver=$("$php_bin" -r 'echo PHP_VERSION;' 2>/dev/null)
+    modules=$("$php_bin" -m 2>/dev/null | tr 'A-Z' 'a-z')
+    echo "  PHP binary: $php_bin (v$php_ver)"
+
+    if [ "$(printf '%s\n%s\n' "$min_php" "$php_ver" | sort -V | head -1)" != "$min_php" ]; then
+        echo -e "  ${RED}✗ PHP $min_php or newer is required (found $php_ver).${NC}"
+        echo "    Upgrade PHP first, then re-run this script."
+        failed=1
+    else
+        echo "  ✓ PHP version OK (>= $min_php)"
+        case "$php_ver" in
+            8.2.*|8.3.*) ;;
+            *) echo -e "  ${YELLOW}⚠ This build is tested on PHP 8.3; $php_ver should work but is untested.${NC}" ;;
+        esac
+        check_php_patched "$php_bin" "$php_ver" || failed=1
+    fi
+
+    # Required: osTicket does not run properly without these
+    local ext
+    for ext in mysqli mbstring json ctype iconv gd xml dom intl; do
+        if echo "$modules" | grep -qx "$ext"; then
+            echo "  ✓ ext-$ext"
+        else
+            echo -e "  ${RED}✗ ext-$ext is MISSING (required)${NC}"
+            failed=1
+        fi
+    done
+
+    # Recommended: warn only
+    for ext in imap phar zip apcu zend\ opcache ldap; do
+        if echo "$modules" | grep -qx "$ext"; then
+            echo "  ✓ ext-$ext"
+        else
+            case "$ext" in
+                imap)  echo -e "  ${YELLOW}⚠ ext-imap missing: email fetching (IMAP/POP3) will not work${NC}" ;;
+                phar)  echo -e "  ${YELLOW}⚠ ext-phar missing: plugins and language packs will not load${NC}" ;;
+                ldap)  echo -e "  ${YELLOW}⚠ ext-ldap missing: only needed for LDAP/AD authentication${NC}" ;;
+                *)     echo -e "  ${YELLOW}⚠ ext-$ext missing (recommended)${NC}" ;;
+            esac
+        fi
+    done
+
+    if [ $failed -ne 0 ]; then
+        echo ""
+        echo "  Install the missing pieces, e.g. on Debian/Ubuntu:"
+        echo "    apt install php-mysql php-mbstring php-gd php-xml php-intl php-imap php-zip php-apcu"
+        echo "  and restart the web server. Note the web server may use a different PHP"
+        echo "  than the command line; set PHP_BIN to the right binary if so."
+        return 1
+    fi
+    return 0
+}
+
+# Dump the osTicket database to $1 (gzip). Credentials come from ost-config.php
+# and are passed through a temporary 0600 defaults file, never on the command line.
+backup_database() {
+    local config=$1 dest=$2
+    local host name user pass port=3306 dumpbin defaults
+
+    host=$(get_config_value DBHOST "$config")
+    name=$(get_config_value DBNAME "$config")
+    user=$(get_config_value DBUSER "$config")
+    pass=$(get_config_value DBPASS "$config")
+
+    if [ -z "$host" ] || [ -z "$name" ] || [ -z "$user" ]; then
+        echo "  ✗ Could not read database settings from $config"
+        return 1
+    fi
+
+    host=${host%%,*}                       # first host if several are listed
+    if [[ "$host" == *:* ]]; then          # host:port
+        port=${host##*:}
+        host=${host%%:*}
+    fi
+
+    dumpbin=$(command -v mysqldump || command -v mariadb-dump || true)
+    if [ -z "$dumpbin" ]; then
+        echo "  ✗ mysqldump/mariadb-dump not found (install the MySQL/MariaDB client)"
+        return 1
+    fi
+
+    defaults=$(mktemp)
+    chmod 600 "$defaults"
+    {
+        echo "[client]"
+        echo "user=\"$user\""
+        echo "password=\"${pass//\\/\\\\}\""
+        echo "host=$host"
+        echo "port=$port"
+    } > "$defaults"
+
+    local ok=1 out="${dest%.gz}"
+    for extra in "--no-tablespaces" ""; do
+        if "$dumpbin" --defaults-extra-file="$defaults" --single-transaction \
+                --routines --triggers $extra "$name" > "$out" 2>"$out.err"; then
+            ok=0
+            break
+        fi
+    done
+    rm -f "$defaults"
+
+    if [ $ok -ne 0 ] || ! tail -c 300 "$out" | grep -q "Dump completed"; then
+        echo "  ✗ Database dump failed:"
+        sed 's/^/      /' "$out.err" | head -5
+        rm -f "$out" "$out.err"
+        return 1
+    fi
+
+    rm -f "$out.err"
+    gzip -f "$out"
+    chmod 600 "$dest"
+    echo "  ✓ Database backed up: $dest ($(du -h "$dest" | cut -f1))"
+}
+
 echo -e "${GREEN}======================================${NC}"
 echo -e "${GREEN}osTicket Manual Update Script${NC}"
 echo -e "${GREEN}======================================${NC}"
@@ -127,11 +368,35 @@ if [ ! -d "$WEB_ROOT" ]; then
     exit 1
 fi
 
+# Detect versions
+OLD_VERSION=$(get_tree_version "$WEB_ROOT")
+NEW_VERSION=$(get_tree_version "$SCRIPT_DIR/osTicket/upload")
+echo ""
+echo "Installed version : ${OLD_VERSION:-unknown}"
+echo "Updating to       : ${NEW_VERSION:-unknown}"
+if [ -z "$OLD_VERSION" ] || [ ! -f "$WEB_ROOT/include/ost-config.php" ]; then
+    echo -e "${YELLOW}Warning: no existing osTicket installation detected in $WEB_ROOT.${NC}"
+fi
+
+# Pre-flight: PHP version and extensions, before anything is touched
+echo ""
+echo -e "${YELLOW}Checking prerequisites...${NC}"
+if ! check_prerequisites; then
+    if [ "${SKIP_PHP_CHECK:-0}" = "1" ]; then
+        echo -e "${YELLOW}SKIP_PHP_CHECK=1 set: continuing despite failed prerequisites${NC}"
+    else
+        echo -e "${RED}Prerequisite check failed. Nothing has been changed.${NC}"
+        echo "Fix the items above, or re-run with SKIP_PHP_CHECK=1 to override."
+        exit 1
+    fi
+fi
+
 # Confirm before proceeding
 echo ""
 echo -e "${YELLOW}This script will:${NC}"
 echo "  1. Backup existing osTicket files to: $BACKUP_DIR"
-echo "     and create a full rollback archive of: $WEB_ROOT"
+echo "     create a full rollback archive of: $WEB_ROOT"
+echo "     and dump the database (read from include/ost-config.php)"
 echo "  2. Remove all files from: $WEB_ROOT"
 echo "  3. Copy new osTicket files from: $SCRIPT_DIR/osTicket/upload"
 echo "  4. Restore configuration, plugins, and images"
@@ -173,6 +438,22 @@ fi
 if [ -f "$WEB_ROOT/include/ost-config.php" ]; then
     cp "$WEB_ROOT/include/ost-config.php" "$BACKUP_DIR/"
     echo "  ✓ Backed up ost-config.php"
+
+    # The database is the one thing the file backup cannot restore, and the
+    # upgrader changes its schema. Do not continue without a dump.
+    echo "  Dumping database..."
+    DB_BACKUP="$BACKUP_DIR/database-$(date +%Y%m%d_%H%M%S).sql.gz"
+    if ! backup_database "$WEB_ROOT/include/ost-config.php" "$DB_BACKUP"; then
+        if [ "${SKIP_DB_BACKUP:-0}" = "1" ]; then
+            echo -e "${YELLOW}  ⚠ SKIP_DB_BACKUP=1 set: continuing WITHOUT a database backup${NC}"
+            DB_BACKUP=""
+        else
+            echo -e "${RED}Error: database backup failed. Nothing has been removed.${NC}"
+            echo "Fix the problem above, or re-run with SKIP_DB_BACKUP=1 if you have"
+            echo "your own database backup."
+            exit 1
+        fi
+    fi
 else
     echo "  ⚠ No ost-config.php found (not an update?)"
 fi
@@ -214,7 +495,7 @@ echo "  ✓ Old files removed"
 
 # Step 4: Copy new osTicket files
 echo -e "${YELLOW}[4/7] Copying new osTicket files...${NC}"
-cp -r "$SCRIPT_DIR/osTicket/upload/"* "$WEB_ROOT/"
+cp -a "$SCRIPT_DIR/osTicket/upload/." "$WEB_ROOT/"
 echo "  ✓ New files copied"
 
 # Step 5: Restore backed-up files
@@ -226,23 +507,23 @@ if [ -f "$BACKUP_DIR/ost-config.php" ]; then
 fi
 
 if [ -d "$BACKUP_DIR/plugins" ]; then
-    cp -r "$BACKUP_DIR/plugins/"* "$WEB_ROOT/include/plugins/"
+    cp -a "$BACKUP_DIR/plugins/." "$WEB_ROOT/include/plugins/"
     echo "  ✓ Restored plugins/"
 fi
 
 if [ -d "$BACKUP_DIR/i18n" ]; then
-    cp -r "$BACKUP_DIR/i18n/"* "$WEB_ROOT/include/i18n/"
+    cp -a "$BACKUP_DIR/i18n/." "$WEB_ROOT/include/i18n/"
     echo "  ✓ Restored i18n/"
 fi
 
 if [ -d "$BACKUP_DIR/attachments" ]; then
-    cp -r "$BACKUP_DIR/attachments/"* "$WEB_ROOT/attachments/"
+    cp -a "$BACKUP_DIR/attachments/." "$WEB_ROOT/attachments/"
     echo "  ✓ Restored attachments/"
 fi
 
 # --- NEW: Restore Images ---
 if [ -d "$BACKUP_DIR/images" ]; then
-    cp -r "$BACKUP_DIR/images/"* "$WEB_ROOT/images/"
+    cp -a "$BACKUP_DIR/images/." "$WEB_ROOT/images/"
     echo "  ✓ Restored images/"
 fi
 # ---------------------------
@@ -314,16 +595,24 @@ echo -e "${GREEN}======================================${NC}"
 echo ""
 echo "Backup location: $BACKUP_DIR"
 echo "Full rollback backup: $FULL_BACKUP_ARCHIVE"
+[ -n "$DB_BACKUP" ] && echo "Database backup: $DB_BACKUP"
 echo "Web root: $WEB_ROOT"
 echo ""
-echo -e "${YELLOW}Next Steps:${NC}"
-echo "  1. Visit your osTicket URL in a browser"
-echo "  2. Log in to the admin panel"
-echo "  3. Verify all functionality works correctly"
+echo -e "${YELLOW}Next Steps (the files are new, the database is NOT upgraded yet):${NC}"
+echo "  1. Open  http://<your-host>/setup/  in a browser and follow the upgrader."
+echo "     Until it finishes, the site shows 'offline' - that is expected."
+echo "     (If you see 'offline' with no upgrader, check the setup/ folder exists"
+echo "      and that include/ost-config.php is writable by the web server.)"
+echo "  2. When the upgrader reports success, remove the setup directory:"
+echo "       sudo rm -rf \"$WEB_ROOT/setup\""
+echo "  3. Log in to the admin panel and verify everything works."
 echo ""
 echo -e "${YELLOW}Rollback (if needed):${NC}"
-echo "  1. Remove current files from web root"
-echo "  2. Restore from backup archive with:"
-echo "     tar -xzpf \"$FULL_BACKUP_ARCHIVE\" -C \"$WEB_ROOT\""
+echo "  1. Remove current files from web root and restore them:"
+echo "       tar -xzpf \"$FULL_BACKUP_ARCHIVE\" -C \"$WEB_ROOT\""
+if [ -n "$DB_BACKUP" ]; then
+echo "  2. If the upgrader already ran, restore the database too:"
+echo "       gunzip -c \"$DB_BACKUP\" | mysql -u <user> -p <database>"
+fi
 echo ""
 echo -e "${GREEN}Update successful!${NC}"
