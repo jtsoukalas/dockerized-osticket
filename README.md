@@ -42,16 +42,16 @@ No database or `.env` changes are needed for the hardening update itself.
 
 **Coming from the old layout** (code bind-mounted from `./osTicket/upload`, with
 `ost-config.php` inside that folder)? The image now keeps the config in a Docker
-volume, so the first start would try a fresh install against your existing
-database and stop with "table prefix already in use" (nothing is overwritten).
-Copy your config into the volume once, before starting:
+volume. The container detects your existing database, skips the automatic
+install (nothing is overwritten) and prints these steps in `docker compose logs web`.
+Copy your config into the volume once:
 
 ```bash
 docker compose build
 docker compose run --rm -T --no-deps --entrypoint sh web -c \
   'cat > /var/osticket-config/ost-config.php && chown www-data:www-data /var/osticket-config/ost-config.php' \
   < osTicket/upload/include/ost-config.php
-docker compose up -d
+docker compose restart web
 ```
 
 Then open `http://<host>/setup/` to run the database upgrader if the site shows
