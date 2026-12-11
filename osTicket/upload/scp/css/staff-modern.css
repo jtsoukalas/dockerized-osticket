@@ -1690,3 +1690,20 @@ html[data-theme="dark"] #warning_bar a, html[data-theme="dark"] #notice_bar a, h
 #content .dash-card table.dashboard-stats tbody { background: transparent; }
 #content .dash-card table.dashboard-stats tbody tr:hover td,
 #content .dash-card table.dashboard-stats tbody tr:hover th { background: var(--st-hover); }
+
+/* Profile / two-column forms: rows were painted white by the old stylesheet */
+html[data-theme="dark"] table.table td,
+html[data-theme="dark"] table.two-column td,
+html[data-theme="dark"] table.table th,
+html[data-theme="dark"] .form_table td { background: transparent; border-color: var(--st-line); color: var(--st-text); }
+html[data-theme="dark"] table.two-column tr { border-color: var(--st-line); }
+html[data-theme="dark"] table.two-column hr { border-color: var(--st-line); background: var(--st-line); }
+html[data-theme="dark"] .tab_content > table.table.two-column tr.header > th,
+html[data-theme="dark"] .form_table th { background: var(--st-surface2); color: var(--st-text); border-color: var(--st-border); }
+html[data-theme="dark"] input[type=checkbox], html[data-theme="dark"] input[type=radio] { accent-color: var(--st-primary-solid); }
+html[data-theme="dark"] .required { color: #f87171; }
+
+/* Priority options carry their own pale inline background: keep dark text on them */
+html[data-theme="dark"] .select2-results [style*="background-color"],
+html[data-theme="dark"] .select2-selection [style*="background-color"],
+html[data-theme="dark"] .select2-selection__rendered [style*="background-color"] { color: #1e293b; }
