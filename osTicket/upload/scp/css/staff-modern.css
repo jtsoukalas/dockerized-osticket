@@ -1564,15 +1564,13 @@ html[data-theme="dark"] .thread-body a { color: var(--st-primary); }
 html[data-theme="dark"] .thread-body img { background: #fff; }
 html[data-theme="dark"] .thread-body blockquote { border-color: var(--st-border-strong); color: var(--st-muted); }
 
-/* The logo is drawn for a light background (dark text). Keep its own colours
-   and give it a light chip instead of recolouring it, which turned the
-   artwork into a flat white shape and would break logos with a solid backdrop. */
+/* The logo is drawn for a light background (dark text). Invert the lightness
+   but rotate the hue back, so dark text turns white while colours such as the
+   orange kangaroo stay recognisable, then lift the brightness a little. No box
+   behind it, and a logo with a solid white backdrop turns near-black, which
+   blends into the dark header. */
 html[data-theme="dark"] #logo img {
-    filter: none;
-    box-sizing: content-box;
-    padding: 4px 10px;
-    border-radius: 8px;
-    background: #f1f5f9;
+    filter: invert(1) hue-rotate(180deg) brightness(1.6) saturate(1.5);
 }
 
 /* Editor: quill-modern.css forces light colours with !important */
