@@ -12,28 +12,28 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
             'emails' => 'icon-envelope', 'staff' => 'icon-user',
         );
         $tabIcon = $tabIcons[$name] ?? 'icon-circle';
-        echo sprintf('<li class="%s %s"><a href="%s" title="%s"><i class="%s" aria-hidden="true"></i><span>%s</span></a>',
+        echo sprintf('<li class="%s %s" data-tab="%s"><a href="%s" title="%s"><i class="%s" aria-hidden="true"></i><span>%s</span></a></li>',
             isset($tab['active']) ? 'active':'inactive',
-            @$tab['class'] ?: '',
+            @$tab['class'] ?: '', Format::htmlchars($name),
             $tab['href'], Format::htmlchars($tab['title'] ?? $tab['desc']),
             $tabIcon, $tab['desc']);
-        if(!isset($tab['active']) && ($subnav=$nav->getSubMenu($name))){
-            echo "<ul>\n";
-            foreach($subnav as $k => $item) {
-                if (isset($item['id']) && !($id=$item['id']))
-                    $id="nav$k";
+        // The tab's sub-menu lives in the rail too: clicking the tab swaps the rail's
+        // contents for these entries (see the script below), the back arrow restores it.
+        if (($subnav = $nav->getSubMenu($name)) && is_array($subnav)) {
+            require_once STAFFINC_DIR.'templates/subnav-icons.php';
+            $dn = Format::htmlchars($name);
+            echo sprintf('<li class="rail-back" data-for="%s"><a href="#" data-rail-back title="%s"><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></i><span>%s</span></a></li>',
+                $dn, __('Back to main menu'), Format::htmlchars($tab['desc']));
+            foreach ($subnav as $k => $item) {
+                if (!is_array($item) || isset($item['droponly'])) continue;
                 if ($item['href'][0] != '/')
                     $item['href'] = ROOT_PATH . 'scp/' . $item['href'];
-
-                echo sprintf(
-                    '<li><a class="%s" href="%s" title="%s" id="%s">%s</a></li>',
-                    $item['iconclass'],
-                    $item['href'], $item['title'] ?? null,
-                    $id ?? null, $item['desc']);
+                $cur = (isset($tab['active']) && $nav->getActiveMenu() == $k + 1) ? ' current server' : '';
+                echo sprintf('<li class="rail-sub%s" data-for="%s"><a href="%s" title="%s"><i aria-hidden="true">%s</i><span>%s</span></a></li>',
+                    $cur, $dn, $item['href'], Format::htmlchars($item['title'] ?? ''), st_sub_icon($item['desc']), $item['desc']);
             }
-            echo "\n</ul>\n";
         }
-        echo "\n</li>\n";
+
     }
     // Add custom asset upload link for admins, only on admin panel
     global $thisstaff;
@@ -74,6 +74,49 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
     }
 }
 ?>
+<script type="text/javascript">
+(function() {
+  var rail = document.getElementById('nav');
+  function items(name) { return [].filter.call(rail.querySelectorAll('li[data-for]'), function (li) { return li.getAttribute('data-for') === name; }); }
+  function setSub(name) {
+    [].forEach.call(rail.querySelectorAll('li[data-for]'), function (li) { li.classList.remove('on'); });
+    rail.classList.remove('sub-mode');
+    try { name ? sessionStorage.setItem('st-rail-sub', name) : sessionStorage.removeItem('st-rail-sub'); } catch (e) {}
+    if (!name || !items(name).length) return;
+    items(name).forEach(function (li) { li.classList.add('on'); });
+    rail.classList.add('sub-mode');
+    // mark where we are: same file and, when the entry names a tab (t=...), the same tab
+    var here = location.pathname.split('/').pop(), q = new URLSearchParams(location.search), hit = null, first = null;
+    items(name).forEach(function (li) {
+      var a = li.querySelector('a'); if (li.classList.contains('server')) hit = li; if (!li.classList.contains('rail-sub') || hit) return;
+      var u = new URL(a.href, location.href);
+      if (u.pathname.split('/').pop() !== here) return;
+      first = first || li;
+      if (u.searchParams.get('t') && u.searchParams.get('t') === q.get('t')) hit = li;
+      else if (!u.searchParams.get('t') && !hit && !q.get('t')) hit = li;
+    });
+    if (!hit && !q.get('t')) hit = first; if (hit) { items(name).forEach(function (li) { li.classList.remove('current'); }); hit.classList.add('current'); }
+  }
+  // keep the sub-menu showing across page loads while the user stays in that section
+  try {
+    var saved = sessionStorage.getItem('st-rail-sub'), act = rail.querySelector('li.active[data-tab]');
+    if (saved && act && act.getAttribute('data-tab') === saved) setSub(saved); else if (saved) setSub(null);
+  } catch (e) {}
+  window.__railSetSub = setSub;
+  if (window.__railBound) {} else {
+    window.__railBound = true;
+    document.addEventListener('click', function (e) {
+      var back = e.target.closest('[data-rail-back]');
+      if (back) { e.preventDefault(); window.__railSetSub(null); return; }
+      var tab = e.target.closest('#nav > li[data-tab] > a');
+      if (!tab) return;
+      var name = tab.parentNode.getAttribute('data-tab');
+      if (document.querySelector('#nav li.rail-sub[data-for="' + name + '"]')) { e.preventDefault(); e.stopPropagation(); window.__railSetSub(name); }
+    }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.getElementById('nav').classList.contains('sub-mode')) window.__railSetSub(null); });
+  }
+})();
+</script>
 <script type="text/javascript">
 (function() {
   if (window.__navUserBound) return;

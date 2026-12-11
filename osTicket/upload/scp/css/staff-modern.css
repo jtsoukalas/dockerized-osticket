@@ -1957,37 +1957,18 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .appr-reset strong { font-weight: 600; }
 @media (max-width: 700px) { .appr-grid2 { grid-template-columns: minmax(0, 1fr); } .appr-grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-/* ---- Sub-menu: replaces the left rail in place -------------------------- */
-.subnav-bar { display: flex; align-items: center; min-height: 48px; padding: 0 24px; border-bottom: 1px solid var(--st-border); background: var(--st-card); }
-.subnav-open {
-    display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 14px 0 12px; cursor: pointer;
-    border: 1px solid var(--st-border); border-radius: 9px; background: var(--st-surface2); color: var(--st-text); font: 600 13.5px/1 var(--st-font);
-}
-.subnav-open:hover { background: var(--st-hover); border-color: var(--st-primary); }
-.subnav-open svg { width: 18px; height: 18px; }
-.subnav-backdrop { position: fixed; inset: 0; z-index: 1190; background: transparent; }
-.subnav-backdrop[hidden] { display: none; }
-nav.subnav-drawer {
-    position: fixed; top: 0; bottom: 0; left: 0; z-index: 1200; width: 280px; max-width: 86vw;
-    display: flex; flex-direction: column; margin: 0; overflow-y: auto;
-    background: var(--st-surface2); border-right: 1px solid var(--st-border); box-shadow: 10px 0 28px rgba(15, 23, 42, .12);
-    transform: translateX(-12%); opacity: 0; visibility: hidden; transition: transform .2s ease, opacity .2s ease, visibility 0s linear .2s;
-}
-nav.subnav-drawer.open { transform: none; opacity: 1; visibility: visible; transition: transform .2s ease, opacity .2s ease; }
-.subnav-head { display: flex; align-items: center; gap: 8px; padding: 22px 20px 16px 14px; border-bottom: 1px solid var(--st-border); font-size: 19px; }
-.subnav-head strong { font-weight: 700; color: var(--st-text); }
-.subnav-close svg { width: 22px; height: 22px; }
-.subnav-close { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 9px; background: transparent; color: var(--st-text); cursor: pointer; }
-.subnav-close:hover { background: var(--st-hover); }
-nav.subnav-drawer #sub_nav { display: block; height: auto; padding: 8px 0; border: 0; line-height: 1.3; overflow: visible; background: transparent; }
-nav.subnav-drawer #sub_nav > li { float: none; display: block; margin: 0; }
-nav.subnav-drawer #sub_nav > li > a {
-    display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 12px 20px; border-radius: 0; border-right: 4px solid transparent;
-    background-image: none !important; color: var(--st-text); font-weight: 500; font-size: 15px;
-}
-nav.subnav-drawer #sub_nav > li > a:hover { background: var(--st-hover); }
-nav.subnav-drawer #sub_nav a.active { background: var(--st-sel); border-right-color: var(--st-primary); color: var(--st-primary); font-weight: 600; }
-.subnav-ico { display: grid; place-items: center; width: 22px; height: 22px; flex: none; }
-.subnav-ico svg { width: 22px; height: 22px; }
-@media (max-width: 700px) { .subnav-bar { padding: 0 12px; } }
-@media (prefers-reduced-motion: reduce) { nav.subnav-drawer, nav.subnav-drawer.open { transition: none; } }
+/* ---- Sub-menu: swaps in for the left rail's contents --------------------- */
+#nav > li.rail-sub, #nav > li.rail-back { display: none; }
+#nav.sub-mode > li.rail-sub.on, #nav.sub-mode > li.rail-back.on { display: block; }
+#nav.sub-mode > li:not(.on):not(.nav-user) { display: none; }
+#nav > li.rail-back { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(199, 212, 238, .25); }
+#nav > li.rail-back > a { flex-direction: row; justify-content: center; gap: 6px; font-weight: 700; color: #fff; }
+#nav > li.rail-back > a i { display: grid; place-items: center; }
+#nav > li.rail-sub > a > i { display: grid; place-items: center; }
+#nav > li.rail-back svg, #nav > li.rail-sub svg { width: 22px; height: 22px; }
+#nav > li.rail-back svg { width: 18px; height: 18px; }
+#nav > li.rail-sub:hover > a { background: var(--st-navy-hover); color: #fff; }
+#nav > li.rail-sub.current > a { background: var(--st-navy-active); color: #fff; font-weight: 600; }
+/* the old fly-outs and the page's horizontal tab row are replaced by the in-rail menu */
+#nav li.inactive > ul { display: none !important; }
+nav:not(#customQ_nav):has(> ul#sub_nav) { display: none; }
