@@ -1972,3 +1972,6 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 /* the old fly-outs and the page's horizontal tab row are replaced by the in-rail menu */
 #nav li.inactive > ul { display: none !important; }
 nav:not(#customQ_nav):has(> ul#sub_nav) { display: none; }
+@media (max-width: 700px) {
+    #nav > li.rail-back { margin: 0 6px 0 2px; padding: 0 6px 0 0; border-bottom: 0; border-right: 1px solid rgba(199, 212, 238, .25); min-width: 64px; }
+}

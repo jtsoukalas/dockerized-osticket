@@ -111,7 +111,14 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
       var tab = e.target.closest('#nav > li[data-tab] > a');
       if (!tab) return;
       var name = tab.parentNode.getAttribute('data-tab');
-      if (document.querySelector('#nav li.rail-sub[data-for="' + name + '"]')) { e.preventDefault(); e.stopPropagation(); window.__railSetSub(name); }
+      var first = document.querySelector('#nav li.rail-sub[data-for="' + name + '"] > a');
+      if (first) {
+        e.preventDefault(); e.stopPropagation();
+        window.__railSetSub(name);
+        // a section always opens on its first page
+        var u = new URL(first.href, location.href), here = new URL(location.href);
+        if (u.pathname !== here.pathname || u.search !== here.search) first.click();
+      }
     }, true);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.getElementById('nav').classList.contains('sub-mode')) window.__railSetSub(null); });
   }
