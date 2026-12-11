@@ -8,12 +8,26 @@ $flash = function() use ($h, &$notice, &$error) {
     if ($notice) echo '<div class="status-flash ok" role="status">'.$h($notice).'</div>';
     if ($error) echo '<div class="status-flash err" role="alert">'.$h($error).'</div>';
 };
-$tabs = function() use ($view) { ?>
-    <nav class="status-tabs">
-        <a href="status.php"<?php if ($view == 'overview') echo ' class="active"'; ?>><?php echo __('Current status'); ?></a>
-        <a href="status.php?a=history"<?php if ($view == 'history') echo ' class="active"'; ?>><?php echo __('History'); ?></a>
-    </nav>
-<?php };
+$ago = function($ts) {
+    if (!$ts) return '';
+    $d = max(0, time() - strtotime($ts));
+    if ($d < 60) return __('just now');
+    if ($d < 3600) return sprintf(_N('%d minute ago', '%d minutes ago', (int) floor($d / 60)), floor($d / 60));
+    if ($d < 86400) return sprintf(_N('%d hour ago', '%d hours ago', (int) floor($d / 3600)), floor($d / 3600));
+    return sprintf(_N('%d day ago', '%d days ago', (int) floor($d / 86400)), floor($d / 86400));
+};
+// Small inline icons (decorative: the state is always also written out)
+$icon = function($name) {
+    $p = array(
+        'ok'    => '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.5"/>',
+        'warn'  => '<path d="M12 3.5l9 16H3z"/><path d="M12 10v4.5M12 17.6v.1"/>',
+        'down'  => '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+        'bell'  => '<path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 004 0"/>',
+        'chev'  => '<path d="M6 9l6 6 6-6"/>',
+        'arrow' => '<path d="M9 6l6 6-6 6"/>',
+    );
+    return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'.$p[$name].'</svg>';
+};
 $subscribeForm = function($issueId=0) use ($h) { $fid = 'sub-email-'.(int) $issueId; ?>
     <form method="post" action="status.php" class="status-subscribe">
         <?php csrf_token(); ?>
@@ -38,11 +52,13 @@ $subscribeForm = function($issueId=0) use ($h) { $fid = 'sub-email-'.(int) $issu
 $issueRow = function($i, $showResolved=false) use ($h, $when) {
     $u = Issue::latestPublicUpdate($i['id']);
     $sv = Issue::issueServices($i['id']); ?>
-    <div class="status-issue">
+    <div class="status-issue st-<?php echo $h($i['stage']); ?> sv-<?php echo $h($i['severity']); ?>">
         <div class="status-issue-head">
             <a href="status.php?id=<?php echo (int) $i['id']; ?>"><strong><?php echo $h($i['title']); ?></strong></a>
-            <span class="status-badge stage-<?php echo $h($i['stage']); ?>"><?php echo $h(Issue::stageLabel($i['stage'])); ?></span>
-            <span class="status-badge sev-<?php echo $h($i['severity']); ?>"><?php echo $h(Issue::severityLabel($i['severity'])); ?></span>
+            <span class="head-badges">
+                <span class="status-badge stage-<?php echo $h($i['stage']); ?>"><?php echo $h(Issue::stageLabel($i['stage'])); ?></span>
+                <span class="status-badge sev-<?php echo $h($i['severity']); ?>"><?php echo $h(Issue::severityLabel($i['severity'])); ?></span>
+            </span>
         </div>
         <?php if ($sv) { ?><div class="status-affects"><?php echo __('Affects'); ?>:
             <?php foreach ($sv as $s) echo '<span class="status-chip">'.$h($s['name']).'</span>'; ?></div><?php } ?>
@@ -95,68 +111,109 @@ elseif ($view == 'issue') {
     <?php if ($issue['stage'] != 'resolved') { ?><div class="status-card"><?php $subscribeForm($iid); ?></div><?php } ?>
 <?php }
 
-elseif ($view == 'history') {
-    $stage = $_GET['stage'] ?? '';
-    $rows = Issue::history($stage); ?>
-    <?php $tabs(); ?>
-    <div class="status-card">
-        <h2><?php echo __('Issue history'); ?></h2>
-        <?php foreach ($rows as $i) $issueRow($i, true); ?>
-        <?php if (!$rows) echo '<p class="status-empty">'.__('No issues have been reported.').'</p>'; ?>
-    </div>
-<?php }
-
 else { // overview
     $services = Issue::services();
     $overall = Issue::overall();
-    list($active, $recent) = Issue::publicIssues();
+    list($active, $unused) = Issue::publicIssues();
+    // an open issue always counts as at least "experiencing issues"
     if ($active && $overall == 'operational')
         $overall = 'degraded';
-    $msg = array(
+    $range = in_array($_GET['range'] ?? '30', array('7', '30', 'all')) ? ($_GET['range'] ?? '30') : '30';
+    $history = Issue::resolvedHistory($range == 'all' ? 0 : (int) $range);
+    $title = array(
+        'operational' => __('All Systems Operational'),
+        'degraded' => __('Some Systems Have Issues'),
+        'outage' => __('Some Systems Are Down'),
+    );
+    $short = array(
         'operational' => __('All systems operational'),
         'degraded' => __('Some systems are experiencing issues'),
         'outage' => __('Some systems are down'),
     );
-    $health = Issue::dailyHealth(30); ?>
-    <?php $tabs(); ?>
-    <div class="status-banner state-<?php echo $h($overall); ?>" role="status">
-        <span class="status-dot"></span> <?php echo $h($msg[$overall]); ?>
+    $ico = array('operational' => 'ok', 'degraded' => 'warn', 'outage' => 'down');
+    $updated = Issue::lastUpdated();
+    // 90 days, newest first (Today on the left)
+    $health = array_reverse(Issue::dailyHealth(90), true);
+    $bad = 0; foreach ($health as $lvl) if ($lvl >= 2) $bad++;
+    $barClass = function($lvl) { return $lvl >= 3 ? 'out' : ($lvl == 2 ? 'deg' : ($lvl == 1 ? 'info' : 'ok')); };
+    $barLabel = function($lvl) { return $lvl >= 3 ? __('Major outage') : ($lvl == 2 ? __('Degraded') : ($lvl == 1 ? __('Informational') : __('Operational'))); };
+    $rangeLink = function($r, $label) use ($range) {
+        return '<a href="status.php?range='.$r.'#history"'.($range == (string) $r ? ' class="on" aria-current="true"' : '').'>'.$label.'</a>';
+    }; ?>
+    <div class="status-strip state-<?php echo $h($overall); ?>" role="status">
+        <span class="strip-state"><?php echo $icon($ico[$overall]).' '.$h($short[$overall]); ?></span>
+        <?php if ($updated) { ?><span class="strip-time"><?php echo sprintf(__('Last updated %s'), $h($ago($updated))); ?></span><?php } ?>
+        <a class="strip-link" href="#services"><?php echo __('View details'); ?> <?php echo $icon('arrow'); ?></a>
     </div>
 
-    <div class="status-card">
-        <h2><?php echo __('System status'); ?></h2>
-        <div class="status-bar" role="img" aria-label="<?php echo __('Last 30 days'); ?>">
-            <?php foreach ($health as $day => $lvl) echo '<span class="bar lvl-'.$lvl.'" title="'.$h($day.' · '.$sevName[$lvl]).'"></span>'; ?>
+    <div class="status-hero">
+        <div class="hero-icon state-<?php echo $h($overall); ?>"><?php echo $icon($ico[$overall]); ?></div>
+        <div class="hero-text">
+            <h1 class="state-<?php echo $h($overall); ?>"><?php echo $h($title[$overall]); ?></h1>
+            <?php if ($updated) { ?><p><?php echo sprintf(__('Last updated %s'), $h($ago($updated))); ?></p><?php } ?>
         </div>
-        <div class="status-bar-legend"><span><?php echo __('30 days ago'); ?></span><span><?php echo __('Today'); ?></span></div>
-        <?php if ($services) { ?>
-        <ul class="status-services">
-            <?php foreach ($services as $s) { ?>
-            <li>
-                <span class="svc-name"><?php echo $h($s['name']); ?>
-                    <?php if ($s['description']) echo '<small>'.$h($s['description']).'</small>'; ?></span>
-                <span class="status-badge state-<?php echo $h($s['state']); ?>"><?php echo $h(Issue::stateLabel($s['state'])); ?></span>
-            </li>
-            <?php } ?>
+        <a class="hero-subscribe" href="#subscribe"><?php echo $icon('bell'); ?> <?php echo __('Subscribe to Updates'); ?></a>
+    </div>
+
+    <h2 class="status-h2"><?php echo __('90-Day Status Timeline'); ?></h2>
+    <div class="status-card">
+        <div class="bar-ends"><span><?php echo __('Today'); ?></span><span><?php echo __('90 days ago'); ?></span></div>
+        <div class="status-bars" role="img" aria-label="<?php echo $h($bad ? sprintf(_N('%d day with an incident in the last 90 days', '%d days with incidents in the last 90 days', $bad), $bad) : __('No incidents in the last 90 days')); ?>">
+            <?php foreach ($health as $day => $lvl) echo '<span class="bar '.$barClass($lvl).'" title="'.$h(Format::date($day).' · '.$barLabel($lvl)).'"></span>'; ?>
+        </div>
+        <ul class="bar-legend">
+            <li><span class="bar ok"></span> <?php echo __('Operational'); ?></li>
+            <li><span class="bar deg"></span> <?php echo __('Degraded'); ?></li>
+            <li><span class="bar out"></span> <?php echo __('Major outage'); ?></li>
         </ul>
-        <?php } else { ?>
-            <p class="status-empty"><?php echo __('No services are listed yet.'); ?></p>
-        <?php } ?>
+        <p class="bar-summary"><?php echo $bad ? sprintf(_N('%d day with an incident in the last 90 days', '%d days with incidents in the last 90 days', $bad), $bad) : __('No incidents in the last 90 days'); ?></p>
     </div>
 
+    <div class="status-cols">
+        <div class="status-col-main">
+            <h2 class="status-h2 sr-only-sm"><?php echo __('Active incidents'); ?></h2>
+            <div class="status-card <?php echo $active ? '' : 'empty-ok'; ?>">
+            <?php if ($active) { foreach ($active as $i) $issueRow($i); } else { ?>
+                <div class="no-incidents">
+                    <div class="hero-icon state-operational small"><?php echo $icon('ok'); ?></div>
+                    <strong><?php echo __('No active incidents'); ?></strong>
+                    <span><?php echo __('All services are operating normally.'); ?></span>
+                </div>
+            <?php } ?>
+            </div>
+        </div>
+        <div class="status-col-side" id="services">
+            <h2 class="status-h2"><?php echo __('System Status'); ?></h2>
+            <?php if (!$services) echo '<div class="status-card"><p class="status-empty">'.__('No services are listed yet.').'</p></div>'; ?>
+            <?php foreach ($services as $sv) { $mine = Issue::activeForService($sv['id']); ?>
+            <details class="svc">
+                <summary>
+                    <span class="svc-dot state-<?php echo $h($sv['state']); ?>"></span>
+                    <span class="svc-name"><?php echo $h($sv['name']); ?></span>
+                    <span class="svc-state state-<?php echo $h($sv['state']); ?>"><?php echo $h(Issue::stateLabel($sv['state'])); ?></span>
+                    <?php echo $icon('chev'); ?>
+                </summary>
+                <div class="svc-body">
+                    <?php if ($sv['description']) echo '<p>'.$h($sv['description']).'</p>'; ?>
+                    <?php foreach ($mine as $m) echo '<p><a href="status.php?id='.(int) $m['id'].'">'.$h($m['title']).'</a> <span class="status-badge stage-'.$h($m['stage']).'">'.$h(Issue::stageLabel($m['stage'])).'</span></p>'; ?>
+                    <?php if (!$sv['description'] && !$mine) echo '<p class="status-empty">'.__('No known issues.').'</p>'; ?>
+                </div>
+            </details>
+            <?php } ?>
+        </div>
+    </div>
+
+    <div class="status-history-head" id="history">
+        <h2 class="status-h2"><?php echo __('Incident History'); ?></h2>
+        <nav class="seg" aria-label="<?php echo __('Time range'); ?>">
+            <?php echo $rangeLink('7', __('7 days')).$rangeLink('30', __('30 days')).$rangeLink('all', __('All')); ?>
+        </nav>
+    </div>
     <div class="status-card">
-        <h2><?php echo __('Active issues'); ?></h2>
-        <?php foreach ($active as $i) $issueRow($i); ?>
-        <?php if (!$active) echo '<p class="status-empty">'.__('There are no active issues.').'</p>'; ?>
+        <?php foreach ($history as $i) $issueRow($i, true); ?>
+        <?php if (!$history) echo '<p class="status-empty">'.__('No resolved incidents in this period.').'</p>'; ?>
     </div>
 
-    <div class="status-card">
-        <h2><?php echo __('Recent issues'); ?></h2>
-        <?php foreach ($recent as $i) $issueRow($i, true); ?>
-        <?php if (!$recent) echo '<p class="status-empty">'.__('No issues in the last 14 days.').'</p>'; ?>
-        <p><a href="status.php?a=history"><?php echo __('View full history'); ?> &rarr;</a></p>
-    </div>
-
-    <div class="status-card"><?php $subscribeForm(0); ?></div>
+    <div class="status-card" id="subscribe"><?php $subscribeForm(0); ?></div>
 <?php } ?>
 </div>

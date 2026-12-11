@@ -52,8 +52,8 @@ elseif ($a == 'beat') {
     else { header('HTTP/1.1 404 Not Found'); echo "unknown token\n"; }
     exit;
 }
-elseif ($a == 'history')
-    $view = 'history';
+elseif ($a == 'history') // old address of the history page: show everything
+    $_GET['range'] = 'all';
 
 if (!empty($_GET['id']) && $view != 'message') {
     $issue = Issue::get((int) $_GET['id']);

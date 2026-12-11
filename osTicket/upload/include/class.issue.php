@@ -491,6 +491,27 @@ class Issue {
             self::runCheck($svc);
     }
 
+    /** Resolved issues for the public history; $days 0 = everything */
+    static function resolvedHistory($days=30, $limit=200) {
+        $where = $days ? sprintf("AND resolved >= DATE_SUB(NOW(), INTERVAL %d DAY)", (int) $days) : '';
+        return self::rows(sprintf("SELECT * FROM %s WHERE stage='resolved' %s ORDER BY resolved DESC LIMIT %d",
+            self::t('issue'), $where, (int) $limit));
+    }
+
+    /** Most recent change anywhere (issue or service), as a datetime string or null */
+    static function lastUpdated() {
+        $a = self::row("SELECT MAX(updated) m FROM ".self::t('issue'));
+        $b = self::row("SELECT MAX(updated) m FROM ".self::t('service'));
+        $m = array_filter(array($a['m'] ?? null, $b['m'] ?? null));
+        return $m ? max($m) : null;
+    }
+
+    /** Active (unresolved) issues that affect one service */
+    static function activeForService($serviceId) {
+        return self::rows(sprintf("SELECT i.* FROM %s i JOIN %s x ON x.issue_id=i.id WHERE x.service_id=%d AND i.stage <> 'resolved' ORDER BY i.updated DESC",
+            self::t('issue'), self::t('issue_service'), (int) $serviceId));
+    }
+
     static function stageLabel($k)    { return __(self::$stages[$k] ?? $k); }
     static function severityLabel($k) { return __(self::$severities[$k] ?? $k); }
     static function stateLabel($k)    { return __(self::$states[$k] ?? $k); }

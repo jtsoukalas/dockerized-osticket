@@ -1,79 +1,173 @@
-/* status.css - public system status page */
-.status-page { max-width: 860px; margin: 28px auto 48px; padding: 0 16px; }
-.status-banner {
-    display: flex; align-items: center; gap: 10px; padding: 18px 22px; margin-bottom: 18px;
-    border-radius: var(--radius); font-size: 1.15rem; font-weight: 700; border: 1px solid transparent;
+/* status.css - public system status page
+   Colours: text/status colours are chosen for 4.5:1 contrast on white;
+   state is always also written out, never colour alone. */
+.status-page {
+    --ok: #15803d; --ok-bg: #dcfce7; --ok-bar: #22c55e;
+    --warn: #92400e; --warn-bg: #fef3c7; --warn-bar: #f59e0b;
+    --bad: #b91c1c; --bad-bg: #fee2e2; --bad-bar: #ef4444;
+    --muted: #4b5563; --line: #e5e7eb;
+    max-width: 1100px; margin: 0 auto 48px; padding: 0 16px;
 }
-.status-dot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
-.status-banner.state-operational { background: #dcfce7; border-color: #86efac; color: #14532d; }
-.status-banner.state-degraded    { background: #fef3c7; border-color: #fcd34d; color: #78350f; }
-.status-banner.state-outage      { background: #fee2e2; border-color: #fca5a5; color: #7f1d1d; }
+.status-page .ico { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
+.status-page h1, .status-page h2 { margin: 0; }
+.status-page a:focus-visible, .status-page summary:focus-visible, .status-page button:focus-visible, .status-page input:focus-visible {
+    outline: 3px solid #2563eb; outline-offset: 2px; border-radius: 6px;
+}
 
-.status-card { background: #fff; border: 1px solid var(--border-color); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 18px; }
-.status-card h2 { margin: 0 0 12px; font-size: 1.05rem; }
+/* ---- top strip ------------------------------------------------------- */
+.status-strip {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 12px 4px; margin-bottom: 22px; border-bottom: 1px solid var(--line); font-size: .95rem;
+}
+.strip-state { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+.status-strip.state-operational .strip-state { color: var(--ok); }
+.status-strip.state-degraded .strip-state { color: var(--warn); }
+.status-strip.state-outage .strip-state { color: var(--bad); }
+.strip-time { color: var(--muted); font-size: .85rem; }
+.strip-link { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: #1d4ed8; text-decoration: none; font-weight: 500; }
+.strip-link:hover { text-decoration: underline; }
 
-.status-bar { display: flex; gap: 2px; height: 34px; }
-.status-bar .bar { flex: 1; border-radius: 2px; background: #22c55e; }
-.status-bar .bar.lvl-1 { background: #60a5fa; }
-.status-bar .bar.lvl-2 { background: #facc15; }
-.status-bar .bar.lvl-3 { background: #fb923c; }
-.status-bar .bar.lvl-4 { background: #ef4444; }
-.status-bar-legend { display: flex; justify-content: space-between; margin: 4px 0 14px; font-size: .8rem; color: var(--secondary-color); }
+/* ---- hero ------------------------------------------------------------ */
+.status-hero { display: flex; align-items: center; gap: 18px; margin-bottom: 36px; flex-wrap: wrap; }
+.hero-icon {
+    width: 64px; height: 64px; border-radius: 16px; display: grid; place-items: center; flex: none;
+}
+.hero-icon .ico { width: 34px; height: 34px; }
+.hero-icon.small { width: 44px; height: 44px; border-radius: 50%; margin-bottom: 8px; }
+.hero-icon.small .ico { width: 26px; height: 26px; }
+.hero-icon.state-operational { background: var(--ok-bg); color: var(--ok); }
+.hero-icon.state-degraded { background: var(--warn-bg); color: var(--warn); }
+.hero-icon.state-outage { background: var(--bad-bg); color: var(--bad); }
+.hero-text { flex: 1 1 260px; min-width: 0; }
+.status-hero h1 { font-size: clamp(1.6rem, 4.5vw, 2.4rem); line-height: 1.15; font-weight: 500; }
+.status-hero h1.state-operational { color: var(--ok); }
+.status-hero h1.state-degraded { color: var(--warn); }
+.status-hero h1.state-outage { color: var(--bad); }
+.hero-text p { margin: 6px 0 0; color: var(--muted); }
+.hero-subscribe {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 20px;
+    border: 1.5px solid #1d4ed8; border-radius: 10px; color: #1d4ed8; background: #fff;
+    font-weight: 500; text-decoration: none;
+}
+.hero-subscribe:hover { background: #eff6ff; }
 
-.status-services { list-style: none; margin: 0; padding: 0; }
-.status-services li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-top: 1px solid #eef2f7; }
-.status-services li:first-child { border-top: 0; }
-.status-services .svc-name small { display: block; color: var(--secondary-color); font-size: .82rem; }
+/* ---- headings / cards ------------------------------------------------ */
+.status-h2 { font-size: 1.25rem; font-weight: 500; margin: 0 0 14px; }
+.status-card {
+    background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; margin-bottom: 36px; min-width: 0;
+}
+.status-card > :last-child { margin-bottom: 0; }
 
-.status-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 700; white-space: nowrap; background: #eef2f7; color: #334155; }
-.status-badge.state-operational, .status-badge.stage-resolved { background: #dcfce7; color: #166534; }
-.status-badge.state-degraded, .status-badge.sev-minor { background: #fef3c7; color: #78350f; }
-.status-badge.state-outage, .status-badge.stage-investigating { background: #fee2e2; color: #991b1b; }
+/* ---- 90 day bars ----------------------------------------------------- */
+.bar-ends { display: flex; justify-content: space-between; color: var(--muted); font-size: .85rem; margin-bottom: 8px; }
+.status-bars { display: flex; gap: 2px; height: 40px; }
+.status-bars .bar { flex: 1 1 0; min-width: 0; border-radius: 2px; }
+.bar.ok { background: var(--ok-bar); }
+.bar.info { background: #60a5fa; }
+.bar.deg { background: var(--warn-bar); }
+.bar.out { background: var(--bad-bar); }
+.status-bars .bar:hover { filter: brightness(.9); }
+.bar-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 0; margin: 14px 0 0; color: var(--muted); font-size: .88rem; }
+.bar-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.bar-legend .bar { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.bar-summary { margin: 10px 0 0; color: var(--muted); font-size: .85rem; }
+
+/* ---- two columns: incidents + services ------------------------------ */
+.status-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px; align-items: start; margin-bottom: 36px; }
+.status-col-main .status-card, .status-col-side .status-card { margin-bottom: 0; }
+.status-col-main .status-h2.sr-only-sm { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.empty-ok { min-height: 200px; display: grid; place-items: center; }
+.no-incidents { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 10px; }
+.no-incidents strong { font-size: 1.1rem; font-weight: 500; }
+.no-incidents span { color: var(--muted); }
+
+.svc { background: #fff; border: 1px solid var(--line); border-radius: 14px; margin-bottom: 12px; }
+.svc summary {
+    display: flex; align-items: center; gap: 12px; padding: 16px 18px; cursor: pointer; list-style: none; min-height: 44px;
+}
+.svc summary::-webkit-details-marker { display: none; }
+.svc .svc-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.svc-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.svc-dot.state-operational { background: var(--ok-bar); }
+.svc-dot.state-degraded { background: var(--warn-bar); }
+.svc-dot.state-outage { background: var(--bad-bar); }
+.svc-state { font-size: .88rem; font-weight: 500; }
+.svc-state.state-operational { color: var(--ok); }
+.svc-state.state-degraded { color: var(--warn); }
+.svc-state.state-outage { color: var(--bad); }
+.svc summary .ico { color: var(--muted); transition: transform .2s ease; }
+.svc[open] summary .ico { transform: rotate(180deg); }
+.svc-body { padding: 0 18px 16px 40px; color: var(--muted); font-size: .92rem; }
+.svc-body p { margin: 0 0 8px; }
+@media (prefers-reduced-motion: reduce) { .svc summary .ico { transition: none; } }
+
+/* ---- history ---------------------------------------------------------- */
+.status-history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; scroll-margin-top: 16px; }
+.status-history-head .status-h2 { margin: 0; }
+.seg { display: inline-flex; padding: 4px; background: #eef0f3; border-radius: 10px; gap: 2px; }
+.seg a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: .92rem; }
+.seg a:hover { color: #111827; }
+.seg a.on { background: #fff; color: #111827; font-weight: 500; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+
+/* ---- issue rows / badges (also used on the issue page) --------------- */
+.status-issue { padding: 14px 0 14px 16px; border-top: 1px solid var(--line); border-left: 4px solid #94a3b8; margin-left: 0; }
+.status-issue:first-child { border-top: 0; }
+.status-issue.st-resolved { border-left-color: var(--ok-bar); }
+.status-issue.sv-minor:not(.st-resolved) { border-left-color: var(--warn-bar); }
+.status-issue.sv-major:not(.st-resolved), .status-issue.sv-critical:not(.st-resolved) { border-left-color: var(--bad-bar); }
+.status-issue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.status-issue-head a { color: #111827; text-decoration: none; overflow-wrap: anywhere; }
+.status-issue-head a:hover { text-decoration: underline; }
+.head-badges { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.status-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: .78rem; font-weight: 600; white-space: nowrap; background: #eef2f7; color: #334155; }
+.status-badge.state-operational, .status-badge.stage-resolved { background: var(--ok-bg); color: #166534; }
+.status-badge.state-degraded, .status-badge.sev-minor { background: var(--warn-bg); color: #78350f; }
+.status-badge.state-outage, .status-badge.stage-investigating { background: var(--bad-bg); color: #991b1b; }
 .status-badge.stage-in_progress { background: #ffedd5; color: #9a3412; }
 .status-badge.stage-monitoring { background: #dbeafe; color: #1e40af; }
 .status-badge.sev-major { background: #fecaca; color: #7f1d1d; }
 .status-badge.sev-critical { background: #7f1d1d; color: #fff; }
 .status-badge.sev-info { background: #e0e7ff; color: #3730a3; }
-
-.status-issue { padding: 14px 0; border-top: 1px solid #eef2f7; }
-.status-issue:first-of-type { border-top: 0; padding-top: 0; }
-.status-issue-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.status-affects { margin-top: 6px; font-size: .85rem; color: var(--secondary-color); }
+.status-affects { margin-top: 6px; font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
 .status-chip { display: inline-block; margin: 0 4px; padding: 1px 9px; border-radius: 999px; background: #e0e7ff; color: #3730a3; font-size: .78rem; font-weight: 600; }
-.status-update { margin: 8px 0 4px; line-height: 1.55; }
-.status-time { font-size: .8rem; color: var(--secondary-color); }
-.status-empty { margin: 0; color: var(--secondary-color); }
+.status-update { margin: 8px 0 4px; line-height: 1.55; overflow-wrap: anywhere; }
+.status-time { font-size: .82rem; color: var(--muted); }
+.status-empty { margin: 0; color: var(--muted); }
 
-.status-tabs { display: flex; gap: 6px; margin-bottom: 16px; }
-.status-tabs a { padding: 8px 16px; border-radius: 999px; color: var(--secondary-color); text-decoration: none; font-weight: 500; }
-.status-tabs a:hover { background: #eef2f7; }
-.status-tabs a.active { background: var(--primary-color); color: #fff; }
-.status-issue-head a { color: inherit; text-decoration: none; }
-.status-issue-head a:hover { text-decoration: underline; }
-.status-flash { padding: 12px 16px; border-radius: var(--radius); margin-bottom: 16px; }
-.status-flash.ok { background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
-.status-flash.err { background: #fee2e2; color: #7f1d1d; border: 1px solid #fca5a5; }
+/* ---- flash, subscribe, issue timeline -------------------------------- */
+.status-flash { padding: 12px 16px; border-radius: 12px; margin-bottom: 20px; }
+.status-flash.ok { background: var(--ok-bg); color: #14532d; border: 1px solid #86efac; }
+.status-flash.err { background: var(--bad-bg); color: #7f1d1d; border: 1px solid #fca5a5; }
+.status-subscribe { scroll-margin-top: 16px; }
 .status-subscribe label { display: block; font-weight: 600; margin-bottom: 8px; }
 .status-subscribe .row { display: flex; gap: 8px; flex-wrap: wrap; }
-.status-subscribe input[type=email] { flex: 1 1 240px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px; }
-.status-subscribe button { padding: 10px 18px; border: 0; border-radius: 6px; background: var(--primary-color); color: #fff; font-weight: 600; cursor: pointer; }
-.status-timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--border-color); }
-.status-timeline li { position: relative; padding: 0 0 16px 16px; }
-.status-timeline li::before { content: ""; position: absolute; left: -22px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--primary-color); }
-.status-sub-services { border: 0; padding: 0; margin: 0 0 12px; }
-.status-sub-services legend { padding: 0; margin-bottom: 6px; color: var(--secondary-color); font-size: .88rem; }
-.status-sub-services label { display: inline-flex; align-items: center; gap: 6px; margin: 0 16px 6px 0; font-weight: 400; }
-.status-subscribe .cf-turnstile { margin: 0 0 10px; min-height: 65px; }
+.status-subscribe input[type=email] { flex: 1 1 240px; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid #9ca3af; border-radius: 10px; }
+.status-subscribe button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: #1d4ed8; color: #fff; font-weight: 600; cursor: pointer; }
 .status-subscribe button:disabled { opacity: .5; cursor: not-allowed; }
+.status-subscribe .cf-turnstile { margin: 0 0 10px; min-height: 65px; }
+.status-sub-services { border: 0; padding: 0; margin: 0 0 12px; }
+.status-sub-services legend { padding: 0; margin-bottom: 6px; color: var(--muted); font-size: .88rem; }
+.status-sub-services label { display: inline-flex; align-items: center; gap: 6px; margin: 0 16px 6px 0; font-weight: 400; min-height: 32px; }
+.status-timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); }
+.status-timeline li { position: relative; padding: 0 0 16px 16px; }
+.status-timeline li::before { content: ""; position: absolute; left: -22px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #1d4ed8; }
 
-/* Small screens: long titles or words must wrap instead of widening the page */
-.status-page, .status-card, .status-issue, .status-update, .status-services li { min-width: 0; }
-.status-issue-head, .status-update, .status-services .svc-name, .status-affects { overflow-wrap: anywhere; }
-@media (max-width: 480px) {
-    .status-page { margin-top: 16px; padding: 0 12px; }
-    .status-card { padding: 14px; }
-    .status-banner { padding: 14px 16px; font-size: 1.02rem; }
-    .status-services li { flex-wrap: wrap; }
-    .status-tabs a { padding: 8px 14px; }
-    .status-subscribe button { width: 100%; }
+/* ---- small screens ---------------------------------------------------- */
+@media (max-width: 860px) {
+    .status-cols { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    .empty-ok { min-height: 0; padding: 12px 0; }
+    .hero-subscribe { width: 100%; justify-content: center; }
 }
+@media (max-width: 480px) {
+    .status-page { padding: 0 12px; }
+    .status-card { padding: 16px; border-radius: 14px; margin-bottom: 28px; }
+    .status-hero { gap: 14px; margin-bottom: 28px; }
+    .hero-icon { width: 52px; height: 52px; }
+    .status-bars { height: 32px; gap: 1px; }
+    .head-badges { margin-left: 0; width: 100%; }
+    .status-subscribe button { width: 100%; }
+    .svc summary { padding: 14px; }
+    .svc-body { padding-left: 36px; }
+}
+.status-page > p > a { color: #1d4ed8; text-decoration: none; font-weight: 500; display: inline-block; padding: 8px 0; }
+.status-page > p > a:hover { text-decoration: underline; }
