@@ -60,8 +60,24 @@ if (osTicket::is_ie())
     
     <script type="text/javascript" src="<?php echo ROOT_PATH; ?>js/quill-osticket.js?v=FIX_LAYOUT_1"></script>  
     <link rel="stylesheet" href="<?php echo ROOT_PATH ?>css/thread.css?53339df" media="all"/>
+    <script type="text/javascript">
+    /* Theme (light / dark / system): set before the CSS paints to avoid a flash. */
+    (function() {
+      var d = document.documentElement, mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+      function pref() { try { return localStorage.getItem('st-theme') || 'system'; } catch (e) { return 'system'; } }
+      function apply() {
+        var p = pref();
+        d.setAttribute('data-theme', p === 'system' ? (mq && mq.matches ? 'dark' : 'light') : p);
+        d.setAttribute('data-theme-pref', p);
+      }
+      window.stSetTheme = function(p) { try { localStorage.setItem('st-theme', p); } catch (e) {} apply(); };
+      apply();
+      if (mq && mq.addEventListener) mq.addEventListener('change', apply);
+      window.addEventListener('storage', function(e) { if (e.key === 'st-theme') apply(); });
+    })();
+    </script>
     <link rel="stylesheet" href="<?php echo ROOT_PATH ?>scp/css/scp.css?53339df" media="all"/>
-    <link rel="stylesheet" href="<?php echo ROOT_PATH ?>scp/css/staff-modern.css?v=1" media="all"/>
+    <link rel="stylesheet" href="<?php echo ROOT_PATH ?>scp/css/staff-modern.css?v=2" media="all"/>
     <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
     <link rel="stylesheet" href="<?php echo ROOT_PATH; ?>css/quill-modern.css?53339df" media="screen"/>
     <link rel="stylesheet" href="<?php echo ROOT_PATH ?>css/typeahead.css?53339df" media="screen"/>

@@ -56,6 +56,11 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
   </button>
   <div class="nav-user-menu" role="menu">
     <div class="nav-user-who"><?php echo Format::htmlchars($acctName); ?></div>
+    <div class="nav-theme" role="group" aria-label="<?php echo __('Theme'); ?>">
+      <button type="button" data-theme-set="light" title="<?php echo __('Light'); ?>" aria-label="<?php echo __('Light'); ?>"><i class="icon-sun" aria-hidden="true"></i></button>
+      <button type="button" data-theme-set="dark" title="<?php echo __('Dark'); ?>" aria-label="<?php echo __('Dark'); ?>"><i class="icon-moon" aria-hidden="true"></i></button>
+      <button type="button" data-theme-set="system" title="<?php echo __('System'); ?>" aria-label="<?php echo __('System'); ?>"><i class="icon-desktop" aria-hidden="true"></i></button>
+    </div>
     <a role="menuitem" href="<?php echo ROOT_PATH; ?>scp/profile.php"><i class="icon-user" aria-hidden="true"></i> <?php echo __('Profile'); ?></a>
 <?php if ($switchAdmin) { ?>
     <a role="menuitem" class="no-pjax" href="<?php echo ROOT_PATH; ?>scp/admin.php"><i class="icon-cog" aria-hidden="true"></i> <?php echo __('Admin Panel'); ?></a>
@@ -78,6 +83,10 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
     var $li = $(this).closest('.nav-user'), open = !$li.hasClass('open');
     $li.toggleClass('open', open);
     $(this).attr('aria-expanded', open ? 'true' : 'false');
+  });
+  $(document).on('click', '.nav-theme button', function(e) {
+    e.stopPropagation();
+    if (window.stSetTheme) stSetTheme($(this).data('theme-set'));
   });
   $(document).on('click keydown', function(e) {
     if (e.type === 'keydown' && e.key !== 'Escape') return;
