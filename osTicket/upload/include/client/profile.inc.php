@@ -1,3 +1,4 @@
+<?php require_once INCLUDE_DIR.'class.emailchange.php'; ?>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <div class="profile-page">
     <div class="profile-header">
@@ -18,6 +19,9 @@
             <div class="profile-card-body form-section">
                 <?php
                 foreach ($user->getForms() as $f) {
+                    if ($f->getDynamicForm()->get('type') == 'U'
+                            && ($email = $f->getField('email')))
+                        $email->configure('disabled', true);
                     $f->render(['staff' => false]);
                 }
                 ?>
@@ -99,3 +103,12 @@ if ($acct = $thisclient->getAccount()) {
         </div>
     </form>
 </div>
+<?php if (ClientEmailChange::canRequest($user)) {
+    if ($pending = ClientEmailChange::pending($user)) { ?>
+<p><?php echo __('Pending email change to'); ?>
+    <strong><?php echo Format::htmlchars($pending['address']); ?></strong>.
+    <?php echo __('Check that inbox for the confirmation link. Your current email remains active until confirmation.'); ?>
+</p>
+<?php } ?>
+<p><a href="email-change.php"><?php echo __('Change email address'); ?></a></p>
+<?php } ?>

@@ -215,6 +215,17 @@ class Format {
             $config['balance'] = 0;
         }
 
+        // htmLawed can return empty content under a Windows system locale.
+        if (PHP_OS_FAMILY === 'Windows') {
+            $locale = setlocale(LC_CTYPE, '0');
+            if ($locale !== false && setlocale(LC_CTYPE, 'C') !== false) {
+                try {
+                    return htmLawed($html, $config, $spec);
+                } finally {
+                    setlocale(LC_CTYPE, $locale);
+                }
+            }
+        }
         return htmLawed($html, $config, $spec);
     }
 
@@ -278,6 +289,17 @@ class Format {
             $props = array();
             foreach ($styles as $i=>&$s) {
                 @list($prop, $val) = explode(':', $s);
+                // mPDF expands each box shadow into costly PDF shading data.
+                // Ticket HTML must not choose an unbounded shadow list.
+                if (strtolower(trim($prop)) === 'box-shadow') {
+                    unset($styles[$i]);
+                    continue;
+                }
+                // Strip all CSS url() usages in inline styles
+                if (preg_match('/\burl\s*\(/i', $val)) {
+                    unset($styles[$i]);
+                    continue;
+                }
                 if (isset($props[$prop])) {
                     unset($styles[$i]);
                     continue;
@@ -334,11 +356,10 @@ class Format {
                   ':<html[^>]+:i',              # drop html attributes
                   ':<(a|span) (name|style)="(mso-bookmark\:)?_MailEndCompose">(.+)?<\/(a|span)>:', # Drop _MailEndCompose
                   ':<div dir=(3D)?"ltr">(.*?)<\/div>(.*):is', # drop Gmail "ltr" attributes
-                  ':data-cid="[^"]*":',         # drop image cid attributes
                   '(position: ?(-webkit-)?(static|relative|fixed|absolute|sticky|initial|inherit);?)', # Position styling
                   ':[\x{2002}-\x{200B}]+:u',    # unicode spaces
             ),
-            array('', '', '', '', '<html', '$4', '$2 $3', '', '', ' '),
+            array('', '', '', '', '<html', '$4', '$2 $3', '', ' '),
             $html);
 
         // HtmLawed specific config only
@@ -347,8 +368,10 @@ class Format {
             'balance' => $options['balance'],
             'comment' => 1, //Remove html comments (OUTLOOK LOVE THEM)
             'tidy' => -1,
-            'elements' => '*-form-input-button',
-            'deny_attribute' => 'id, formaction, action, on*',
+            // Deny stylesheet containers after parsing too: malformed closing tags
+            // can survive the pre-pass and be repaired into active style elements.
+            'elements' => '*-form-input-button-head-style-script',
+            'deny_attribute' => 'id, formaction, action, srcset, data*, on*',
             'schemes' => 'href: aim, feed, file, ftp, gopher, http, https, irc, mailto, news, nntp, sftp, ssh, telnet; *:file, http, https; src: cid, http, https, data',
             'hook_tag' => function($e, $a=0) { return Format::__html_cleanup($e, $a); },
         );
@@ -357,25 +380,69 @@ class Format {
         if ($cfg)
             $whitelist = $cfg->getIframeWhitelist();
         if (!empty($whitelist)) {
+            $whitelist_quoted = array_map(function ($d) {
+                return preg_quote($d, '`');
+            }, $whitelist);
             $config['elements'] .= '+iframe';
             $config['spec'] = 'iframe=-*,height,width,type,style,src(match="`^(https?:)?//(www\.)?('
-                .implode('|', $whitelist)
-                .')(\?|/|#)([^@]*)$`i"),frameborder'.($options['spec'] ? '; '.$options['spec'] : '').',allowfullscreen';
+                .implode('|', $whitelist_quoted)
+                .')(\?|/|#)([^@]*)$`i"),frameborder'.($options['spec'] ? '; '.$options['spec'] : '').',allowfullscreen,allow(match="/^fullscreen$/i")';
         }
 
         return Format::html($html, $config);
     }
 
     static function localizeInlineImages($text) {
-        // Change file.php urls back to content-id's
-        return preg_replace(
-            '`<img src="(?:https?:/)?(?:/[^/"]+)*?/file\\.php\\?(?:\w+=[^&"]+&(?:amp;)?)*?key=([^&]+)[^"]*`',
-            '<img src="cid:$1', $text);
+        if (stripos((string) $text, '/file.php?') === false)
+            return $text;
+
+        // Consume whole tags so quoted attributes and comments are left intact.
+        $tags = '~<!--.*?(?:-->|$)|<[a-z][\w:-]*(?:[^<>"\']++|"[^"]*"|\'[^\']*\')*>~is';
+        return preg_replace_callback($tags, function($tag) {
+            if (!preg_match('~^<img\s~i', $tag[0]))
+                return $tag[0];
+
+            $attributes = '~(\s+)([^\s=/>]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))~';
+            return preg_replace_callback($attributes, function($attr) {
+                if (strcasecmp($attr[2], 'src'))
+                    return $attr[0];
+
+                $url = html_entity_decode(end($attr), ENT_QUOTES, 'UTF-8');
+                $parts = parse_url($url);
+                if (!isset($parts['path'], $parts['query'])
+                        || (isset($parts['scheme']) && !in_array(strtolower($parts['scheme']), ['http', 'https'], true))
+                        || !preg_match('~/file\.php$~D', $parts['path'])
+                        || !preg_match('~(?:^|&)key=([\w.-]{32})(?:&|$)~D', $parts['query'], $key))
+                    return $attr[0];
+
+                return $attr[1].'src="cid:'.$key[1].'"';
+            }, $tag[0]);
+        }, $text);
     }
 
-    static function sanitize($text, $striptags=false, $spec=false) {
+    // Portal drafts can quote two different entries that use the same file.
+    // Keep the verified reference alongside its CID when removing the transient URL.
+    private static function localizeClientImages($html) {
+        return preg_replace_callback('~(<img\b[^>]*?\s)src\s*=\s*(["\'])(.*?)\2~is',
+            function($m) {
+                $url = html_entity_decode($m[3], ENT_QUOTES, 'UTF-8');
+                if (basename((string) parse_url($url, PHP_URL_PATH)) !== 'file.php')
+                    return $m[0];
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $args);
+                $key = $args['key'] ?? null;
+                $cid = '';
+                if (is_string($key) && preg_match('/^[\w.-]{32}$/D', $key)
+                        && !isset($args['id']) && ($file = AttachmentFile::lookup($key))
+                        && ($id = $file->getVerifiedAttachmentId(
+                            $args['signature'] ?? null, $args['expires'] ?? null)))
+                    $cid = 'cid:'.$key.'.'.$id;
+                return $m[1].'src="'.$cid.'"';
+            }, $html);
+    }
+
+    static function sanitize($text, $striptags=false, $spec=false, $clientImages=false) {
         // Localize inline images before sanitizing content
-        $text = self::localizeInlineImages($text);
+        $text = $clientImages ? self::localizeClientImages($text) : self::localizeInlineImages($text);
 
         //balance and neutralize unsafe tags.
         $text = Format::safe_html($text, array('spec' => $spec));
@@ -394,6 +461,10 @@ class Format {
 
             return $result;
         }
+
+        // Loaded model relations can appear alongside text fields in form data.
+        if (is_object($var) && !method_exists($var, '__toString'))
+            return '';
 
         if ($sanitize)
             $var = Format::sanitize($var);
@@ -424,7 +495,7 @@ class Format {
         return htmlspecialchars_decode($var, $flags);
     }
 
-    static function http_query_string(string $query, array $filter = null) {
+    static function http_query_string(string $query, ?array $filter = null) {
         $args = [];
         parse_str($query, $args);
         if ($filter && is_array($filter))
@@ -437,7 +508,7 @@ class Format {
     }
 
     //Format text for display..
-    static function display($text, $inline_images=true, $balance=true) {
+    static function display($text, $inline_images=true, $balance=true, $imageOptions=array()) {
         global $cfg;
 
         // Exclude external images?
@@ -472,7 +543,7 @@ class Format {
         $text = Format::clickableurls($text);
 
         if ($inline_images)
-            return self::viewableImages($text);
+            return self::viewableImages($text, $imageOptions);
 
         return $text;
     }
@@ -483,16 +554,17 @@ class Format {
         // Allowed Inline External Image Extensions
         $allowed = array('gif', 'png', 'jpg', 'jpeg');
         $exclude = !$cfg->allowExternalImages();
-        $local = false;
 
-        $input = preg_replace_callback('/<img ([^>]*?)(src="([^"]+)")([^>]*)\/?>/',
-            function($match) use ($local, $allowed, $exclude, $display) {
-                if (strpos($match[3], 'cid:') !== false)
-                    $local = true;
+        $input = preg_replace_callback('/<img\b([^>]*?)\bsrc\s*=\s*(["\'])(.*?)\2([^>]*)\/?>/i',
+            function($match) use ($allowed, $exclude, $display) {
+                $src = $match[3];
+
+                // CID is only valid if it is the prefix of the src value
+                $local = (stripos(ltrim($src), 'cid:') === 0);
 
                 // Split the src URL and get the extension
-                $part = parse_url($match[3], PHP_URL_PATH);
-                $path = explode('.', $part);
+                $part = parse_url($src, PHP_URL_PATH);
+                $path = explode('.', (string) $part);
                 $ext = preg_split('/[^A-Za-z]/', end($path))[0];
 
                 if (!$local && (($exclude && $display) || !in_array($ext, $allowed)))
@@ -500,7 +572,8 @@ class Format {
                 else
                     return $match[0];
             },
-            $input);
+            $input
+        );
 
         return $input;
     }
@@ -538,7 +611,7 @@ class Format {
                 '/[\x{2310}-\x{231F}]/u',   # Hourglass/Watch
                 '/[\x{1000B6}]/u',          # Private Use Area (Plane 16)
                 '/[\x{2322}-\x{232F}]/u',   # Keyboard
-                '/[\x{00B0}|\x{00A9}]/u'    # Degrees/Copyright
+                '/\x{00B0}|\x{00BA}/u'      # Degree Symbol
             ), '', $text);
     }
 
@@ -586,19 +659,64 @@ class Format {
     }
 
 
-    static function viewableImages($html, $options=array(), $format=false) {
-        $cids = $images = array();
-        $options +=array(
-                'disposition' => 'inline');
-        $html = preg_replace_callback('/("|&quot;)cid:([\w._-]{32})("|&quot;)/',
-        function($match) use ($options, $images) {
-            if (!($file = AttachmentFile::lookup($match[2])))
-                return $match[0];
+    // Visit only an image's actual src attribute. Leave the rest of the
+    // fragment byte-for-byte intact, including text and other attributes.
+    // The callback returns a replacement attribute, or null to keep it.
+    static function mapCidImages($html, $callback) {
+        if (stripos($html, 'cid:') === false)
+            return $html;
 
-            return sprintf('"%s" data-cid="%s"',
-                $file->getDownloadUrl($options), $match[2]);
+        $tags = '~<!--.*?(?:-->|$)|<[a-z][\w:-]*(?:[^<>"\']++|"[^"]*"|\'[^\']*\')*>~is';
+        return preg_replace_callback($tags, function($tag) use ($callback) {
+            if (!preg_match('~^<img\s~i', $tag[0]))
+                return $tag[0];
+            $attrs = '~(\s+)([^\s=/>]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))~';
+            return preg_replace_callback($attrs, function($attr) use ($callback) {
+                if (strcasecmp($attr[2], 'src'))
+                    return $attr[0];
+                $src = trim(end($attr));
+                if (strncasecmp($src, 'cid:', 4))
+                    return $attr[0];
+                $replacement = $callback(substr($src, 4));
+                return isset($replacement) ? $attr[1].$replacement : $attr[0];
+            }, $tag[0]);
         }, $html);
-        return $format ? Format::htmlchars($html, true) : $html;
+    }
+
+    static function getInlineImageCids($html) {
+        $cids = array();
+        self::mapCidImages($html, function($cid) use (&$cids) {
+            $cids[] = $cid;
+        });
+        return $cids;
+    }
+
+    static function viewableImages($html, $options=array(), $format=false,
+            $attachmentReferences=null) {
+        if ($format || $attachmentReferences !== null)
+            $html = self::sanitize($html, false, false, $attachmentReferences !== null);
+
+        $options += array('disposition' => 'inline');
+        $html = self::mapCidImages($html, function($cid) use ($options, $attachmentReferences) {
+            if (!preg_match('/^([\w.-]{32})(?:\.([0-9]+))?$/D', $cid, $match)
+                    || !($file = AttachmentFile::lookup($match[1]))
+                    || !$file->isInlineSafeImage())
+                return null;
+
+            $reference = $match[2] ?? null;
+            if ($attachmentReferences !== null) {
+                $id = Draft::clientImageReference($file->getId(), $reference, $attachmentReferences);
+                if (!$id)
+                    return 'src=""';
+                $options['id'] = $id;
+            } elseif ($reference !== null) {
+                return null;
+            }
+
+            $url = $file->getDownloadUrl($options);
+            return $url ? sprintf('src="%s" data-cid="%s"', $url, $match[1]) : null;
+        });
+        return $format ? self::htmlchars($html) : $html;
     }
 
 

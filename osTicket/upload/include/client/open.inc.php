@@ -6,9 +6,12 @@ $topicId = $_POST['topicId'] ?? 0;
 
 // Get the User Form (Contact Info) from osTicket System
 $userForm = UserForm::getUserForm()->getForm($_POST);
+$public_topics = Topic::getPublicHelpTopics();
+if (!isset($public_topics[(int) $topicId]))
+    $topicId = 0;
 
 // Fetch Help Topics - maintains sort order from database
-$rawTopics = Topic::getHelpTopics(false, false, true);
+$rawTopics = $public_topics;
 $allTopics = array();
 if (is_array($rawTopics)) {
     foreach ($rawTopics as $id => $name) {

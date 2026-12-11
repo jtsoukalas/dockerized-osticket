@@ -39,7 +39,7 @@ if(($users=$thread->getCollaborators())) {?>
                         (($U = $user->getUser()) && ($A = $U->getAvatar()))
                             ? $U->getAvatar()->getImageTag(24) : '',
                         Format::htmlchars($user->getName()),
-                        $user->getEmail());
+                        Format::htmlchars($user->getEmail()));
 
             echo sprintf('<td width="10">
                 <input type="hidden" name="del[]" id="d%d" value="">
@@ -84,7 +84,7 @@ if ($_POST && $thread) {
                   $c->getUserId(),
                   $c->isActive() ? 'selected="selected"' : '',
                   $c->isActive() ? 'active' : 'disabled',
-                  $c->getName());
+                  Format::htmlchars($c->getName()));
     }
     $recipients = sprintf(__('(%d of %d)'),
           $thread->getNumActiveCollaborators(),
@@ -92,9 +92,10 @@ if ($_POST && $thread) {
     ?>
     <script type="text/javascript">
         $(function() {
-            $('#t<?php echo $thread->getId(); ?>-recipients').html('<?php echo $recipients; ?>');
+            $('#t<?php echo $thread->getId(); ?>-recipients').html('<?php echo JsonDataEncoder::encode($recipients); ?>');
             $('#t<?php echo $thread->getId(); ?>-collaborators').html('<?php echo $thread->getNumCollaborators(); ?>');
-            $('#collabselection').html('<?php echo $options; ?>');
+            var options = <?php echo JsonDataEncoder::encode($options); ?>;
+            $('#collabselection').html(options);
             });
     </script>
 <?php
