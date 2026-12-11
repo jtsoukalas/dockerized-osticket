@@ -11,6 +11,11 @@ define('OSTCLIENTINC', TRUE);
 require_once(INCLUDE_DIR.'class.issue.php');
 Issue::ensureSchema();
 
+if (!Issue::isPublic() && ($_REQUEST['a'] ?? '') != 'beat' && ($_REQUEST['a'] ?? '') != 'unsub') {
+    // switched off by an administrator: behave as if the page does not exist
+    Http::response(404, __('Page not found'));
+}
+
 $view = 'overview';
 $notice = $error = null;
 $a = $_REQUEST['a'] ?? '';

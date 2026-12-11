@@ -26,6 +26,17 @@ $sevBadge = function($sev) use ($h) {
     </div>
 </div>
 
+<?php if ($thisstaff->isAdmin()) { $pub = Issue::isPublic(); ?>
+<form method="post" action="issues.php" class="issue-card issue-visibility">
+    <?php echo csrf_token(); ?>
+    <input type="hidden" name="do" value="visibility">
+    <label><input type="checkbox" name="status_public" value="1" <?php echo $pub ? 'checked' : ''; ?> onchange="this.form.submit()">
+        <strong><?php echo __('Show the System Status page to end users'); ?></strong></label>
+    <span class="issue-vis-note"><?php echo $pub ? __('Visible on the portal, in the menu and by link.') : __('Hidden: the menu link is removed and the page returns "not found". Heartbeat checks and unsubscribe links keep working.'); ?></span>
+    <noscript><button type="submit" class="button"><?php echo __('Save'); ?></button></noscript>
+</form>
+<?php } ?>
+
 <?php if ($a == 'new') { ?>
 <form method="post" action="issues.php" class="issue-card issue-form">
     <?php csrf_token(); ?>

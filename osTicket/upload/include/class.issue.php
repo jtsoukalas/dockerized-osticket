@@ -245,6 +245,18 @@ class Issue {
 
     /* ---- subscriptions (double opt-in) ---- */
 
+    // Admin switch: may end users see the public status page at all?
+    static function isPublic() {
+        global $ost;
+        $v = $ost ? $ost->getConfig()->get('status_public') : null;
+        return $v !== 'no'; // on unless an administrator switched it off
+    }
+
+    static function setPublic($on) {
+        global $ost;
+        return $ost->getConfig()->update('status_public', $on ? 'yes' : 'no');
+    }
+
     static function baseUrl() {
         global $cfg;
         return rtrim($cfg->getBaseUrl(), '/');

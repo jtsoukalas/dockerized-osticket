@@ -338,7 +338,9 @@ class UserNav {
             if($cfg && $cfg->isKnowledgebaseEnabled())
                 $navs['kb']=array('desc'=>__('Knowledgebase'),'href'=>'kb/index.php','title'=>'');
 
-            $navs['system-status']=array('desc'=>__('System Status'),'href'=>'status.php','title'=>'');
+            require_once INCLUDE_DIR.'class.issue.php';
+            if (Issue::isPublic())
+                $navs['system-status']=array('desc'=>__('System Status'),'href'=>'status.php','title'=>'');
 
             // Show the "Open New Ticket" link unless BOTH client
             // registration is disabled and client login is required for new

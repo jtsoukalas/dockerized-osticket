@@ -31,6 +31,12 @@ if ($_POST) {
     }
     $do = $_POST['do'] ?? '';
     switch ($do) {
+    case 'visibility':
+        if ($thisstaff->isAdmin()) {
+            Issue::setPublic(!empty($_POST['status_public']));
+            $msg = Issue::isPublic() ? __('The status page is visible to end users.') : __('The status page is hidden from end users.');
+        }
+        break;
     case 'create':
         $title = trim($_POST['title'] ?? '');
         if ($title === '')

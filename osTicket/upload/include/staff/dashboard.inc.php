@@ -1,4 +1,5 @@
 <?php
+require_once INCLUDE_DIR.'class.dashstats.php';
 $report = new OverviewReport($_POST['start'], $_POST['period']);
 $plots = $report->getPlotData();
 
@@ -74,6 +75,114 @@ $kpis = array(
         <div class="kpi-sub"><?php echo sprintf(__('%d on the last day'), $last); ?></div>
     </div>
 <?php } ?>
+</div>
+
+<?php
+$range = in_array($_GET['range'] ?? '30', array('7', '30', '90')) ? (int) ($_GET['range'] ?? 30) : 30;
+$cur = DashStats::metrics($range);
+$prev = DashStats::metrics($range, $range);
+$statuses = DashStats::byStatus();
+$weekday = DashStats::breachesByWeekday($range);
+$sources = DashStats::bySource($range);
+$agents = DashStats::agents($range);
+$h = function($v) { return Format::htmlchars($v); };
+// change vs the previous period of the same length; $lowerBetter flips good/bad
+$delta = function($now, $before, $lowerBetter, $points = false) {
+    if ($now === null || $before === null || ($before == 0 && !$points)) return '<span class="kpi-delta flat">–</span>';
+    $d = $points ? $now - $before : 100 * ($now - $before) / $before;
+    if (abs($d) < 0.05) return '<span class="kpi-delta flat">0'.($points ? ' pts' : '%').'</span>';
+    $good = ($d < 0) == $lowerBetter;
+    return '<span class="kpi-delta '.($good ? 'good' : 'bad').'">'.($d > 0 ? '↑' : '↓').' '.round(abs($d), 1).($points ? ' pts' : '%').'</span>';
+};
+$maxStatus = max(1, $statuses ? max(array_column($statuses, 'n')) : 1);
+$maxDay = max(1, max($weekday));
+$maxAgent = max(1, $agents ? max(array_map(function($a) { return $a['open_n'] + $a['closed_n']; }, $agents)) : 1);
+$maxSrc = max(1, $sources ? max(array_column($sources, 'n')) : 1);
+$days = array(__('Mon'), __('Tue'), __('Wed'), __('Thu'), __('Fri'), __('Sat'), __('Sun'));
+?>
+<div class="dash-rangebar">
+    <span><?php echo __('Performance over'); ?></span>
+    <nav class="dash-seg" aria-label="<?php echo __('Time range'); ?>">
+    <?php foreach (array(7 => __('7 days'), 30 => __('30 days'), 90 => __('90 days')) as $r => $l)
+        echo '<a href="dashboard.php?range='.$r.'"'.($range == $r ? ' class="on" aria-current="true"' : '').'>'.$l.'</a>'; ?>
+    </nav>
+    <span class="dash-note"><?php echo __('Compared with the previous period of the same length.'); ?></span>
+</div>
+<div class="dash-kpis">
+    <div class="dash-kpi kpi-blue">
+        <div class="kpi-label"><?php echo __('Avg first response'); ?></div>
+        <div class="kpi-row"><div class="kpi-value"><?php echo $h(DashStats::duration($cur['resp'])); ?></div></div>
+        <div class="kpi-sub"><?php echo $delta($cur['resp'], $prev['resp'], true); ?> <?php echo __('vs previous'); ?></div>
+    </div>
+    <div class="dash-kpi kpi-green">
+        <div class="kpi-label"><?php echo __('SLA compliance'); ?></div>
+        <div class="kpi-row"><div class="kpi-value"><?php echo $cur['sla'] === null ? '–' : $cur['sla'].'%'; ?></div></div>
+        <div class="kpi-sub"><?php echo $delta($cur['sla'], $prev['sla'], false, true); ?> <?php echo sprintf(__('of %d tickets with a due date'), $cur['sla_total']); ?></div>
+    </div>
+    <div class="dash-kpi kpi-amber">
+        <div class="kpi-label"><?php echo __('Reopen rate'); ?></div>
+        <div class="kpi-row"><div class="kpi-value"><?php echo $cur['reopen'] === null ? '–' : $cur['reopen'].'%'; ?></div></div>
+        <div class="kpi-sub"><?php echo $delta($cur['reopen'], $prev['reopen'], true, true); ?> <?php echo __('of closed tickets'); ?></div>
+    </div>
+    <div class="dash-kpi kpi-blue">
+        <div class="kpi-label"><?php echo __('Tickets created'); ?></div>
+        <div class="kpi-row"><div class="kpi-value"><?php echo (int) $cur['created']; ?></div></div>
+        <div class="kpi-sub"><?php echo $delta($cur['created'], $prev['created'], false); ?> <?php echo sprintf(__('%d closed'), $cur['closed']); ?></div>
+    </div>
+</div>
+
+<div class="dash-grid2">
+    <div class="dash-card">
+        <div class="dash-card-head"><h2><?php echo __('Tickets by status'); ?></h2></div>
+        <?php foreach ($statuses as $r) { ?>
+        <div class="hbar"><span class="hb-name"><?php echo $h($r['name']); ?></span>
+            <span class="hb-track"><span class="hb-fill st-<?php echo $h($r['state']); ?>" style="width:<?php echo round(100 * $r['n'] / $maxStatus); ?>%"></span></span>
+            <span class="hb-val"><?php echo (int) $r['n']; ?></span></div>
+        <?php } if (!$statuses) echo '<p class="dash-sub">'.__('No tickets yet.').'</p>'; ?>
+    </div>
+    <div class="dash-card">
+        <div class="dash-card-head"><h2><?php echo __('SLA breaches by weekday'); ?></h2></div>
+        <div class="vbars" role="img" aria-label="<?php echo $h(implode(', ', array_map(function($d, $n) { return "$d $n"; }, $days, $weekday))); ?>">
+        <?php foreach ($weekday as $i => $n) { ?>
+            <div class="vb"><span class="vb-val"><?php echo (int) $n; ?></span>
+                <span class="vb-bar" style="height:<?php echo $n ? max(4, round(70 * $n / $maxDay)) : 0; ?>%"></span>
+                <span class="vb-lbl"><?php echo $h($days[$i]); ?></span></div>
+        <?php } ?>
+        </div>
+        <p class="dash-sub"><?php echo sprintf(__('Overdue events in the last %d days.'), $range); ?></p>
+    </div>
+    <div class="dash-card">
+        <div class="dash-card-head"><h2><?php echo __('Workload per agent'); ?></h2></div>
+        <?php foreach ($agents as $a) { ?>
+        <div class="hbar"><span class="hb-name"><?php echo $h($a['name']); ?></span>
+            <span class="hb-track"><span class="hb-fill st-open" style="width:<?php echo round(100 * $a['open_n'] / $maxAgent); ?>%"></span><span class="hb-fill st-closed" style="width:<?php echo round(100 * $a['closed_n'] / $maxAgent); ?>%"></span></span>
+            <span class="hb-val"><?php echo (int) $a['open_n'] + (int) $a['closed_n']; ?></span></div>
+        <?php } ?>
+        <p class="dash-sub"><span class="key st-open"></span> <?php echo __('Open now'); ?> &nbsp; <span class="key st-closed"></span> <?php echo sprintf(__('Closed in last %d days'), $range); ?></p>
+    </div>
+    <div class="dash-card">
+        <div class="dash-card-head"><h2><?php echo __('Tickets by channel'); ?></h2></div>
+        <?php foreach ($sources as $r) { ?>
+        <div class="hbar"><span class="hb-name"><?php echo $h($r['name']); ?></span>
+            <span class="hb-track"><span class="hb-fill st-open" style="width:<?php echo round(100 * $r['n'] / $maxSrc); ?>%"></span></span>
+            <span class="hb-val"><?php echo (int) $r['n']; ?></span></div>
+        <?php } if (!$sources) echo '<p class="dash-sub">'.sprintf(__('No tickets created in the last %d days.'), $range).'</p>'; ?>
+    </div>
+</div>
+
+<div class="dash-card">
+    <div class="dash-card-head"><h2><?php echo __('Agent performance'); ?></h2></div>
+    <div class="dash-tablewrap">
+    <table class="dash-agents">
+        <thead><tr><th><?php echo __('Agent'); ?></th><th><?php echo __('Open now'); ?></th><th><?php echo __('Closed'); ?></th><th><?php echo __('Replies'); ?></th><th><?php echo __('Avg first response'); ?></th></tr></thead>
+        <tbody>
+        <?php foreach ($agents as $a) { ?>
+        <tr><th scope="row"><?php echo $h($a['name']); ?></th><td data-l="<?php echo __('Open now'); ?>"><?php echo (int) $a['open_n']; ?></td><td data-l="<?php echo __('Closed'); ?>"><?php echo (int) $a['closed_n']; ?></td><td data-l="<?php echo __('Replies'); ?>"><?php echo (int) $a['replies']; ?></td><td data-l="<?php echo __('Avg first response'); ?>"><?php echo $h(DashStats::duration($a['resp'])); ?></td></tr>
+        <?php } ?>
+        </tbody>
+    </table>
+    </div>
+    <p class="dash-sub"><?php echo __('Customer satisfaction (CSAT) is not collected by osTicket, so it is not shown.'); ?></p>
 </div>
 
 <div class="dash-card">
