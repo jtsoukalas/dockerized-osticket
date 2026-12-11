@@ -260,15 +260,50 @@ class TurnstileLogin {
         ?>
         <div class="cf-turnstile login-turnstile" data-sitekey="<?php echo $key; ?>"
             data-theme="auto" data-callback="stTurnstileDone"
-            data-expired-callback="stTurnstileReset" data-error-callback="stTurnstileReset"></div>
+            data-expired-callback="stTurnstileReset" data-timeout-callback="stTurnstileReset"></div>
         <?php
         if (!$script) {
             $script = true;
             ?>
         <script>
-        // Called by the login pages after a failed attempt: tokens are single use
-        function stTurnstileReset() { if (window.turnstile) try { turnstile.reset(); } catch (e) {} }
-        function stTurnstileDone() {}
+        // The sign-in button stays disabled until Cloudflare has issued a token,
+        // so nobody submits before the check has finished.
+        (function() {
+            var done = false;
+            function box() { return document.querySelector('.login-turnstile'); }
+            function form() { var b = box(); return b ? b.closest('form') : null; }
+            function lock(on) {
+                var f = form();
+                if (!f) return;
+                [].forEach.call(f.querySelectorAll('button[type=submit]'), function(b) {
+                    b.disabled = on;
+                    b.classList.toggle('ts-wait', on);
+
+                });
+            }
+            function hasToken() {
+                var f = form(), i = f && f.querySelector('[name="cf-turnstile-response"]');
+                return !!(i && i.value);
+            }
+            window.stTurnstileDone = function() { done = true; lock(false); };
+            // Called by the login pages after a failed attempt: tokens are single use
+            window.stTurnstileReset = function() {
+                done = false; lock(true);
+                if (window.turnstile) try { turnstile.reset(); } catch (e) {}
+            };
+            document.addEventListener('DOMContentLoaded', function() {
+                var f = form();
+                if (!f) return;
+                lock(true);
+                // Safety net: submit/Enter without a token never reaches the server
+                f.addEventListener('submit', function(e) {
+                    if (!hasToken()) { e.preventDefault(); e.stopImmediatePropagation(); }
+                }, true);
+                // If Cloudflare cannot be reached at all, re-enable the button after a
+                // while so the server can answer with a clear message instead of a dead button
+                setTimeout(function() { if (!done) lock(false); }, 20000);
+            });
+        })();
         </script>
         <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
             <?php
