@@ -7,6 +7,44 @@ require_once('config.php');
 class TurnstileField extends FormField {
     static $cf_site_key; 
     static $cf_secret_key;
+    static $protect = array('agent' => false, 'client' => false);
+
+    /**
+     * Ask Cloudflare whether a token is valid.
+     * Returns null when it is, otherwise a message safe to show the user.
+     */
+    static function verifyToken($token) {
+        $token = is_string($token) ? trim($token) : '';
+        if ($token === '')
+            return __('Please complete the security check.');
+
+        $ch = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query(array(
+            'secret' => trim(self::$cf_secret_key),
+            'response' => $token,
+            'remoteip' => $_SERVER['REMOTE_ADDR'],
+        )));
+        curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        $response = curl_exec($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        $result = json_decode((string) $response);
+
+        if ($http_code !== 200 || !$result) {
+            error_log("Turnstile: could not reach Cloudflare (HTTP $http_code)");
+            return __('The security check could not be verified. Please try again.');
+        }
+        if (!empty($result->success))
+            return null;
+        $codes = isset($result->{'error-codes'}) ? implode(', ', (array) $result->{'error-codes'}) : 'unknown';
+        error_log("Turnstile: verification failed ($codes)");
+        return __('The security check failed. Please try again.');
+    }
+
     static $widget = 'TurnstileWidget';
 
     function validateEntry($value) {
@@ -188,10 +226,62 @@ class CloudflareTurnstile extends Plugin {
         TurnstileField::$cf_site_key = $config->get('cf-site-key'); 
         TurnstileField::$cf_secret_key = $config->get('cf-secret-key'); 
         
+        TurnstileField::$protect = array(
+            'agent' => (bool) $config->get('protect-agent-login'),
+            'client' => (bool) $config->get('protect-client-login'),
+        );
+        if (TurnstileField::$cf_site_key && TurnstileField::$cf_secret_key
+                && (TurnstileField::$protect['agent'] || TurnstileField::$protect['client'])) {
+            // Login pages announce themselves with these signals (see
+            // scp/login.php and login.php); no code of ours runs there when
+            // this plugin is disabled.
+            Signal::connect('login.challenge.render', array('TurnstileLogin', 'render'));
+            Signal::connect('login.challenge.verify', array('TurnstileLogin', 'verify'));
+        }
+
         FormField::addFieldTypes(__('Verification'), function () {
             return array(
                 'turnstile' => array('Cloudflare Turnstile', 'TurnstileField')
             );
         });
+    }
+}
+
+
+/**
+ * Turnstile on the login pages. $scope is 'agent' or 'client'.
+ */
+class TurnstileLogin {
+    static function render($scope, &$data=null) {
+        if (empty(TurnstileField::$protect[$scope]))
+            return;
+        static $script = false;
+        $key = Format::htmlchars(TurnstileField::$cf_site_key);
+        ?>
+        <div class="cf-turnstile login-turnstile" data-sitekey="<?php echo $key; ?>"
+            data-theme="auto" data-callback="stTurnstileDone"
+            data-expired-callback="stTurnstileReset" data-error-callback="stTurnstileReset"></div>
+        <?php
+        if (!$script) {
+            $script = true;
+            ?>
+        <script>
+        // Called by the login pages after a failed attempt: tokens are single use
+        function stTurnstileReset() { if (window.turnstile) try { turnstile.reset(); } catch (e) {} }
+        function stTurnstileDone() {}
+        </script>
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+            <?php
+        }
+    }
+
+    /** $data['scope'] in, $data['error'] out (message, or left empty when ok) */
+    static function verify($unused, &$data) {
+        $scope = $data['scope'] ?? '';
+        if (empty(TurnstileField::$protect[$scope]))
+            return;
+        $err = TurnstileField::verifyToken($_POST['cf-turnstile-response'] ?? '');
+        if ($err)
+            $data['error'] = $err;
     }
 }
