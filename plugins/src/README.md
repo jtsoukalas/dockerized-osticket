@@ -39,7 +39,7 @@ Local changes:
 - A failed sign-in used to end silently on the home page. Every failure
   (state/session lost, token or userinfo call failed, identity provider
   error, missing User Identifier attribute, no matching agent or user,
-  login refused) is now written to the System Logs and the person is sent
+  login refused, agent restricted to another Authentication Backend) is now written to the System Logs and the person is sent
   back to the correct login page (`scp/login.php` for agents, `login.php` for
   end users) with a short message. Details such as the claim name or the
   exception stay in the log, not on the page.
