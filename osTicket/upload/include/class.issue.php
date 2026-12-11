@@ -38,7 +38,13 @@ class Issue {
         if ($done) return;
         $done = true;
         $res = db_query("SHOW TABLES LIKE ".db_input(self::t('issue')), false);
-        if ($res && db_num_rows($res)) return;
+        if ($res && db_num_rows($res)) {
+            // Slice 3 added subscriber confirmation to an existing table
+            $c = db_query("SHOW COLUMNS FROM `".self::t('issue_subscriber')."` LIKE 'confirmed'", false);
+            if ($c && !db_num_rows($c))
+                db_query("ALTER TABLE `".self::t('issue_subscriber')."` ADD `confirmed` tinyint(1) NOT NULL DEFAULT 0 AFTER `token`");
+            return;
+        }
         $q = array();
         $q[] = "CREATE TABLE IF NOT EXISTS `".self::t('service')."` (
             `id` int unsigned NOT NULL AUTO_INCREMENT,
@@ -81,6 +87,7 @@ class Issue {
             `email` varchar(255) NOT NULL,
             `issue_id` int unsigned NOT NULL DEFAULT 0,
             `token` char(32) NOT NULL,
+            `confirmed` tinyint(1) NOT NULL DEFAULT 0,
             `created` datetime NOT NULL,
             PRIMARY KEY (`id`), UNIQUE KEY `sub` (`email`,`issue_id`)
         ) DEFAULT CHARSET=utf8mb4";
@@ -120,6 +127,7 @@ class Issue {
         $id = db_insert_id();
         foreach ($serviceIds as $sid)
             db_query(sprintf("INSERT IGNORE INTO %s SET issue_id=%d, service_id=%d", self::t('issue_service'), $id, (int)$sid));
+        self::notify($id, sprintf(__('New issue: %s'), $title), trim((string) $description));
         return $id;
     }
 
@@ -132,6 +140,8 @@ class Issue {
         if ($stage)
             $set .= ", stage=".db_input($stage).", resolved=".($stage == 'resolved' ? 'NOW()' : 'NULL');
         db_query(sprintf("UPDATE %s SET $set WHERE id=%d", self::t('issue'), (int)$issueId));
+        if ($isPublic && ($i = self::get($issueId)))
+            self::notify($issueId, sprintf('[%s] %s', self::stageLabel($i['stage']), $i['title']), $body);
     }
 
     static function updates($issueId, $publicOnly=false) {
@@ -204,6 +214,80 @@ class Issue {
                 if ($day >= $r['d0'] && $day <= $r['d1'])
                     $out[$day] = max($out[$day], $rank[$r['severity']] ?? 1);
         return $out;
+    }
+
+    /* ---- subscriptions (double opt-in) ---- */
+
+    static function baseUrl() {
+        global $cfg;
+        return rtrim($cfg->getBaseUrl(), '/');
+    }
+
+    /** Always behaves the same to the caller, so addresses cannot be probed */
+    static function subscribe($email, $issueId=0) {
+        $email = strtolower(trim($email));
+        if (!Validator::is_email($email))
+            return false;
+        $issueId = (int) $issueId;
+        $row = self::row(sprintf("SELECT * FROM %s WHERE email=%s AND issue_id=%d",
+            self::t('issue_subscriber'), db_input($email), $issueId));
+        if ($row && $row['confirmed'])
+            return true;
+        if ($row && strtotime($row['created']) > time() - 600)
+            return true; // a confirmation was just sent
+        $token = bin2hex(random_bytes(16));
+        if ($row)
+            db_query(sprintf("UPDATE %s SET token=%s, created=NOW() WHERE id=%d",
+                self::t('issue_subscriber'), db_input($token), (int) $row['id']));
+        else
+            db_query(sprintf("INSERT INTO %s SET email=%s, issue_id=%d, token=%s, confirmed=0, created=NOW()",
+                self::t('issue_subscriber'), db_input($email), $issueId, db_input($token)));
+        $what = $issueId && ($i = self::get($issueId)) ? $i['title'] : __('all system status updates');
+        self::mail($email, __('Confirm your status subscription'),
+            sprintf(__("Please confirm that you want email updates about: %s\n\nConfirm: %s\n\nIf you did not ask for this you can ignore this message."),
+                $what, self::baseUrl().'/status.php?a=confirm&t='.$token));
+        return true;
+    }
+
+    static function confirm($token) {
+        if (!preg_match('/^[0-9a-f]{32}$/', (string) $token)) return false;
+        db_query(sprintf("UPDATE %s SET confirmed=1 WHERE token=%s", self::t('issue_subscriber'), db_input($token)));
+        return db_affected_rows() > 0 || self::row(sprintf("SELECT id FROM %s WHERE token=%s AND confirmed=1",
+            self::t('issue_subscriber'), db_input($token)));
+    }
+
+    static function unsubscribe($token) {
+        if (!preg_match('/^[0-9a-f]{32}$/', (string) $token)) return false;
+        db_query(sprintf("DELETE FROM %s WHERE token=%s", self::t('issue_subscriber'), db_input($token)));
+        return db_affected_rows() > 0;
+    }
+
+    /** Email every confirmed subscriber of all issues or of this issue */
+    static function notify($issueId, $subject, $body) {
+        $subs = self::rows(sprintf("SELECT * FROM %s WHERE confirmed=1 AND (issue_id=0 OR issue_id=%d)",
+            self::t('issue_subscriber'), (int) $issueId));
+        foreach ($subs as $s)
+            self::mail($s['email'], $subject, sprintf("%s\n\n%s\n\n%s: %s\n%s: %s",
+                $body, str_repeat('-', 24),
+                __('Details'), self::baseUrl().'/status.php?id='.(int) $issueId,
+                __('Unsubscribe'), self::baseUrl().'/status.php?a=unsub&t='.$s['token']));
+    }
+
+    static function mail($to, $subject, $body) {
+        try {
+            require_once INCLUDE_DIR.'class.mailer.php';
+            $mailer = new \osTicket\Mail\Mailer();
+            return $mailer->send($to, $subject, $body, array('text' => true));
+        } catch (Throwable $e) {
+            error_log('Issue mail failed: '.$e->getMessage());
+            return false;
+        }
+    }
+
+    /** All issues, newest first, optionally filtered by stage (public history) */
+    static function history($stage='') {
+        $where = isset(self::$stages[$stage]) ? 'WHERE stage='.db_input($stage) : '';
+        return self::rows("SELECT * FROM ".self::t('issue')." $where ORDER BY created DESC LIMIT 500");
     }
 
     static function stageLabel($k)    { return __(self::$stages[$k] ?? $k); }

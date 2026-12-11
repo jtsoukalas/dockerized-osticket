@@ -2,14 +2,53 @@
 /*********************************************************************
     status.php
 
-    Public system status page: service states, active and recent issues.
-    Only public updates are ever shown here.
+    Public system status: overview, history, single issue and email
+    subscriptions (double opt-in). Only public updates are ever shown.
 **********************************************************************/
 require_once('client.inc.php');
 define('CLIENTINC_DIR', INCLUDE_DIR.'client/');
 define('OSTCLIENTINC', TRUE);
 require_once(INCLUDE_DIR.'class.issue.php');
 Issue::ensureSchema();
+
+$view = 'overview';
+$notice = $error = null;
+$a = $_REQUEST['a'] ?? '';
+
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && $a == 'subscribe') {
+    if (!$ost->checkCSRFToken())
+        $error = __('Your session expired. Please try again.');
+    elseif (Issue::subscribe($_POST['email'] ?? '', (int) ($_POST['issue'] ?? 0)))
+        // same answer whether or not the address was known
+        $notice = __('Almost done. If that address is valid we have sent a message with a link to confirm your subscription.');
+    else
+        $error = __('Please enter a valid email address.');
+    $view = !empty($_POST['issue']) ? 'issue' : 'overview';
+    $_GET['id'] = (int) ($_POST['issue'] ?? 0);
+}
+elseif ($a == 'confirm') {
+    $view = 'message';
+    if (Issue::confirm($_GET['t'] ?? ''))
+        $notice = __('Your subscription is confirmed. You will get an email when this status changes.');
+    else
+        $error = __('This confirmation link is not valid.');
+}
+elseif ($a == 'unsub') {
+    $view = 'message';
+    if (Issue::unsubscribe($_GET['t'] ?? ''))
+        $notice = __('You have been unsubscribed.');
+    else
+        $error = __('This link is no longer valid. You may already be unsubscribed.');
+}
+elseif ($a == 'history')
+    $view = 'history';
+
+if (!empty($_GET['id']) && $view != 'message') {
+    $issue = Issue::get((int) $_GET['id']);
+    if ($issue) $view = 'issue';
+    elseif ($view == 'issue') $view = 'overview';
+    else { header('HTTP/1.1 404 Not Found'); $error = __('That issue does not exist.'); $view = 'message'; }
+}
 
 $nav = new UserNav();
 $nav->setActiveNav('system-status');
