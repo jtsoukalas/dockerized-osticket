@@ -162,6 +162,14 @@ if (!defined('OSTADMININC') || !$thisstaff || !$thisstaff->isAdmin() || !$config
                         </td>
                     </tr>
                     <tr>
+                        <td><?php echo __('Agent Session Lifetime'); ?>:</td>
+                        <td>
+                            <input type="text" name="staff_session_max_lifetime" size=6 value="<?php echo Format::htmlchars($config['staff_session_max_lifetime']); ?>">
+                            <?php echo __('minutes'); ?> <em><?php echo __('(0 to disable)'); ?></em>. <i class="help-tip icon-question-sign" href="#staff_session_max_lifetime"></i>
+                            &nbsp;<font class="error"><?php echo $errors['staff_session_max_lifetime']; ?></font>
+                        </td>
+                    </tr>
+                    <tr>
                         <td><?php echo __('Bind Agent Session to IP'); ?>:</td>
                         <td>
                             <input type="checkbox" name="staff_ip_binding" <?php echo $config['staff_ip_binding']?'checked="checked"':''; ?>>

@@ -71,6 +71,16 @@ staff_session_timeout:
         If you would like to disable <span class="doc-desc-title">Agent
         Session Timeouts</span>, enter 0.
 
+staff_session_max_lifetime:
+    title: Agent Session Lifetime
+    content: >
+        Choose the maximum time (in minutes) an Agent stays logged in after
+        logging in, even while active (1440 = 24 hours). When it is reached the Agent must log
+        in again (including 2FA).
+        <br><br>
+        If you would like to disable the <span class="doc-desc-title">Agent
+        Session Lifetime</span>, enter 0.
+
 bind_staff_session_to_ip:
     title: Bind Agent Session to IP
     content: >

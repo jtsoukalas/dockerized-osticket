@@ -116,6 +116,8 @@ trait UserSessionTrait {
     var $token;
     // Maximum idle time before session is considered invalid
     var $maxidletime = 0;
+    // Maximum time since login before session is invalid, active or not
+    var $maxlifetime = 0;
     // Indicates if session is bound to the IP address
     var $checkip = false;
     // User class
@@ -124,6 +126,34 @@ trait UserSessionTrait {
 
     public function getMaxIdleTime() {
         return $this->maxidletime ;
+    }
+
+    public function getMaxLifetime() {
+        return $this->maxlifetime;
+    }
+
+    // Auth data in $_SESSION for this user type: _auth.staff or _auth.user
+    private function &getAuthSession() {
+        $ns = ($this->class == 'staff') ? 'staff' : 'user';
+        return $_SESSION['_auth'][$ns];
+    }
+
+    /*
+     * Has the session outlived the absolute lifetime since login?
+     *
+     * The login time is recorded at sign in (started). Sessions created
+     * before this was introduced have no login time: start counting now
+     * rather than logging everyone out at once.
+     */
+    function isSessionLifetimeExceeded() {
+        if (!$this->getMaxLifetime() || !$this->getId())
+            return false;
+
+        $auth = &$this->getAuthSession();
+        if (empty($auth['started']))
+            $auth['started'] = time();
+
+        return (time() - $auth['started']) > $this->getMaxLifetime();
     }
 
     function refreshSession($refreshRate=60) {
@@ -199,6 +229,7 @@ trait UserSessionTrait {
 
     function isValidSession() {
         return ($this->getId()
+                && !$this->isSessionLifetimeExceeded()
                 && $this->session->isvalidSession($this->token,
                     $this->getMaxIdleTime(), $this->checkip));
     }
@@ -217,6 +248,7 @@ class ClientSession extends EndUser {
         $this->session = new UserSession($user->getUserId());
         $this->setSessionToken();
         $this->maxidletime = $cfg->getClientTimeout();
+        $this->maxlifetime = $cfg->getClientSessionMaxLifetime();
     }
 
     function getSessionUser() {
@@ -238,6 +270,7 @@ class StaffSession extends Staff {
             $staff->session = new UserSession($staff->getId());
             $staff->setSessionToken();
             $staff->maxidletime = $cfg->getStaffTimeout();
+            $staff->maxlifetime = $cfg->getStaffSessionMaxLifetime();
             $staff->checkip = $cfg->enableStaffIPBinding();
         }
         return $staff;

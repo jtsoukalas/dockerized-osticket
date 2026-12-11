@@ -233,6 +233,8 @@ class OsticketConfig extends Config {
     var $defaults = array(
         'allow_pw_reset' =>     true,
         'pw_reset_window' =>    30,
+        'staff_session_max_lifetime' => 1440, // minutes, 0 = no limit
+        'client_session_max_lifetime' => 1440, // minutes, 0 = no limit
         'enable_richtext' =>    true,
         'enable_avatars' =>     true,
         'allow_attachments' =>  true,
@@ -556,6 +558,11 @@ class OsticketConfig extends Config {
         return $this->get('client_session_timeout')*60;
     }
 
+    // Absolute session lifetime (seconds) regardless of activity; 0 = no limit
+    function getClientSessionMaxLifetime() {
+        return (int) $this->get('client_session_max_lifetime')*60;
+    }
+
     function getClientLoginTimeout() {
         return $this->get('client_login_timeout')*60;
     }
@@ -570,6 +577,11 @@ class OsticketConfig extends Config {
 
     function getStaffSessionTimeout() {
         return $this->get('staff_session_timeout')*60;
+    }
+
+    // Absolute session lifetime (seconds) regardless of activity; 0 = no limit
+    function getStaffSessionMaxLifetime() {
+        return (int) $this->get('staff_session_max_lifetime')*60;
     }
 
     function getStaffLoginTimeout() {
@@ -1390,6 +1402,8 @@ class OsticketConfig extends Config {
         $f['staff_session_timeout']=array('type'=>'int',   'required'=>1, 'error'=>'Enter idle time in minutes');
         $f['pw_reset_window']=array('type'=>'int', 'required'=>1, 'min'=>1,
             'error'=>__('Valid password reset window required'));
+        if (!ctype_digit((string) $vars['staff_session_max_lifetime']))
+            $errors['staff_session_max_lifetime'] = __('Enter maximum session lifetime in minutes (0 to disable)');
 
         require_once INCLUDE_DIR.'class.avatar.php';
         list($avatar_source) = explode('.', $vars['agent_avatar']);
@@ -1404,6 +1418,7 @@ class OsticketConfig extends Config {
             'staff_max_logins'=>$vars['staff_max_logins'],
             'staff_login_timeout'=>$vars['staff_login_timeout'],
             'staff_session_timeout'=>$vars['staff_session_timeout'],
+            'staff_session_max_lifetime'=>(int) $vars['staff_session_max_lifetime'],
             'staff_ip_binding'=>isset($vars['staff_ip_binding'])?1:0,
             'allow_pw_reset'=>isset($vars['allow_pw_reset'])?1:0,
             'pw_reset_window'=>$vars['pw_reset_window'],
@@ -1418,6 +1433,8 @@ class OsticketConfig extends Config {
     function updateUsersSettings($vars, &$errors) {
         $f=array();
         $f['client_session_timeout']=array('type'=>'int',   'required'=>1, 'error'=>'Enter idle time in minutes');
+        if (!ctype_digit((string) $vars['client_session_max_lifetime']))
+            $errors['client_session_max_lifetime'] = __('Enter maximum session lifetime in minutes (0 to disable)');
 
         require_once INCLUDE_DIR.'class.avatar.php';
         list($avatar_source) = explode('.', $vars['client_avatar']);
@@ -1432,6 +1449,7 @@ class OsticketConfig extends Config {
             'client_max_logins'=>$vars['client_max_logins'],
             'client_login_timeout'=>$vars['client_login_timeout'],
             'client_session_timeout'=>$vars['client_session_timeout'],
+            'client_session_max_lifetime'=>(int) $vars['client_session_max_lifetime'],
             'clients_only'=>isset($vars['clients_only'])?1:0,
             'client_registration'=>$vars['client_registration'],
             'client_verify_email'=>isset($vars['client_verify_email'])?1:0,

@@ -19,10 +19,12 @@ core:
     staff_max_logins: 4
     staff_login_timeout: 2
     staff_session_timeout: 30
+    staff_session_max_lifetime: 1440
     passwd_reset_period: 0
     client_max_logins: 4
     client_login_timeout: 2
     client_session_timeout: 30
+    client_session_max_lifetime: 1440
     max_page_size: 25
     max_open_tickets: 0
     autolock_minutes: 3
