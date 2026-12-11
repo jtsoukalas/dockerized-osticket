@@ -50,12 +50,6 @@ $subIcon = function($label) {
 };
 ?>
 <?php if ($drawer) { ?>
-<div class="subnav-bar">
-  <button type="button" class="subnav-open" aria-haspopup="dialog" aria-expanded="false" aria-controls="subnav-drawer">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-    <span class="subnav-label"><?php echo __('Menu'); ?></span>
-  </button>
-</div>
 <div class="subnav-backdrop" hidden></div>
 <?php } ?>
 <nav class="<?php echo trim(@$info['class'].($drawer ? ' subnav-drawer' : '')); ?>" id="<?php echo $drawer ? 'subnav-drawer' : $info['id']; ?>"<?php if ($drawer) echo ' aria-label="'.__('Sections').'" role="dialog" aria-modal="true" aria-hidden="true"'; ?>>
