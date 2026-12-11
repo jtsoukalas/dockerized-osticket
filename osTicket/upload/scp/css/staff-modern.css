@@ -287,17 +287,69 @@ nav#sub_nav_wrap {
 
 @media (max-width: 760px) {
     #container { margin-left: 0; }
-    #nav {
+
+    #header {
         position: static;
+        height: auto;
+        min-height: var(--st-top-h);
+        flex-wrap: wrap;
+        flex-direction: row;
+        justify-content: space-between;
+        gap: 2px 12px;
+        padding: 6px 12px;
+    }
+    #logo { order: -1; height: 44px; max-width: 160px; }
+    #logo img { max-height: 30px; }
+    #header p#info {
+        white-space: normal;
+        font-size: 12px;
+        line-height: 1.5;
+        text-align: right;
+    }
+    #header p#info a { padding: 4px 6px; }
+
+    #nav {
+        position: sticky;
+        top: 0;
         width: auto;
         flex-direction: row;
         overflow-x: auto;
         padding: 6px;
+        gap: 2px;
     }
-    #nav > li, #nav > li.active, #nav > li.inactive { margin: 0 2px; min-width: 72px; }
+    #nav > li, #nav > li.active, #nav > li.inactive {
+        flex: 0 0 auto;
+        min-width: 76px;
+        margin: 0 2px;
+    }
+    #nav > li > a { padding: 8px 4px 6px; font-size: 10.5px; }
+    #nav > li > a > i { font-size: 18px; }
     #nav li.inactive > ul { display: none; }
-    #header { padding: 0 12px; }
-    #content { padding: 12px; }
+
+    #sub_nav { padding: 0 8px; overflow-x: auto; }
+    #content { padding: 12px; overflow-x: auto; }
+    .views-main { overflow-x: auto; }
+    #footer { padding: 12px; }
+
+    /* Wide forms and tables scroll inside the page instead of stretching it */
+    #content table.form_table,
+    #content table.list { min-width: 520px; }
+    .thread-entry .header .title { max-width: 100%; margin-left: 0; display: block; }
+
+    /* Ticket details: stack the two columns */
+    table.ticket_info > tbody > tr > td {
+        display: block;
+        width: auto !important;
+        padding: 8px 12px;
+    }
+    table.ticket_info td table { width: 100%; }
+    table.ticket_info td[width] { width: auto !important; }
+    .tixTitle h2 { font-size: 18px; }
+
+    /* Reply form controls must not be wider than the screen */
+    #response_options select,
+    #response_options input[type=text],
+    #response_options .select2-container { max-width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
