@@ -1599,8 +1599,6 @@ html[data-theme="dark"] #msg_warning, html[data-theme="dark"] #msg_notice, html[
 }
 html[data-theme="dark"] #warning_bar a, html[data-theme="dark"] #notice_bar a, html[data-theme="dark"] #error_bar a { color: #1e3a8a; }
 
-/* Dashboard chart is drawn on a white plot: darken it as a whole */
-html[data-theme="dark"] #line-chart-here svg { filter: invert(.9) hue-rotate(180deg); border-radius: var(--st-radius); }
 
 /* Reply / note tabs: make the tab strip the top of the form card, so the tabs
    and the form read as one panel instead of floating above it */
@@ -1614,3 +1612,81 @@ html[data-theme="dark"] #line-chart-here svg { filter: invert(.9) hue-rotate(180
     box-shadow: var(--st-shadow);
 }
 #response_options ul.tabs li.active { background: transparent; }
+
+/* ======================================================================
+   Dashboard: KPI cards, chart card, statistics card
+   ====================================================================== */
+.dash-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+    margin: 4px 0 16px;
+}
+.dash-kpi {
+    padding: 14px 16px 12px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+    --kpi: var(--st-primary);
+}
+.dash-kpi.kpi-green { --kpi: #16a34a; }
+.dash-kpi.kpi-red   { --kpi: #dc2626; }
+.dash-kpi.kpi-amber { --kpi: #d97706; }
+.dash-kpi.kpi-blue  { --kpi: #3b62d6; }
+.kpi-label { color: var(--st-muted); font-size: 13px; font-weight: 500; }
+.kpi-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 4px; }
+.kpi-value { color: var(--st-text); font-size: 30px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.dash-kpi .spark { flex: 0 0 96px; width: 96px; height: 34px; overflow: visible; }
+.dash-kpi .spark polyline, .dash-kpi .spark line {
+    fill: none; stroke: var(--kpi); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+}
+.kpi-sub { color: var(--st-muted); font-size: 12px; }
+
+.dash-card {
+    margin: 0 0 16px;
+    padding: 16px 18px 18px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+}
+.dash-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 10px; }
+.dash-card-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.dash-sub { margin: 0 0 8px; color: var(--st-muted); font-size: 13px; }
+.dash-sub b { margin-left: 10px; color: var(--st-text); font-weight: 600; }
+
+/* Legend: coloured chips in a row */
+#line-chart-legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin: 0; line-height: 1; }
+#line-chart-legend br { display: none; }
+#line-chart-legend span.label { margin: 0 !important; padding: 4px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+
+/* The plot itself: no grey gradient frame, text and axes follow the theme */
+#line-chart-here { padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent; filter: none; }
+#line-chart-here tspan { font-family: var(--st-font); font-size: 11px; }
+#line-chart-here text { fill: var(--st-muted) !important; }
+#line-chart-here path[stroke="#000"], #line-chart-here path[stroke="#000000"] { stroke: var(--st-border-strong); }
+
+/* Basic search bar above: tighter, same card language */
+#content > form > #basic_search, #pjax-container > form > #basic_search { margin-bottom: 4px; }
+
+.dash-card ul.tabs { margin-top: 6px; }
+.dash-card table.dashboard-stats { margin-top: 0; }
+#content .dash-card #line-chart-here {
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    filter: none !important;
+}
+.dash-kpis { margin-top: 14px; }
+#content .dash-card table.dashboard-stats th,
+#content .dash-card table.dashboard-stats td { background: transparent; color: var(--st-text); border-color: var(--st-line); }
+#content .dash-card table.dashboard-stats tbody tr:nth-child(n) td { border-bottom: 1px solid var(--st-line); }
+#content .dash-card table.dashboard-stats td { font-variant-numeric: tabular-nums; }
+#content .dash-card table.dashboard-stats tr,
+#content .dash-card table.dashboard-stats tbody { background: transparent; }
+#content .dash-card table.dashboard-stats tbody tr:hover td,
+#content .dash-card table.dashboard-stats tbody tr:hover th { background: var(--st-hover); }

@@ -2,6 +2,27 @@
 $report = new OverviewReport($_POST['start'], $_POST['period']);
 $plots = $report->getPlotData();
 
+// KPI cards: totals and sparklines taken from the same plot data as the chart
+$kpiSeries = array();
+foreach ((array) $plots['plots'] as $name => $values)
+    $kpiSeries[strtolower($name)] = array_map('intval', (array) $values);
+function dash_sparkline($values, $w = 120, $h = 36) {
+    $n = count($values);
+    if ($n < 2)
+        return '<svg class="spark" viewBox="0 0 '.$w.' '.$h.'" aria-hidden="true"><line x1="0" y1="'.($h-2).'" x2="'.$w.'" y2="'.($h-2).'"/></svg>';
+    $max = max(1, max($values));
+    $pts = array();
+    foreach (array_values($values) as $i => $v)
+        $pts[] = round($i * ($w - 2) / ($n - 1) + 1, 1) . ',' . round($h - 3 - ($v / $max) * ($h - 8), 1);
+    return '<svg class="spark" viewBox="0 0 '.$w.' '.$h.'" preserveAspectRatio="none" aria-hidden="true"><polyline points="'.implode(' ', $pts).'"/></svg>';
+}
+$kpis = array(
+    array('created',  __('Created'),  'kpi-blue'),
+    array('closed',   __('Closed'),   'kpi-green'),
+    array('overdue',  __('Overdue'),  'kpi-red'),
+    array('reopened', __('Reopened'), 'kpi-amber'),
+);
+
 ?>
 <script type="text/javascript" src="js/raphael-min.js?53339df"></script>
 <script type="text/javascript" src="js/g.raphael.js?53339df"></script>
@@ -38,23 +59,38 @@ $plots = $report->getPlotData();
     </div>
 </div>
 <div class="clear"></div>
-<div style="margin-bottom:20px; padding-top:5px;">
-    <div class="pull-left flush-left">
-        <h2><?php echo __('Ticket Activity');
-            ?>&nbsp;<i class="help-tip icon-question-sign" href="#ticket_activity"></i></h2>
+
+<div class="dash-kpis">
+<?php foreach ($kpis as $k) {
+    $vals = isset($kpiSeries[$k[0]]) ? $kpiSeries[$k[0]] : array();
+    $total = array_sum($vals);
+    $last = $vals ? end($vals) : 0; ?>
+    <div class="dash-kpi <?php echo $k[2]; ?>">
+        <div class="kpi-label"><?php echo Format::htmlchars($k[1]); ?></div>
+        <div class="kpi-row">
+            <div class="kpi-value"><?php echo (int) $total; ?></div>
+            <?php echo dash_sparkline($vals); ?>
+        </div>
+        <div class="kpi-sub"><?php echo sprintf(__('%d on the last day'), $last); ?></div>
     </div>
-</div>
-<div class="clear"></div>
-<!-- Create a graph and fetch some data to create pretty dashboard -->
-<div style="position:relative">
-    <div id="line-chart-here" style="height:300px"></div>
-    <div style="position:absolute;right:0;top:0" id="line-chart-legend"></div>
+<?php } ?>
 </div>
 
-<hr/>
+<div class="dash-card">
+    <div class="dash-card-head">
+        <h2><?php echo __('Ticket Activity');
+            ?>&nbsp;<i class="help-tip icon-question-sign" href="#ticket_activity"></i></h2>
+        <div id="line-chart-legend"></div>
+    </div>
+    <div id="line-chart-here" style="height:300px"></div>
+</div>
+
+<div class="dash-card">
+<div class="dash-card-head">
 <h2><?php echo __('Statistics'); ?>&nbsp;<i class="help-tip icon-question-sign" href="#statistics"></i></h2>
-<p><?php echo __('Statistics of tickets organized by department, help topic, and agent.');?></p>
-<p><b><?php echo __('Range: '); ?></b>
+</div>
+<p class="dash-sub"><?php echo __('Statistics of tickets organized by department, help topic, and agent.');?>
+<b><?php echo __('Range: '); ?></b>
   <?php
   $range = array();
   foreach ($report->getDateRange() as $date)
@@ -67,7 +103,7 @@ $plots = $report->getPlotData();
     $range[] = $date->format('F j, Y');
   }
   echo __($range[0] . ' - ' . $range[1] .  ' (' . Format::timezone($timezone) . ')');
-?>
+?></p>
 
 <ul class="clean tabs">
 <?php
@@ -164,6 +200,7 @@ foreach ($groups as $g=>$desc) {
 <?php
 }
 ?>
+</div>
 </form>
 <script>
     $.drawPlots(<?php echo JsonDataEncoder::encode($report->getPlotData()); ?>);
