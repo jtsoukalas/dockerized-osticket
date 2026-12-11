@@ -7,48 +7,115 @@ if (!isset($thisstaff) || !$thisstaff->isAdmin()) {
 }
 
 $upload_dir = dirname(__DIR__) . '/images/';
-$base_url = rtrim(ROOT_PATH, '/') . '/images/'; 
-$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
-$full_domain_url = $protocol . $_SERVER['HTTP_HOST'] . $base_url;
+// Build URLs from the configured helpdesk URL, never from the Host header
+$full_domain_url = rtrim($cfg->getBaseUrl(), '/') . '/images/';
+
+// Raster images only. SVG is excluded on purpose (it can carry script and is
+// served from the helpdesk origin); anything executable must never get in.
+$allowed_types = array(
+    'jpg'  => array('image/jpeg'),
+    'jpeg' => array('image/jpeg'),
+    'png'  => array('image/png'),
+    'gif'  => array('image/gif'),
+    'webp' => array('image/webp'),
+);
+$max_bytes = 5 * 1024 * 1024;
 
 $message = '';
 
+// Returns the safe stored name for an upload, or an error code string.
+function asset_validate($file, $allowed_types, $max_bytes, &$safe_name) {
+    if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK
+            || !is_uploaded_file($file['tmp_name']))
+        return 'failed';
+    if ($file['size'] > $max_bytes)
+        return 'toolarge';
+
+    $name = basename((string) $file['name']);
+    if ($name === 'blob' || $name === '')
+        $name = 'pasted_' . date('Ymd_His') . '.png';
+
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+    if (!isset($allowed_types[$ext]))
+        return 'badtype';
+
+    // The real content must be an image of the type the extension claims
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+    if (!in_array($mime, $allowed_types[$ext], true)
+            || @getimagesize($file['tmp_name']) === false)
+        return 'badtype';
+
+    // Keep only one dot (the extension): "a.php.png" -> "a_php.png"
+    $base = pathinfo($name, PATHINFO_FILENAME);
+    $base = trim(preg_replace('/[^a-zA-Z0-9_-]/', '_', $base), '_');
+    if ($base === '')
+        $base = 'image';
+    $safe_name = substr($base, 0, 100) . '.' . $ext;
+    return null;
+}
+
+$is_ajax = (isset($_SERVER['HTTP_X_REQUESTED_WITH'])
+    && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+
 // --- 1. Handle Deletion (Post-Redirect-Get) ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['do_delete'])) {
-    $file_to_delete = basename($_POST['do_delete']);
-    $target_delete = $upload_dir . $file_to_delete;
-    if (is_file($target_delete) && unlink($target_delete)) {
-        header("Location: " . $_SERVER['PHP_SELF'] . "?msg=deleted");
-        exit;
+    $file_to_delete = basename((string) $_POST['do_delete']);
+    $del_ext = strtolower(pathinfo($file_to_delete, PATHINFO_EXTENSION));
+    // Only managed asset types, never dotfiles such as the folder's .htaccess
+    if ($file_to_delete !== '' && $file_to_delete[0] !== '.'
+            && isset($allowed_types[$del_ext])) {
+        $target_delete = $upload_dir . $file_to_delete;
+        if (is_file($target_delete) && unlink($target_delete)) {
+            header("Location: " . $_SERVER['PHP_SELF'] . "?msg=deleted");
+            exit;
+        }
     }
+    header("Location: " . $_SERVER['PHP_SELF'] . "?msg=failed");
+    exit;
 }
 
 // --- 2. Handle Uploads ---
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_FILES['file'])) {
-    $file = $_FILES['file'];
-    $filename = preg_replace("/[^a-zA-Z0-9\._-]/", "_", basename($file['name'])); 
-    if ($filename == 'blob' || !$filename) $filename = 'pasted_' . date('Ymd_His') . '.png';
+    $safe_name = null;
+    $error = asset_validate($_FILES['file'], $allowed_types, $max_bytes, $safe_name);
 
-    if (!is_dir($upload_dir)) mkdir($upload_dir, 0775, true);
-    $target = $upload_dir . $filename;
-
-    if (move_uploaded_file($file['tmp_name'], $target)) {
-        header("Location: " . $_SERVER['PHP_SELF'] . "?msg=uploaded");
-        exit;
+    if (!$error) {
+        if (!is_dir($upload_dir)) mkdir($upload_dir, 0775, true);
+        if (move_uploaded_file($_FILES['file']['tmp_name'], $upload_dir . $safe_name)) {
+            @chmod($upload_dir . $safe_name, 0644);
+            header("Location: " . $_SERVER['PHP_SELF'] . "?msg=uploaded");
+            exit;
+        }
+        $error = 'failed';
     }
+
+    if ($is_ajax) {
+        // Pasted uploads: report the failure instead of pretending it worked
+        http_response_code($error === 'toolarge' ? 413 : ($error === 'badtype' ? 415 : 500));
+        exit($error);
+    }
+    header("Location: " . $_SERVER['PHP_SELF'] . "?msg=" . $error);
+    exit;
 }
 
-if (isset($_GET['msg'])) {
-    if ($_GET['msg'] == 'uploaded') $message = "<div class='alert alert-success'>File uploaded successfully.</div>";
-    if ($_GET['msg'] == 'deleted') $message = "<div class='alert alert-success'>File deleted.</div>";
+$messages = array(
+    'uploaded' => array('success', 'File uploaded successfully.'),
+    'deleted'  => array('success', 'File deleted.'),
+    'badtype'  => array('danger', 'Only JPG, PNG, GIF and WebP images are allowed.'),
+    'toolarge' => array('danger', 'File is too large (maximum 5 MB).'),
+    'failed'   => array('danger', 'The operation failed.'),
+);
+if (isset($_GET['msg'], $messages[$_GET['msg']])) {
+    list($level, $text) = $messages[$_GET['msg']];
+    $message = "<div class='alert alert-$level'>" . htmlspecialchars($text) . "</div>";
 }
 
 $assets = array();
 if (is_dir($upload_dir)) {
     foreach (scandir($upload_dir) as $file) {
-        if ($file === '.' || $file === '..' || $file === '.htaccess') continue;
+        if ($file[0] === '.') continue;
         $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
-        $assets[] = ['name' => $file, 'is_image' => in_array($ext, ['jpg','jpeg','png','gif','webp','svg']), 'full_url' => $full_domain_url . rawurlencode($file)];
+        $assets[] = ['name' => $file, 'is_image' => isset($allowed_types[$ext]), 'full_url' => $full_domain_url . rawurlencode($file)];
     }
 }
 
@@ -137,13 +204,13 @@ require_once STAFFINC_DIR.'header.inc.php';
                 <tr>
                     <td style="width:100px; text-align:center;">
                         <?php if ($asset['is_image']) { ?>
-                            <img src="<?php echo $asset['full_url']; ?>" style="max-height:45px; border-radius:6px;">
+                            <img src="<?php echo htmlspecialchars($asset['full_url']); ?>" style="max-height:45px; border-radius:6px;">
                         <?php } ?>
                     </td>
                     <td><code><?php echo htmlspecialchars($asset['name']); ?></code></td>
                     <td style="text-align:right;">
-                        <button class="button mini" onclick="copyText('<?php echo $asset['full_url']; ?>', this)">Copy URL</button>
-                        <button class="button mini" style="color:#e53e3e; border:none; background:none;" onclick="openDeleteModal('<?php echo addslashes($asset['name']); ?>')"><i class="icon-trash"></i></button>
+                        <button class="button mini" onclick='copyText(<?php echo htmlspecialchars(json_encode($asset['full_url']), ENT_QUOTES); ?>, this)'>Copy URL</button>
+                        <button class="button mini" style="color:#e53e3e; border:none; background:none;" onclick='openDeleteModal(<?php echo htmlspecialchars(json_encode($asset['name']), ENT_QUOTES); ?>)'><i class="icon-trash"></i></button>
                     </td>
                 </tr>
             <?php } ?>
@@ -192,7 +259,10 @@ window.addEventListener('paste', e => {
             const xhr = new XMLHttpRequest();
             xhr.open('POST', window.location.href, true);
             xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-            xhr.onload = () => { if (xhr.status === 200) window.location.href = window.location.pathname + "?msg=uploaded"; };
+            xhr.onload = () => {
+                const m = {415: 'badtype', 413: 'toolarge'}[xhr.status] || (xhr.status === 200 ? 'uploaded' : 'failed');
+                window.location.href = window.location.pathname + "?msg=" + m;
+            };
             xhr.send(formData);
         }
     }
