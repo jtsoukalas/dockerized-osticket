@@ -20,8 +20,6 @@ $sevBadge = function($sev) use ($h) {
 <div class="issues-head">
     <h2><?php echo __('Issues & System Status'); ?></h2>
     <div class="issues-tabs">
-        <a href="issues.php" class="<?php echo (!$a && !$issue) ? 'active' : ''; ?>"><?php echo __('Issues'); ?></a>
-        <a href="issues.php?a=services" class="<?php echo $a == 'services' ? 'active' : ''; ?>"><?php echo __('Services'); ?></a>
         <a href="issues.php?a=new" class="button-link <?php echo $a == 'new' ? 'active' : ''; ?>"><i class="icon-plus"></i> <?php echo __('New issue'); ?></a>
     </div>
 </div>

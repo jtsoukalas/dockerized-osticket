@@ -86,16 +86,20 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
     items(name).forEach(function (li) { li.classList.add('on'); });
     rail.classList.add('sub-mode');
     // mark where we are: same file and, when the entry names a tab (t=...), the same tab
-    var here = location.pathname.split('/').pop(), q = new URLSearchParams(location.search), hit = null, first = null;
+    var here = location.pathname.split('/').pop(), q = new URLSearchParams(location.search), hit = null, best = -1;
     items(name).forEach(function (li) {
-      var a = li.querySelector('a'); if (li.classList.contains('server')) hit = li; if (!li.classList.contains('rail-sub') || hit) return;
-      var u = new URL(a.href, location.href);
+      if (li.classList.contains('server')) hit = li;
+      if (hit && hit.classList.contains('server')) return;
+      if (!li.classList.contains('rail-sub')) return;
+      var u = new URL(li.querySelector('a').href, location.href);
       if (u.pathname.split('/').pop() !== here) return;
-      first = first || li;
-      if (u.searchParams.get('t') && u.searchParams.get('t') === q.get('t')) hit = li;
-      else if (!u.searchParams.get('t') && !hit && !q.get('t')) hit = li;
+      // an entry matches when every query parameter it names is the same on this page; the most specific wins
+      var score = 0, ok = true;
+      u.searchParams.forEach(function (v, k) { if (q.get(k) === v) score++; else ok = false; });
+      if (ok && score > best) { best = score; hit = li; }
     });
-    if (!hit && !q.get('t')) hit = first; if (hit) { items(name).forEach(function (li) { li.classList.remove('current'); }); hit.classList.add('current'); }
+    items(name).forEach(function (li) { li.classList.remove('current'); });
+    if (hit) hit.classList.add('current');
   }
   // keep the sub-menu showing across page loads while the user stays in that section
   try {
