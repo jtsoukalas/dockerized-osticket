@@ -99,7 +99,7 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
       if (ok && score > best) { best = score; hit = li; }
     });
     items(name).forEach(function (li) { li.classList.remove('current'); });
-    if (hit) hit.classList.add('current');
+    if (hit) { hit.classList.add('current'); if (rail.scrollWidth > rail.clientWidth) rail.scrollLeft = hit.offsetLeft - (rail.clientWidth - hit.offsetWidth) / 2; }
   }
   // keep the sub-menu showing across page loads while the user stays in that section
   try {
