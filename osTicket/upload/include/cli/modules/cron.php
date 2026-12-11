@@ -14,7 +14,9 @@ class CronManager extends Module {
     );
 
     function run($args, $options) {
+        global $ost;
         Bootstrap::connect();
+        require_once INCLUDE_DIR . 'class.cron.php';
         $ost = osTicket::start();
 
         switch (strtolower($args[0])) {

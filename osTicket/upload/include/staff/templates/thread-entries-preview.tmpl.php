@@ -15,7 +15,7 @@ foreach ($entries as $entry) {
         <div class="header">
            <div class="thread-info">
                 <div class="thread-name">
-                    <span><?php echo $name; ?></span>&nbsp;<span><?php echo Format::datetime($entry->created) ?></span>
+                    <span><?php echo Format::htmlchars($name); ?></span>&nbsp;<span><?php echo Format::datetime($entry->created); ?></span>
                     <?php if ($entry->number) { ?>
                         &nbsp;<span data-toggle="tooltip" title="<?php echo sprintf(__('Ticket #%s'), $entry->number); ?>" class="label label-bare">
                         <i class="icon-code-fork"></i></span>
@@ -43,7 +43,7 @@ foreach ($entries as $entry) {
                     ?>
                     <span class="attachment-info">
                     <i class="icon-paperclip icon-flip-horizontal"></i>
-                    <a class="no-pjax truncate filename" href="<?php echo $A->file->getDownloadUrl();
+                    <a class="no-pjax truncate filename" href="<?php echo $A->file->getDownloadUrl(['id' => $A->getId()]);
                         ?>" download="<?php echo Format::htmlchars($A->getFilename()); ?>"
                         target="_blank"><?php echo Format::htmlchars($A->getFilename());
                     ?></a><?php echo $size;?>

@@ -15,7 +15,8 @@ if($api && $_REQUEST['a']!='add'){
     $info['isactive']=isset($info['isactive'])?$info['isactive']:1;
     $qs += array('a' => $_REQUEST['a']);
 }
-$info=Format::htmlchars(($errors && $_POST)?$_POST:$info, true);
+$values = ($errors && $_POST) ? $_POST : $info;
+$info = Format::htmlchars(array_diff_key($values, ['notes' => true]), true);
 ?>
 <form action="apikeys.php?<?php echo Http::build_query($qs); ?>" method="post" class="save">
  <?php csrf_token(); ?>
@@ -102,7 +103,7 @@ $info=Format::htmlchars(($errors && $_POST)?$_POST:$info, true);
             <td colspan=2 style="padding: 10px;">
                 <div style="clear: both; width: 100%; max-width: 800px;">
                     <textarea class="richtext no-bar" name="notes" cols="21"
-                        rows="8" style="width: 100%; display: block;"><?php echo Format::viewableImages($info['notes']); ?></textarea>
+                        rows="8" style="width: 100%; display: block;"><?php echo Format::viewableImages($values['notes'] ?? '', [], true); ?></textarea>
                 </div>
             </td>
         </tr>

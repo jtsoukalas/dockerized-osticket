@@ -6,10 +6,34 @@ if (!isset($info['timezone']))
     );
 if (isset($user) && $user instanceof ClientCreateRequest) {
     $bk = $user->getBackend();
-    $info = array_merge($info, array(
-        'backend' => $bk->getBkId(),
-        'username' => $user->getUsername(),
-    ));
+    $uinfo = $user->getInfo();
+    if (isset($uinfo['email']) && is_string($uinfo['email'])
+            && Validator::is_email($uinfo['email'])) {
+        if (!isset($_SESSION['_client']) || !is_array($_SESSION['_client']))
+            $_SESSION['_client'] = array();
+
+        $import = array(
+            'token' => Misc::randCode(48),
+            'backend' => $bk->getBkId(),
+            'username' => $user->getUsername(),
+            'email' => $uinfo['email'],
+            'expires' => time() + 900,
+        );
+        $_SESSION['_client']['registration_import'] = $import;
+
+        $info = array_merge($info, array(
+            'backend' => $import['backend'],
+            'username' => $import['username'],
+            'import_token' => $import['token'],
+        ));
+    }
+    else {
+        // Without a provider email, use normal email-verified registration.
+        unset($_SESSION['_client']['registration_import']);
+        unset($_POST['backend'], $_POST['username'], $_POST['import_token']);
+        $info['backend'] = null;
+        unset($info['username'], $info['import_token']);
+    }
 }
 $info = Format::htmlchars(($errors && $_POST)?$_POST:$info);
 
@@ -27,8 +51,7 @@ $info = Format::htmlchars(($errors && $_POST)?$_POST:$info);
     <div class="register-card">
         <form action="account.php" method="post">
   <?php csrf_token(); ?>
-  <input type="hidden" name="do" value="<?php echo Format::htmlchars($_REQUEST['do']
-    ?: ($info['backend'] ? 'import' :'create')); ?>" />
+  <input type="hidden" name="do" value="<?php echo $info['backend'] ? 'import' : 'create'; ?>" />
   
   <div class="form-section">
     <div style="margin-bottom: 1.5rem;">
@@ -71,14 +94,7 @@ $info = Format::htmlchars(($errors && $_POST)?$_POST:$info);
     </div>
 <?php } else { ?>
     <div class="input-group">
-        <label><?php echo __('Create a Password'); ?>:</label>
-        <input type="password" name="passwd1" maxlength="128" value="<?php echo $info['passwd1']; ?>">
-        <span class="error"><?php echo $errors['passwd1']; ?></span>
-    </div>
-    <div class="input-group">
-        <label><?php echo __('Confirm New Password'); ?>:</label>
-        <input type="password" name="passwd2" maxlength="128" value="<?php echo $info['passwd2']; ?>">
-        <span class="error"><?php echo $errors['passwd2']; ?></span>
+        <?php echo __('Confirm your email address to set your password.'); ?>
     </div>
 <?php } ?>
   </div>

@@ -36,6 +36,7 @@ if [ ! -f "$CONFIG_FILE" ] || ! grep -q "define('OSTINSTALLED',TRUE);" "$CONFIG_
     curl -s -X POST http://localhost/setup/install.php \
         --data-urlencode "s=install" \
         --data-urlencode "name=${OST_NAME:-osTicket Support}" \
+        --data-urlencode "helpdesk_url=${OST_HELPDESK_URL:-http://localhost:${WEB_PORT:-8080}/}" \
         --data-urlencode "email=${OST_EMAIL:-support@example.com}" \
         --data-urlencode "fname=${OST_FNAME:-Admin}" \
         --data-urlencode "lname=${OST_LNAME:-User}" \
