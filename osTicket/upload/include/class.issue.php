@@ -43,6 +43,12 @@ class Issue {
             $c = db_query("SHOW COLUMNS FROM `".self::t('issue_subscriber')."` LIKE 'confirmed'", false);
             if ($c && !db_num_rows($c))
                 db_query("ALTER TABLE `".self::t('issue_subscriber')."` ADD `confirmed` tinyint(1) NOT NULL DEFAULT 0 AFTER `token`");
+            // Slice 3b: subscribe to individual services
+            $c = db_query("SHOW COLUMNS FROM `".self::t('issue_subscriber')."` LIKE 'service_id'", false);
+            if ($c && !db_num_rows($c)) {
+                db_query("ALTER TABLE `".self::t('issue_subscriber')."` ADD `service_id` int unsigned NOT NULL DEFAULT 0 AFTER `issue_id`");
+                db_query("ALTER TABLE `".self::t('issue_subscriber')."` DROP INDEX `sub`, ADD UNIQUE KEY `sub` (`email`,`issue_id`,`service_id`), ADD KEY `token` (`token`)");
+            }
             return;
         }
         $q = array();
@@ -86,10 +92,11 @@ class Issue {
             `id` int unsigned NOT NULL AUTO_INCREMENT,
             `email` varchar(255) NOT NULL,
             `issue_id` int unsigned NOT NULL DEFAULT 0,
+            `service_id` int unsigned NOT NULL DEFAULT 0,
             `token` char(32) NOT NULL,
             `confirmed` tinyint(1) NOT NULL DEFAULT 0,
             `created` datetime NOT NULL,
-            PRIMARY KEY (`id`), UNIQUE KEY `sub` (`email`,`issue_id`)
+            PRIMARY KEY (`id`), UNIQUE KEY `sub` (`email`,`issue_id`,`service_id`), KEY `token` (`token`)
         ) DEFAULT CHARSET=utf8mb4";
         foreach ($q as $sql)
             db_query($sql);
@@ -224,28 +231,48 @@ class Issue {
     }
 
     /** Always behaves the same to the caller, so addresses cannot be probed */
-    static function subscribe($email, $issueId=0) {
+    static function subscribe($email, $issueId=0, $serviceIds=array()) {
         $email = strtolower(trim($email));
         if (!Validator::is_email($email))
             return false;
         $issueId = (int) $issueId;
-        $row = self::row(sprintf("SELECT * FROM %s WHERE email=%s AND issue_id=%d",
-            self::t('issue_subscriber'), db_input($email), $issueId));
-        if ($row && $row['confirmed'])
+        // What to follow: one issue, chosen services, or (nothing chosen) everything
+        $targets = array();
+        if ($issueId)
+            $targets[] = array($issueId, 0);
+        else {
+            $valid = array();
+            foreach (self::services() as $sv) $valid[(int) $sv['id']] = $sv['name'];
+            foreach ((array) $serviceIds as $sid)
+                if (isset($valid[(int) $sid])) $targets[] = array(0, (int) $sid);
+            if (!$targets) $targets[] = array(0, 0);
+        }
+        $pending = array();
+        foreach ($targets as $t) {
+            $row = self::row(sprintf("SELECT * FROM %s WHERE email=%s AND issue_id=%d AND service_id=%d",
+                self::t('issue_subscriber'), db_input($email), $t[0], $t[1]));
+            if ($row && $row['confirmed'])
+                continue;
+            if ($row && strtotime($row['created']) > time() - 600)
+                return true; // a confirmation was just sent
+            $pending[] = $t;
+        }
+        if (!$pending)
             return true;
-        if ($row && strtotime($row['created']) > time() - 600)
-            return true; // a confirmation was just sent
         $token = bin2hex(random_bytes(16));
-        if ($row)
-            db_query(sprintf("UPDATE %s SET token=%s, created=NOW() WHERE id=%d",
-                self::t('issue_subscriber'), db_input($token), (int) $row['id']));
-        else
-            db_query(sprintf("INSERT INTO %s SET email=%s, issue_id=%d, token=%s, confirmed=0, created=NOW()",
-                self::t('issue_subscriber'), db_input($email), $issueId, db_input($token)));
-        $what = $issueId && ($i = self::get($issueId)) ? $i['title'] : __('all system status updates');
+        foreach ($pending as $t)
+            db_query(sprintf("INSERT INTO %s SET email=%s, issue_id=%d, service_id=%d, token=%s, confirmed=0, created=NOW()
+                ON DUPLICATE KEY UPDATE token=VALUES(token), created=NOW()",
+                self::t('issue_subscriber'), db_input($email), $t[0], $t[1], db_input($token)));
+        $names = array();
+        foreach ($pending as $t) {
+            if ($t[0] && ($i = self::get($t[0]))) $names[] = $i['title'];
+            elseif ($t[1] && isset($valid[$t[1]])) $names[] = $valid[$t[1]];
+            else $names[] = __('all system status updates');
+        }
         self::mail($email, __('Confirm your status subscription'),
             sprintf(__("Please confirm that you want email updates about: %s\n\nConfirm: %s\n\nIf you did not ask for this you can ignore this message."),
-                $what, self::baseUrl().'/status.php?a=confirm&t='.$token));
+                implode(', ', $names), self::baseUrl().'/status.php?a=confirm&t='.$token));
         return true;
     }
 
@@ -264,13 +291,20 @@ class Issue {
 
     /** Email every confirmed subscriber of all issues or of this issue */
     static function notify($issueId, $subject, $body) {
-        $subs = self::rows(sprintf("SELECT * FROM %s WHERE confirmed=1 AND (issue_id=0 OR issue_id=%d)",
-            self::t('issue_subscriber'), (int) $issueId));
-        foreach ($subs as $s)
+        $ids = array(0);
+        foreach (self::issueServices($issueId) as $sv) $ids[] = (int) $sv['id'];
+        $subs = self::rows(sprintf("SELECT * FROM %s WHERE confirmed=1 AND
+            ((issue_id=0 AND service_id=0) OR issue_id=%d OR (service_id <> 0 AND service_id IN (%s)))",
+            self::t('issue_subscriber'), (int) $issueId, implode(',', $ids)));
+        $sent = array();
+        foreach ($subs as $s) {
+            if (isset($sent[$s['email']])) continue; // one email per address even if several subscriptions match
+            $sent[$s['email']] = true;
             self::mail($s['email'], $subject, sprintf("%s\n\n%s\n\n%s: %s\n%s: %s",
                 $body, str_repeat('-', 24),
                 __('Details'), self::baseUrl().'/status.php?id='.(int) $issueId,
                 __('Unsubscribe'), self::baseUrl().'/status.php?a=unsub&t='.$s['token']));
+        }
     }
 
     static function mail($to, $subject, $body) {

@@ -20,6 +20,14 @@ $subscribeForm = function($issueId=0) use ($h) { $fid = 'sub-email-'.(int) $issu
         <input type="hidden" name="a" value="subscribe">
         <input type="hidden" name="issue" value="<?php echo (int) $issueId; ?>">
         <label for="<?php echo $fid; ?>"><?php echo $issueId ? __('Get emailed about this issue') : __('Subscribe to updates by email'); ?></label>
+        <?php if (!$issueId && ($svcs = Issue::services())) { ?>
+        <fieldset class="status-sub-services">
+            <legend><?php echo __('Which services? Leave all unticked for everything.'); ?></legend>
+            <?php foreach ($svcs as $sv) { ?>
+                <label><input type="checkbox" name="services[]" value="<?php echo (int) $sv['id']; ?>"> <?php echo $h($sv['name']); ?></label>
+            <?php } ?>
+        </fieldset>
+        <?php } ?>
         <div class="row">
             <input id="<?php echo $fid; ?>" type="email" name="email" required maxlength="255" autocomplete="email" placeholder="<?php echo __('you@example.com'); ?>">
             <button type="submit"><?php echo __('Subscribe'); ?></button>

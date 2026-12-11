@@ -18,7 +18,7 @@ $a = $_REQUEST['a'] ?? '';
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && $a == 'subscribe') {
     if (!$ost->checkCSRFToken())
         $error = __('Your session expired. Please try again.');
-    elseif (Issue::subscribe($_POST['email'] ?? '', (int) ($_POST['issue'] ?? 0)))
+    elseif (Issue::subscribe($_POST['email'] ?? '', (int) ($_POST['issue'] ?? 0), $_POST['services'] ?? array()))
         // same answer whether or not the address was known
         $notice = __('Almost done. If that address is valid we have sent a message with a link to confirm your subscription.');
     else
