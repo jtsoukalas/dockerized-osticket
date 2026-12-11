@@ -1104,3 +1104,21 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
 #content #basic_search form > div { margin: 0; }
 /* Some pages wrap the form in a div with an inline height:25px */
 #content #basic_search > div[style] { height: auto !important; min-height: 0 !important; }
+
+/* ---- Priority chips ----------------------------------------------------- */
+/* The priority column paints the whole cell (inline style on the td and on a
+   div inside it). Keep each priority's own colour, but show it as a pill. */
+.views-main table.list.queue tbody td[style*="background-color"] {
+    background-color: transparent !important;
+}
+.views-main table.list.queue tbody td > div[style*="background-color"] {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: #1e293b;
+    white-space: nowrap;
+    box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .08);
+}
