@@ -64,7 +64,9 @@ class NativeMailbox {
     }
 
     public function getRawHeader($id) {
-        return imap_fetchheader($this->connection, $id, FT_PEEK);
+        // imap_fetchheader() only accepts FT_UID|FT_PREFETCHTEXT|FT_INTERNAL
+        // (PHP 8 throws ValueError on FT_PEEK); fetching headers never sets \Seen.
+        return imap_fetchheader($this->connection, $id);
     }
 
     public function getRawEmail($id) {
@@ -103,13 +105,15 @@ class NativeMailbox {
     }
 
     public function getFolders($rootFolder = null) {
-        $reference = $this->mailbox;
+        // List from the server root ("{host:port/flags}"), not "{...}INBOX",
+        // otherwise only INBOX itself is returned.
+        $reference = preg_replace('/INBOX$/i', '', $this->mailbox);
         $folders = imap_list($this->connection, $reference, '*');
         if ($folders === false)
             return [];
 
         return array_map(function($folder) use ($reference) {
-            return str_replace($reference, '', imap_utf7_decode($folder));
+            return str_replace($reference, '', imap_mutf7_to_utf8($folder));
         }, $folders);
     }
 
@@ -121,7 +125,7 @@ class NativeMailbox {
     public function createFolder($folder, $parentFolder = null) {
         $mailbox = $this->folderMailbox($folder);
         return (bool) imap_createmailbox($this->connection,
-            imap_utf7_encode($mailbox));
+            imap_utf8_to_mutf7($mailbox));
     }
 
     public function __destruct() {
