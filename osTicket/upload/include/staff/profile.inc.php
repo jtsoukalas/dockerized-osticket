@@ -238,6 +238,11 @@ if (($bks=Staff2FABackend::allRegistered())) {
   <script type="text/javascript">
   (function () {
     var d = document.documentElement, root = document.getElementById('appearance');
+    // Appearance is saved as you click, so the form's Save / Reset / Cancel row is hidden on this tab
+    function actions() { $('.profile-actions').toggle(!$(root).is(':visible')); }
+    new MutationObserver(actions).observe(root, { attributes: true, attributeFilter: ['style', 'class'] });
+    $(document).on('click', 'ul.tabs > li > a', function () { setTimeout(actions, 400); });
+    actions(); setTimeout(actions, 50);
     function sync() {
       var th = d.getAttribute('data-theme-pref') || 'system', pr = d.getAttribute('data-preset') || 'blue';
       [].forEach.call(root.querySelectorAll('[data-theme-opt]'), function (b) { b.setAttribute('aria-checked', b.dataset.themeOpt === th); });
@@ -569,7 +574,7 @@ if (($bks=Staff2FABackend::allRegistered())) {
     </table>
   </div>
 
-  <p style="text-align:center;">
+  <p style="text-align:center;" class="profile-actions">
     <button class="button action-button" type="submit" name="submit" ><i class="icon-save"></i> <?php echo __('Save Changes'); ?></button>
     <button class="button action-button" type="reset"  name="reset"><i class="icon-undo"></i>
         <?php echo __('Reset');?></button>

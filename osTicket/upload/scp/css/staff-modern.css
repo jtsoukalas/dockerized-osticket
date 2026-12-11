@@ -1983,3 +1983,24 @@ nav:not(#customQ_nav):has(> ul#sub_nav) { display: none; }
     .dash-rangebar { gap: 8px; }
     .vbars { height: 130px; }
 }
+
+/* Admin / profile forms: label above field on phones so nothing is wider than the screen */
+@media (max-width: 700px) {
+    #content table.form_table, #content table.form_table > tbody, #content table.form_table > tbody > tr,
+    #content table.form_table > tbody > tr > td, #content table.form_table > tbody > tr > th,
+    #content table.two-column, #content table.two-column > tbody, #content table.two-column > tbody > tr,
+    #content table.two-column > tbody > tr > td, #content table.two-column > tbody > tr > th {
+        display: block; width: auto !important; min-width: 0 !important; max-width: 100%; height: auto !important; box-sizing: border-box;
+    }
+    #content table.form_table > tbody > tr > td, #content table.two-column > tbody > tr > td { padding-left: 12px; padding-right: 12px; }
+    #content table.form_table > tbody > tr > td[style], #content table.two-column > tbody > tr > td[style] { width: auto !important; }
+    #content table.form_table input[type=text], #content table.form_table input[type=email], #content table.form_table input[type=tel],
+    #content table.form_table input[type=password], #content table.form_table input[type=url], #content table.form_table select,
+    #content table.form_table textarea, #content table.two-column input[type=text], #content table.two-column select, #content table.two-column textarea {
+        max-width: 100%; box-sizing: border-box;
+    }
+}
+@media (max-width: 700px) {
+    #content table.form_table > tbody > tr > td.multi-line, #content table.two-column > tbody > tr > td:first-child { padding-bottom: 2px; font-weight: 600; }
+    #content table.form_table > tbody > tr > td + td, #content table.two-column > tbody > tr > td + td { padding-top: 2px; padding-bottom: 10px; }
+}
