@@ -1013,7 +1013,8 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
     margin: 0;
     position: relative;
 }
-#content #basic_search .attached.input input[type=text] {
+#content #basic_search .attached.input input[type=text],
+#content #basic_search .attached.input input[type=search] {
     flex: 1 1 auto;
     width: auto;
     min-width: 0;
@@ -1027,7 +1028,8 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
     box-shadow: none;
     box-sizing: border-box;
 }
-#content #basic_search .attached.input input[type=text]:focus {
+#content #basic_search .attached.input input[type=text]:focus,
+#content #basic_search .attached.input input[type=search]:focus {
     outline: none;
     border-color: var(--st-primary);
     box-shadow: 0 0 0 3px rgba(30, 64, 175, .15);
@@ -1055,7 +1057,8 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
 #content #basic_search form > a { font-size: 13px; color: var(--st-primary); }
 
 #content #basic_search .input.attached.focus { outline: none; }
-#content #basic_search .attached.input:focus-within input[type=text] { border-color: var(--st-primary); }
+#content #basic_search .attached.input:focus-within input[type=text],
+#content #basic_search .attached.input:focus-within input[type=search] { border-color: var(--st-primary); }
 #content #basic_search .attached.input:focus-within {
     border-radius: 8px;
     box-shadow: 0 0 0 3px rgba(30, 64, 175, .18);
@@ -1065,3 +1068,18 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
 #content #basic_search form > a,
 #content #basic_search form > .help-tip { flex: 0 0 auto; white-space: nowrap; }
 @media (max-width: 760px) { #content #basic_search form { flex-wrap: wrap; } }
+
+#content #basic_search input[type=search] { -webkit-appearance: none; appearance: none; }
+/* Pages where the search box and filter buttons share the card (Knowledgebase) */
+#content #basic_search:has(> .attached.input) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+}
+#content #basic_search:has(> .attached.input) > .pull-right {
+    float: none;
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+}
