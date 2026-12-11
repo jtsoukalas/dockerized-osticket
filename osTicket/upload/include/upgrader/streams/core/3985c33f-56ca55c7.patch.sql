@@ -32,5 +32,5 @@ CREATE TABLE IF NOT EXISTS `%TABLE_PREFIX%webhook_delivery` (
 
 -- 3. Update the Schema Signature
 UPDATE `%TABLE_PREFIX%config`
-    SET `value` = 'a2cc43cb13f0a52b0b3fdaf8fddb6720'
+    SET `value` = '56ca55c713cc1a3db43a23036408f74d'
     WHERE `key` = 'schema_signature' AND `namespace` = 'core';
