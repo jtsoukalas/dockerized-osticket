@@ -46,8 +46,16 @@ if ($_POST) {
     $ost->getCSRF()->rotate();
 }
 
+// Optional bot check (e.g. Cloudflare Turnstile plugin) before any password
+// or ticket number is tried
+$challenge = array('scope' => 'client', 'error' => null);
+if ($_POST && (isset($_POST['luser']) || isset($_POST['lticket'])))
+    Signal::send('login.challenge.verify', null, $challenge);
+
 if ($_POST && isset($_POST['luser'])) {
-    if (!$_POST['luser'])
+    if ($challenge['error'])
+        $errors['err'] = $challenge['error'];
+    elseif (!$_POST['luser'])
         $errors['err'] = __('Valid username or email address is required');
     elseif (Validator::is_userid(trim($_POST['luser']), $errors['err'], false)
             && ($user = UserAuthenticationBackend::process(trim($_POST['luser']),
@@ -85,10 +93,12 @@ if ($_POST && isset($_POST['luser'])) {
     } elseif(!$errors['err']) {
         $errors['err'] = sprintf('%s - %s', __('Invalid username or password'), __('Please try again!'));
     }
-    $suggest_pwreset = true;
+    $suggest_pwreset = !$challenge['error'];
 }
 elseif ($_POST && isset($_POST['lticket'])) {
-    if (!Validator::is_email($_POST['lemail']))
+    if ($challenge['error'])
+        $errors['err'] = $errors['login'] = $challenge['error'];
+    elseif (!Validator::is_email($_POST['lemail']))
         $errors['err'] = __('Valid email address and ticket number required');
     elseif (($user = UserAuthenticationBackend::process($_POST['lemail'],
             $_POST['lticket'], $errors))) {

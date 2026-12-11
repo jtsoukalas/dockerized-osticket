@@ -496,3 +496,5 @@ body {
 .timezone-row .select2-container {
     flex: 1;
 }
+/* Cloudflare Turnstile widget (optional, see the Turnstile plugin) */
+.login-turnstile { display: flex; justify-content: center; margin: 4px 0 16px; min-height: 0; }
