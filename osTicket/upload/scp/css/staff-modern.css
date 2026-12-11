@@ -895,3 +895,107 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
 
 /* Header rows whose first cell does not span the whole table (help topics) */
 #content table.list:not(.queue) thead { background: #f8fafc; }
+
+
+/* ======================================================================
+   Account menu in the rail (replaces the Welcome / Profile / Log Out line)
+   ====================================================================== */
+
+#header p#info { display: none; }
+#header { flex-direction: row; }
+
+#nav > li.nav-user {
+    margin-top: auto;
+    position: relative;
+}
+.nav-user-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    height: auto;
+    padding: 10px 4px 8px;
+    border: 0;
+    border-radius: var(--st-radius);
+    background: transparent;
+    color: var(--st-on-navy);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.15;
+    cursor: pointer;
+    box-shadow: none;
+}
+.nav-user-btn:hover,
+.nav-user.open .nav-user-btn {
+    background: var(--st-navy-hover);
+    color: #fff;
+    box-shadow: none;
+}
+.nav-user-btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.nav-user-btn span:last-child {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nav-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #e0e7ff;
+    color: var(--st-navy);
+    font-size: 14px;
+    font-weight: 700;
+}
+.nav-user-menu {
+    display: none;
+    position: absolute;
+    left: calc(100% + 6px);
+    bottom: 0;
+    z-index: 600;
+    width: 220px;
+    padding: 6px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .18);
+    text-align: left;
+}
+.nav-user.open .nav-user-menu { display: block; }
+.nav-user-who {
+    padding: 8px 10px 10px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--st-border);
+    color: var(--st-text);
+    font-size: 13px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nav-user-menu a {
+    display: block;
+    padding: 8px 10px;
+    border-radius: 6px;
+    color: var(--st-text);
+    font-size: 13px;
+    text-decoration: none;
+}
+.nav-user-menu a i { width: 18px; color: var(--st-muted); }
+.nav-user-menu a:hover,
+.nav-user-menu a:focus-visible {
+    background: var(--st-bg);
+    color: var(--st-primary);
+    text-decoration: none;
+}
+
+/* On phones the rail becomes a strip: keep the old links in the top bar */
+@media (max-width: 760px) {
+    #header p#info { display: block; }
+    #nav > li.nav-user { display: none; }
+}

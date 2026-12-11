@@ -40,5 +40,48 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
     if (defined('ADMINPAGE') && $thisstaff && $thisstaff->isAdmin()) {
         echo '<li class="inactive"><a href="' . ROOT_PATH . 'scp/admin-upload.php" target="_blank" title="Custom Asset Upload"><i class="icon-upload" aria-hidden="true"></i><span>Assets</span></a></li>';
     }
+
+    // Account menu at the bottom of the navigation rail (staff-modern.css)
+    global $ost;
+    if ($thisstaff && is_object($ost)) {
+        $acctName = trim($thisstaff->getName() ?: $thisstaff->getFirstName());
+        $acctInitial = Format::htmlchars(mb_strtoupper(mb_substr($acctName, 0, 1)) ?: '?');
+        $switchAdmin = $thisstaff->isAdmin() && !defined('ADMINPAGE');
+        ?>
+<li class="nav-user">
+  <button type="button" class="nav-user-btn" aria-haspopup="true" aria-expanded="false"
+    title="<?php echo Format::htmlchars($acctName); ?>">
+    <span class="nav-avatar" aria-hidden="true"><?php echo $acctInitial; ?></span>
+    <span><?php echo Format::htmlchars($thisstaff->getFirstName()); ?></span>
+  </button>
+  <div class="nav-user-menu" role="menu">
+    <div class="nav-user-who"><?php echo Format::htmlchars($acctName); ?></div>
+    <a role="menuitem" href="<?php echo ROOT_PATH; ?>scp/profile.php"><i class="icon-user" aria-hidden="true"></i> <?php echo __('Profile'); ?></a>
+<?php if ($switchAdmin) { ?>
+    <a role="menuitem" class="no-pjax" href="<?php echo ROOT_PATH; ?>scp/admin.php"><i class="icon-cog" aria-hidden="true"></i> <?php echo __('Admin Panel'); ?></a>
+<?php } else { ?>
+    <a role="menuitem" class="no-pjax" href="<?php echo ROOT_PATH; ?>scp/index.php"><i class="icon-inbox" aria-hidden="true"></i> <?php echo __('Agent Panel'); ?></a>
+<?php } ?>
+    <a role="menuitem" class="no-pjax" href="<?php echo ROOT_PATH; ?>scp/logout.php?auth=<?php echo $ost->getLinkToken(); ?>"><i class="icon-signout" aria-hidden="true"></i> <?php echo __('Log Out'); ?></a>
+  </div>
+</li>
+<?php
+    }
 }
 ?>
+<script type="text/javascript">
+(function() {
+  if (window.__navUserBound) return;
+  window.__navUserBound = true;
+  $(document).on('click', '.nav-user-btn', function(e) {
+    e.stopPropagation();
+    var $li = $(this).closest('.nav-user'), open = !$li.hasClass('open');
+    $li.toggleClass('open', open);
+    $(this).attr('aria-expanded', open ? 'true' : 'false');
+  });
+  $(document).on('click keydown', function(e) {
+    if (e.type === 'keydown' && e.key !== 'Escape') return;
+    $('.nav-user.open').removeClass('open').find('.nav-user-btn').attr('aria-expanded', 'false');
+  });
+})();
+</script>
