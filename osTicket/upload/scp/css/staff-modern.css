@@ -1291,3 +1291,98 @@ form.form-card div[style*="margin-left:1%"] > div:first-child { padding-top: 0 !
 /* New Task dialog: the Assignee select sits inside a <label> and rode 5px
    higher than the Department select next to it */
 .dialog fieldset.field > label > select { margin-top: 5px; }
+
+/* ======================================================================
+   Queue tabs (Open / My Tickets / Closed / Search) and their dropdowns
+   ====================================================================== */
+
+/* Label and caret on one centred line instead of a floated caret hanging
+   off the top-right corner of the tab */
+#customQ_nav .jb-overflowmenu-menu-primary li.item > a {
+    display: inline-flex;
+    align-items: center;
+    line-height: 38px;
+}
+#customQ_nav .jb-overflowmenu-menu-primary li.item > a > i.icon-sort-down {
+    float: none !important;
+    order: 2;
+    margin: -3px 0 0 6px;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--st-muted);
+}
+#customQ_nav .jb-overflowmenu-menu-primary li.item:hover > a > i.icon-sort-down {
+    color: var(--st-primary);
+}
+
+/* The dropdown opens directly under the tab bar, not over it */
+.jb-overflowmenu-menu-primary div.customQ-dropdown {
+    top: 100% !important;
+    left: 0 !important;
+    min-width: 230px;
+    margin-top: 1px;
+    padding: 4px 0 0;
+    border: 1px solid var(--st-border);
+    border-radius: 0 0 10px 10px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, .18);
+    z-index: 100;
+}
+.customQ-dropdown ul.scroll-height { padding: 4px 0; border-bottom: 1px solid var(--st-border); }
+
+/* Rows: compact, readable, quiet hover */
+.customQ-dropdown ul li,
+.customQ-dropdown ul li > a { line-height: 20px; }
+.customQ-dropdown ul li:not(.personalQ) { padding: 7px 14px; }
+.customQ-dropdown ul li > a { margin-right: 24px; color: var(--st-text); font-size: 13.5px; }
+.customQ-dropdown ul li:not(.personalQ):hover { background: var(--st-bg); color: var(--st-text); }
+.customQ-dropdown ul li:hover > a { color: var(--st-primary); }
+
+/* Counts as the same grey pills used in the Views panel */
+.customQ-dropdown ul li > span.newItemQ,
+.customQ-dropdown li > span.queue-count {
+    min-width: 20px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #eef2f7;
+    color: var(--st-muted);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+}
+
+/* "Add personal queue" as a real action, not faded text */
+.customQ-dropdown .add-queue { padding: 2px 0 4px; }
+.customQ-dropdown .add-queue a {
+    display: block;
+    padding: 8px 14px;
+    color: var(--st-primary) !important;
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+}
+.customQ-dropdown .add-queue a:hover { background: var(--st-bg); }
+.customQ-dropdown .add-queue i { color: var(--st-primary); }
+
+/* "Add personal queue": the label text was dimmed by the old stylesheet */
+.customQ-dropdown .add-queue a span { opacity: 1; }
+
+/* ======================================================================
+   Ticket thread: white boxes left over from the old white page
+   ====================================================================== */
+
+/* Spacer lines above/below each entry were drawn in white */
+.thread-entry::before,
+.thread-entry::after { border-color: transparent; }
+
+/* Event rows ("Created by ..."): the icon had a light-grey chip and a white
+   16px mask box (hiding the timeline's dotted line) that showed up on the
+   tinted page. Use a quiet round chip and mask in the page colour. */
+.thread-event .type-icon {
+    padding: 5px 7px;
+    border: 0;
+    border-radius: 50%;
+    background-color: #e8eef5;
+    color: var(--st-muted);
+}
+.thread-event .type-icon::after { border-color: var(--st-bg); }
