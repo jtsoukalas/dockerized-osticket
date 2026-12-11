@@ -9,6 +9,7 @@ if(!defined('OSTSTAFFINC') || !$staff || !$thisstaff) die('Access Denied');
 <h2><?php echo __('My Account Profile');?></h2>
   <ul class="clean tabs">
     <li class="active"><a href="#account"><i class="icon-user"></i> <?php echo __('Account'); ?></a></li>
+    <li><a href="#appearance"><?php echo __('Appearance'); ?></a></li>
     <li><a href="#preferences"><?php echo __('Preferences'); ?></a></li>
     <li><a href="#signature"><?php echo __('Signature'); ?></a></li>
   </ul>
@@ -184,6 +185,82 @@ if (($bks=Staff2FABackend::allRegistered())) {
         </tr>
       </tbody>
     </table>
+  </div>
+
+  <!-- =================== APPEARANCE ========================= -->
+  <div class="hidden tab_content" id="appearance">
+  <div class="appr">
+    <div class="appr-head">
+      <h3><?php echo __('Appearance'); ?></h3>
+      <p><?php echo __('Customize how your workspace looks and feels. Saved in this browser.'); ?></p>
+    </div>
+
+    <h4 id="appr-theme"><?php echo __('Color Theme'); ?></h4>
+    <div class="appr-grid2" role="radiogroup" aria-labelledby="appr-theme">
+    <?php foreach (array(
+        array('light', __('Light'), __('Clean and bright'), '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>'),
+        array('dark', __('Dark'), __('Easy on the eyes'), '<path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/>'),
+        array('system', __('System'), __('Match your device'), '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),
+        array('contrast', __('High Contrast'), __('Maximum accessibility'), '<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 010 18z" fill="currentColor"/>'),
+    ) as $t) { ?>
+      <button type="button" class="appr-card" role="radio" aria-checked="false" data-theme-opt="<?php echo $t[0]; ?>">
+        <span class="appr-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><?php echo $t[3]; ?></svg></span>
+        <span><strong><?php echo $t[1]; ?></strong><small><?php echo $t[2]; ?></small></span>
+      </button>
+    <?php } ?>
+    </div>
+
+    <h4 id="appr-preset"><?php echo __('Color Preset'); ?></h4>
+    <div class="appr-grid3" role="radiogroup" aria-labelledby="appr-preset">
+    <?php foreach (array('blue' => __('Default Blue'), 'emerald' => __('Emerald'), 'purple' => __('Purple'),
+        'rose' => __('Rose'), 'orange' => __('Orange'), 'slate' => __('Slate')) as $k => $l) { ?>
+      <button type="button" class="appr-card appr-preset" role="radio" aria-checked="false" data-preset-opt="<?php echo $k; ?>">
+        <span class="appr-dot dot-<?php echo $k; ?>"></span><strong><?php echo $l; ?></strong>
+      </button>
+    <?php } ?>
+    </div>
+
+    <h4><?php echo __('Accessibility'); ?></h4>
+    <div class="appr-toggle">
+      <span><strong id="lbl-contrast"><?php echo __('High contrast mode'); ?></strong><small><?php echo __('Increase contrast for better visibility'); ?></small></span>
+      <button type="button" class="appr-switch" role="switch" aria-checked="false" aria-labelledby="lbl-contrast" data-switch="contrast"></button>
+    </div>
+    <div class="appr-toggle">
+      <span><strong id="lbl-motion"><?php echo __('Reduce motion'); ?></strong><small><?php echo __('Minimize animations and transitions'); ?></small></span>
+      <button type="button" class="appr-switch" role="switch" aria-checked="false" aria-labelledby="lbl-motion" data-switch="motion"></button>
+    </div>
+
+    <div class="appr-reset">
+      <span><strong><?php echo __('Reset appearance settings'); ?></strong><small><?php echo __('Restore all appearance settings to their defaults'); ?></small></span>
+      <button type="button" class="button action-button" data-appr-reset><?php echo __('Reset to defaults'); ?></button>
+    </div>
+  </div>
+  <script type="text/javascript">
+  (function () {
+    var d = document.documentElement, root = document.getElementById('appearance');
+    function sync() {
+      var th = d.getAttribute('data-theme-pref') || 'system', pr = d.getAttribute('data-preset') || 'blue';
+      [].forEach.call(root.querySelectorAll('[data-theme-opt]'), function (b) { b.setAttribute('aria-checked', b.dataset.themeOpt === th); });
+      [].forEach.call(root.querySelectorAll('[data-preset-opt]'), function (b) { b.setAttribute('aria-checked', b.dataset.presetOpt === pr); });
+      root.querySelector('[data-switch=contrast]').setAttribute('aria-checked', d.getAttribute('data-contrast') === '1');
+      root.querySelector('[data-switch=motion]').setAttribute('aria-checked', d.getAttribute('data-motion') === 'reduce');
+    }
+    root.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.themeOpt) stSetTheme(b.dataset.themeOpt);
+      else if (b.dataset.presetOpt) stSetPref('st-preset', b.dataset.presetOpt);
+      else if (b.dataset.switch == 'contrast') {
+        // leaving the High Contrast theme card on while switching the toggle off would be a contradiction
+        if (d.getAttribute('data-theme-pref') === 'contrast') stSetTheme('light');
+        stSetPref('st-contrast', b.getAttribute('aria-checked') === 'true' ? '0' : '1');
+      }
+      else if (b.dataset.switch == 'motion') stSetPref('st-motion', b.getAttribute('aria-checked') === 'true' ? 'full' : 'reduce');
+      else if (b.hasAttribute('data-appr-reset')) { ['st-theme', 'st-preset', 'st-contrast', 'st-motion'].forEach(function (k) { stSetPref(k, null); }); }
+      sync();
+    });
+    sync();
+  })();
+  </script>
   </div>
 
   <!-- =================== PREFERENCES ======================== -->

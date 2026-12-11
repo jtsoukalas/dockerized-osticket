@@ -65,15 +65,21 @@ if (osTicket::is_ie())
     (function() {
       var d = document.documentElement, mq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
       function pref() { try { return localStorage.getItem('st-theme') || 'system'; } catch (e) { return 'system'; } }
+      function get(k, def) { try { return localStorage.getItem(k) || def; } catch (e) { return def; } }
       function apply() {
-        var p = pref();
-        d.setAttribute('data-theme', p === 'system' ? (mq && mq.matches ? 'dark' : 'light') : p);
+        var p = pref(), base = p === 'contrast' ? 'light' : p;
+        d.setAttribute('data-theme', base === 'system' ? (mq && mq.matches ? 'dark' : 'light') : base);
         d.setAttribute('data-theme-pref', p);
+        d.setAttribute('data-preset', get('st-preset', 'blue'));
+        d.setAttribute('data-contrast', (p === 'contrast' || get('st-contrast', '0') === '1') ? '1' : '0');
+        var osReduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        d.setAttribute('data-motion', get('st-motion', osReduce ? 'reduce' : 'full'));
       }
       window.stSetTheme = function(p) { try { localStorage.setItem('st-theme', p); } catch (e) {} apply(); };
+      window.stSetPref = function(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} apply(); };
       apply();
       if (mq && mq.addEventListener) mq.addEventListener('change', apply);
-      window.addEventListener('storage', function(e) { if (e.key === 'st-theme') apply(); });
+      window.addEventListener('storage', function(e) { if (/^st-/.test(e.key || '')) apply(); });
     })();
     </script>
     <link rel="stylesheet" href="<?php echo ROOT_PATH ?>scp/css/scp.css?53339df" media="all"/>
