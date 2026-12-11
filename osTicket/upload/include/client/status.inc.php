@@ -28,6 +28,7 @@ $subscribeForm = function($issueId=0) use ($h) { $fid = 'sub-email-'.(int) $issu
             <?php } ?>
         </fieldset>
         <?php } ?>
+        <?php Signal::send('login.challenge.render', 'status'); ?>
         <div class="row">
             <input id="<?php echo $fid; ?>" type="email" name="email" required maxlength="255" autocomplete="email" placeholder="<?php echo __('you@example.com'); ?>">
             <button type="submit"><?php echo __('Subscribe'); ?></button>

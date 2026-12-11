@@ -63,3 +63,5 @@
 .status-sub-services { border: 0; padding: 0; margin: 0 0 12px; }
 .status-sub-services legend { padding: 0; margin-bottom: 6px; color: var(--secondary-color); font-size: .88rem; }
 .status-sub-services label { display: inline-flex; align-items: center; gap: 6px; margin: 0 16px 6px 0; font-weight: 400; }
+.status-subscribe .cf-turnstile { margin: 0 0 10px; min-height: 65px; }
+.status-subscribe button:disabled { opacity: .5; cursor: not-allowed; }

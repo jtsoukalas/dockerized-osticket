@@ -7,7 +7,7 @@ require_once('config.php');
 class TurnstileField extends FormField {
     static $cf_site_key; 
     static $cf_secret_key;
-    static $protect = array('agent' => false, 'client' => false);
+    static $protect = array('agent' => false, 'client' => false, 'status' => false);
 
     /**
      * Ask Cloudflare whether a token is valid.
@@ -229,9 +229,11 @@ class CloudflareTurnstile extends Plugin {
         TurnstileField::$protect = array(
             'agent' => (bool) $config->get('protect-agent-login'),
             'client' => (bool) $config->get('protect-client-login'),
+            'status' => (bool) $config->get('protect-status-subscribe'),
         );
         if (TurnstileField::$cf_site_key && TurnstileField::$cf_secret_key
-                && (TurnstileField::$protect['agent'] || TurnstileField::$protect['client'])) {
+                && (TurnstileField::$protect['agent'] || TurnstileField::$protect['client']
+                    || TurnstileField::$protect['status'])) {
             // Login pages announce themselves with these signals (see
             // scp/login.php and login.php); no code of ours runs there when
             // this plugin is disabled.

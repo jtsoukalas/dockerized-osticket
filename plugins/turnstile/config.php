@@ -32,6 +32,11 @@ class CloudflareTurnstileConfig extends PluginConfig {
                 'default' => false,
                 'configuration' => array('desc' => 'Require the check on the end-user login and "check ticket status" pages'),
             )),
+            'protect-status-subscribe' => new BooleanField(array(
+                'label' => 'Status page subscriptions',
+                'default' => false,
+                'configuration' => array('desc' => 'Require the check on the "Subscribe by email" form of the public system status page (stops bots from making the site send confirmation emails)'),
+            )),
         );
     }
     function pre_save(&$config, &$errors) {

@@ -16,8 +16,13 @@ $notice = $error = null;
 $a = $_REQUEST['a'] ?? '';
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && $a == 'subscribe') {
+    // Optional bot check (e.g. Cloudflare Turnstile plugin) before anything is sent
+    $challenge = array('scope' => 'status', 'error' => null);
+    Signal::send('login.challenge.verify', null, $challenge);
     if (!$ost->checkCSRFToken())
         $error = __('Your session expired. Please try again.');
+    elseif ($challenge['error'])
+        $error = $challenge['error'];
     elseif (Issue::subscribe($_POST['email'] ?? '', (int) ($_POST['issue'] ?? 0), $_POST['services'] ?? array()))
         // same answer whether or not the address was known
         $notice = __('Almost done. If that address is valid we have sent a message with a link to confirm your subscription.');
