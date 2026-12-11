@@ -658,6 +658,8 @@ abstract class StaffAuthenticationBackend  extends AuthenticationBackend {
         $authsession['id'] = $staff->getId();
         $authsession['key'] =  $authkey;
         $authsession['2fa'] =  $auth2fa;
+        // Login time, for the absolute session lifetime
+        $authsession['started'] = time();
         // Set TIME_BOMB to regenerate the session 10 seconds after login
         $_SESSION['TIME_BOMB'] = time() + 10;
         // Set fresh session token on login (don't reuse stale/expired token)
@@ -891,6 +893,8 @@ abstract class UserAuthenticationBackend  extends AuthenticationBackend {
         $authsession = array(); //clear.
         $authsession['id'] = $user->getId();
         $authsession['key'] = $authkey;
+        // Login time, for the absolute session lifetime
+        $authsession['started'] = time();
     }
 
     function authenticate($username, $password) {

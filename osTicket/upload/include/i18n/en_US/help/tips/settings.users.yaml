@@ -37,6 +37,16 @@ client_session_timeout:
         If you would like to disable <span
         class="doc-desc-title">User Session Timeouts,</span> enter 0.
 
+client_session_max_lifetime:
+    title: User Session Lifetime
+    content: >
+        Choose the maximum time (in minutes) a User stays logged in after
+        logging in, even while active (1440 = 24 hours). When it is reached the User must log
+        in again.
+        <br><br>
+        If you would like to disable the <span class="doc-desc-title">User
+        Session Lifetime</span>, enter 0.
+
 registration_method:
     title: Registration Options
     content: >
