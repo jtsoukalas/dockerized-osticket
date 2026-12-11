@@ -292,3 +292,30 @@ button[type="submit"]:active,
     }
     #logo img { max-width: 220px; }
 }
+
+/* External sign-in (OAuth2 / OpenID Connect, e.g. Keycloak) */
+.external-auth a.external-sign-in { display: block; text-decoration: none; }
+.external-auth .external-auth-box {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 11px 14px;
+    border: 1px solid rgba(0,0,0,0.15);
+    border-radius: 8px;
+    background: #fff;
+    color: #1e293b;
+    font-weight: 600;
+    transition: background .2s, border-color .2s;
+}
+.external-auth a.external-sign-in:hover .external-auth-box { background: #f1f5f9; border-color: rgba(0,0,0,0.3); }
+.external-auth .external-auth-icon,
+.external-auth .external-auth-name {
+    display: inline;
+    width: auto;
+    padding: 0;
+    border: 0;
+    color: inherit;
+    line-height: 1.2;
+    font-size: 14px;
+}

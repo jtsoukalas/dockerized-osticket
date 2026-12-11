@@ -45,6 +45,21 @@ if ($content) {
 
             <button type="submit" class="btn-primary"><?php echo __('Sign In'); ?></button>
         </form>
+
+        <?php
+        // External sign-in (OAuth2/OpenID Connect, e.g. Keycloak) backends that
+        // are enabled for end users by their plugin instance.
+        $ext_bks = array();
+        foreach (UserAuthenticationBackend::allRegistered() as $bk)
+            if ($bk instanceof ExternalAuthentication)
+                $ext_bks[] = $bk;
+
+        if (count($ext_bks)) { ?>
+            <div class="auth-divider"><span><?php echo __('or'); ?></span></div>
+            <?php foreach ($ext_bks as $bk) { ?>
+                <div class="external-auth"><?php $bk->renderExternalLink(); ?></div>
+            <?php }
+        } ?>
     </div>
 
     <div class="auth-footer-links">
