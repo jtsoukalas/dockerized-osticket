@@ -292,8 +292,6 @@ button[type="submit"]:active,
     }
     #logo img { max-width: 220px; }
 }
-/* Cloudflare Turnstile widget (optional, see the Turnstile plugin) */
-.login-turnstile { display: flex; justify-content: center; margin: 4px 0 14px; min-height: 0; }
 
 /* External sign-in (OAuth2 / OpenID Connect, e.g. Keycloak) */
 .external-auth a.external-sign-in { display: block; text-decoration: none; }
@@ -327,3 +325,8 @@ button[type="submit"]:active,
     border-color: #f97316;
     box-shadow: 0 0 0 3px rgba(249, 115, 22, .3);
 }
+
+
+/* Cloudflare Turnstile widget (optional, see the Turnstile plugin) */
+.login-turnstile { display: flex; justify-content: center; margin: 4px 0 14px; min-height: 0; }
+.login-actions button.ts-wait, form button.ts-wait { opacity: .55; cursor: wait; }
