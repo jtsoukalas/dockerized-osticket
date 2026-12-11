@@ -1095,3 +1095,11 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
 #content #basic_search form > a { font-size: 12.5px; }
 #content #basic_search .action-button,
 #content #basic_search .action-button.muted { height: 30px; padding: 0 10px; font-size: 13px; line-height: 28px; }
+
+/* scp.css fixes the wrapper at 24px, so the 30px controls overflowed it
+   downward and sat high in the card. */
+#content #basic_search .attached.input { height: 30px; box-sizing: border-box; }
+#content #basic_search form,
+#content #basic_search form > div { margin: 0; }
+/* Some pages wrap the form in a div with an inline height:25px */
+#content #basic_search > div[style] { height: auto !important; min-height: 0 !important; }
