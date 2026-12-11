@@ -281,7 +281,7 @@ $sevBadge = function($sev) use ($h) {
         : ($overall == 'degraded' ? __('Some systems are degraded') : __('Some systems are down')); ?>
 </div>
 <div class="issue-card">
-    <table class="issue-table">
+    <table class="issue-table issue-list">
         <thead><tr><th><?php echo __('Issue'); ?></th><th><?php echo __('Severity'); ?></th><th><?php echo __('Stage'); ?></th><th><?php echo __('Updated'); ?></th></tr></thead>
         <tbody>
         <?php foreach ($issues as $i) { ?>

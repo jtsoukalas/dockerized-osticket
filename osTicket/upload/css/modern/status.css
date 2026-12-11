@@ -65,3 +65,15 @@
 .status-sub-services label { display: inline-flex; align-items: center; gap: 6px; margin: 0 16px 6px 0; font-weight: 400; }
 .status-subscribe .cf-turnstile { margin: 0 0 10px; min-height: 65px; }
 .status-subscribe button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Small screens: long titles or words must wrap instead of widening the page */
+.status-page, .status-card, .status-issue, .status-update, .status-services li { min-width: 0; }
+.status-issue-head, .status-update, .status-services .svc-name, .status-affects { overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+    .status-page { margin-top: 16px; padding: 0 12px; }
+    .status-card { padding: 14px; }
+    .status-banner { padding: 14px 16px; font-size: 1.02rem; }
+    .status-services li { flex-wrap: wrap; }
+    .status-tabs a { padding: 8px 14px; }
+    .status-subscribe button { width: 100%; }
+}

@@ -92,5 +92,9 @@ if($nav && ($tabs=$nav->getTabs()) && is_array($tabs)){
     if (e.type === 'keydown' && e.key !== 'Escape') return;
     $('.nav-user.open').removeClass('open').find('.nav-user-btn').attr('aria-expanded', 'false');
   });
+  // On phones the tab row scrolls sideways: bring the current tab into view
+  var cur = document.querySelector('#nav > li.active'), row = cur && cur.parentNode;
+  if (row && row.scrollWidth > row.clientWidth)
+    row.scrollLeft = cur.offsetLeft - (row.clientWidth - cur.offsetWidth) / 2;
 })();
 </script>

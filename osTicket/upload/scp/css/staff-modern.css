@@ -1815,3 +1815,42 @@ button.link-button[type="submit"]:hover { color: #dc2626; background: transparen
 .check-config-row summary { cursor: pointer; color: var(--st-primary); font-size: 13px; padding: 4px 0; }
 .check-form { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--st-border); border-radius: 8px; background: var(--st-surface2); }
 .check-form code { word-break: break-all; }
+
+/* ---- Issues & system status on small screens ------------------------------ */
+.issues-page, .issue-card { min-width: 0; }
+.issue-card, .issue-timeline .body, .issue-title-row h3 { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+    .issues-head { align-items: flex-start; }
+    .issues-tabs { flex-wrap: wrap; }
+    .issue-card { padding: 14px; }
+    .issue-update-row { align-items: stretch; }
+    .issue-update-row .action-button { margin-left: 0; width: 100%; }
+    .issue-actions .action-button, .issue-actions .button-link { flex: 1 1 auto; text-align: center; }
+    .issue-inline-add input[type=text], .issue-inline-add .action-button { flex: 1 1 100%; width: 100%; }
+    .issue-form select, .issue-form input[type=text], .issue-form textarea { max-width: 100%; box-sizing: border-box; }
+    .issue-timeline { padding-left: 8px; }
+    .issue-timeline li { padding-left: 14px; }
+    .issue-timeline li::before { left: -15px; }
+
+    .check-form { padding: 10px; }
+    .check-form input[type=text], .check-form select { width: 100%; box-sizing: border-box; }
+    .check-form code { display: block; margin-top: 4px; }
+}
+@media (max-width: 900px) {
+    /* Tables become stacked cards instead of scrolling off-screen */
+    .issue-table, .issue-table tbody, .issue-table tr, .issue-table td { display: block; width: 100%; box-sizing: border-box; }
+    .issue-table thead { display: none; }
+    .issue-table tr { padding: 10px 0; border-bottom: 1px solid var(--st-line); }
+    .issue-table tr:last-child { border-bottom: 0; }
+    .issue-table td { padding: 4px 0; border: 0; }
+    .issue-table td.right { text-align: left; }
+    .issue-table .check-cell { min-width: 0; }
+    .issue-table select { width: 100%; }
+    /* issues list: title first, then badges and date on one line */
+    .issue-table.issue-list td:not(:first-child) { display: inline-block; width: auto; margin-right: 6px; }
+    .issue-table .check-config-row { border-bottom: 1px solid var(--st-line); padding-top: 0; }
+}
+@media (min-width: 901px) {
+    .issue-table td:first-child, .issue-table th:first-child { min-width: 150px; }
+    .issue-table .check-cell { min-width: 200px; }
+}
