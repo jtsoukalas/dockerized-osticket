@@ -1,4 +1,4 @@
-FROM php:8.3.36-apache-bookworm
+FROM php:8.3.37-apache-bookworm
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
@@ -39,6 +39,11 @@ RUN pecl install apcu && docker-php-ext-enable apcu
 
 # Enable Apache Rewrite Module
 RUN a2enmod rewrite
+
+# Security headers (.htaccess) and server hardening (version hiding)
+RUN a2enmod headers
+COPY apache/zz-osticket-security.conf /etc/apache2/conf-available/zz-osticket-security.conf
+RUN a2enconf zz-osticket-security
 
 # Configure Apache to allow .htaccess overrides
 RUN sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/{s/AllowOverride None/AllowOverride All/}' /etc/apache2/apache2.conf

@@ -44,7 +44,7 @@ abstract class SearchBackend {
     );
 
     abstract function update($model, $id, $content, $new=false, $attrs=array());
-    abstract function find($query, QuerySet $criteria, $addRelevance=true);
+    abstract function find($query, QuerySet $criteria, $addRelevance=true, $options=array());
 
     static function register($backend=false) {
         $backend = $backend ?: get_called_class();
@@ -79,9 +79,9 @@ class SearchInterface {
         $this->bootstrap();
     }
 
-    function find($query, QuerySet $criteria, $addRelevance=true) {
+    function find($query, QuerySet $criteria, $addRelevance=true, $options=array()) {
         $query = Format::searchable($query);
-        return $this->backend->find($query, $criteria, $addRelevance);
+        return $this->backend->find($query, $criteria, $addRelevance, $options);
     }
 
     function update($model, $id, $content, $new=false, $attrs=array()) {
@@ -327,17 +327,21 @@ class MysqlSearchBackend extends SearchBackend {
         return implode('', $results);
     }
 
-    function find($query, QuerySet $criteria, $addRelevance=true) {
+    function find($query, QuerySet $criteria, $addRelevance=true, $options=array()) {
         global $thisstaff;
 
         // MySQL usually doesn't handle words shorter than three letters
         // (except with special configuration)
-        if (strlen($query) < 3)
-            return $criteria;
+        if (strlen(trim($query)) < 3)
+            return (clone $criteria)->extra(array('where' => array('1=0')));
 
         $criteria = clone $criteria;
 
         $mode = ' IN NATURAL LANGUAGE MODE';
+
+        // Allow boolean full-text syntax to be disabled
+        $allow_boolean = !array_key_exists('boolean', $options)
+            || $options['boolean'];
 
         // According to the MySQL full text boolean mode, this grammar is
         // assumed:
@@ -359,7 +363,8 @@ class MysqlSearchBackend extends SearchBackend {
         // Require the use of at least one operator and conform to the
         // boolean mode grammar
         $T = array();
-        if (preg_match('`(^|\s)["()<>~+-]`u', $query, $T)
+        if ($allow_boolean
+            && preg_match('`(^|\s)["()<>~+-]`u', $query, $T)
             && preg_match("`^{$BOOLEAN}$`u", $query, $T)
         ) {
             // If using boolean operators, search in boolean mode. This regex
@@ -682,7 +687,10 @@ class SavedQueue extends CustomQueue {
     static function forStaff(Staff $agent) {
         return static::objects()->filter(Q::any(array(
             'staff_id' => $agent->getId(),
-            'flags__hasbit' => self::FLAG_PUBLIC,
+            Q::all(array(
+                'staff_id' => 0,
+                'flags__hasbit' => self::FLAG_PUBLIC,
+            )),
         )))
         ->exclude(array('flags__hasbit'=>self::FLAG_QUEUE));
     }
@@ -959,10 +967,9 @@ class SavedQueue extends CustomQueue {
         if ($criteria && is_array($criteria))
             $queues->filter($criteria);
 
-       $counts = array();
-        $query = Ticket::objects();
-        // Apply tickets visibility for the agent
-        $query = $agent->applyVisibility($query, true);
+        $counts = array();
+        // Each badge counts distinct tickets. Keep the aggregate to one row.
+        $query = Ticket::objects()->filter($agent->getTicketsVisibility(true));
         // Aggregate constraints
         foreach ($queues as $queue) {
             $queue = static::lookup($queue->getId()) ?: $queue;
@@ -1016,10 +1023,14 @@ class SavedQueue extends CustomQueue {
         }
 
         try {
-            $counts = array_merge($counts, $query->values()->one());
+            if ($query->aggregated)
+                $counts = array_merge($counts, $query->values()->one());
         }  catch (Exception $ex) {
-            foreach ($queues as $q)
-                $counts['q'.$q->getId()] = $q->getTotal();
+            foreach ($queues as $q) {
+                $badge = 'q'.$q->getId();
+                if (!isset($counts[$badge]))
+                    $counts[$badge] = $q->getTotal($agent);
+            }
         }
 
         // Always cache the results
@@ -1086,6 +1097,8 @@ class SavedQueue extends CustomQueue {
     static function create($vars=false) {
         $search = parent::create($vars);
         $search->clearFlag(self::FLAG_QUEUE);
+        if ($search->staff_id)
+            $search->clearFlag(self::FLAG_PUBLIC);
         return $search;
     }
 }

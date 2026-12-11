@@ -11,11 +11,50 @@ while ! timeout 1s bash -c "echo > /dev/tcp/db/3306" 2>/dev/null; do
 done
 echo "MySQL is up!"
 
+# True when the database already holds an osTicket install for this prefix.
+# That happens when upgrading from the old layout (code bind-mounted, config
+# in ./osTicket/upload/include) because the config now lives in a volume.
+database_has_install() {
+    php -r '
+        mysqli_report(MYSQLI_REPORT_OFF);
+        $m = @new mysqli(getenv("OST_DB_HOST") ?: "db", getenv("OST_DB_USER") ?: "osticket",
+            getenv("OST_DB_PASS") ?: "password", getenv("OST_DB_NAME") ?: "osticket");
+        if ($m->connect_errno) exit(2);
+        $p = str_replace(["_", "%"], ["\\_", "\\%"], $m->real_escape_string(getenv("OST_DB_PREFIX") ?: "ost_"));
+        $r = $m->query("SHOW TABLES LIKE \"{$p}config\"");
+        exit($r && $r->num_rows ? 0 : 1);
+    '
+}
+
 # 3. Prepare for Installation
 CONFIG_FILE="/var/www/html/include/ost-config.php"
 SAMPLE_FILE="/var/www/html/include/ost-sampleconfig.php"
 
 if [ ! -f "$CONFIG_FILE" ] || ! grep -q "define('OSTINSTALLED',TRUE);" "$CONFIG_FILE"; then
+    if database_has_install; then
+        cat <<'MSG'
+============================================================================
+osTicket database found, but there is no ost-config.php in the config volume.
+
+This looks like an upgrade from the old Docker layout (code bind-mounted from
+./osTicket/upload, config stored in ./osTicket/upload/include/ost-config.php).
+Automatic installation is skipped so your data is not touched.
+
+Copy your existing config into the volume once, then restart:
+
+  docker compose run --rm -T --no-deps --entrypoint sh web -c \
+    'cat > /var/osticket-config/ost-config.php && chown www-data:www-data /var/osticket-config/ost-config.php' \
+    < osTicket/upload/include/ost-config.php
+  docker compose restart web
+
+If the site then shows "offline", open /setup/ to run the database upgrader
+(back up the database first), then remove setup/. See README.md.
+============================================================================
+MSG
+        # Stay up (instead of a restart loop) so the message is easy to find
+        exec tail -f /dev/null
+    fi
+
     echo "osTicket not installed. Preparing for automatic installation..."
     
     # Create writable config file from sample
@@ -36,6 +75,7 @@ if [ ! -f "$CONFIG_FILE" ] || ! grep -q "define('OSTINSTALLED',TRUE);" "$CONFIG_
     curl -s -X POST http://localhost/setup/install.php \
         --data-urlencode "s=install" \
         --data-urlencode "name=${OST_NAME:-osTicket Support}" \
+        --data-urlencode "helpdesk_url=${OST_HELPDESK_URL:-http://localhost:${WEB_PORT:-8080}/}" \
         --data-urlencode "email=${OST_EMAIL:-support@example.com}" \
         --data-urlencode "fname=${OST_FNAME:-Admin}" \
         --data-urlencode "lname=${OST_LNAME:-User}" \

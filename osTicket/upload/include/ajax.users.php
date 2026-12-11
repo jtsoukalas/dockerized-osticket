@@ -35,7 +35,7 @@ class UsersAjaxAPI extends AjaxController {
             return $this->json_encode($matches);
 
         $q = Format::sanitize($_REQUEST['q']);
-        $limit = isset($_REQUEST['limit']) ? (int) $_REQUEST['limit']:25;
+        $limit = $this->lookupLimit();
         $users=array();
         $emails=array();
         $matches = array();
@@ -53,6 +53,8 @@ class UsersAjaxAPI extends AjaxController {
                     'info' => "{$u['email']} - $name (remote)",
                     'id' => "auth:".$u['id'], "/bin/true" => $q);
                 $emails[] = $u['email'];
+                if (count($matches) >= $limit)
+                    break;
             }
         }
 
@@ -68,11 +70,7 @@ class UsersAjaxAPI extends AjaxController {
                 $users->order_by(new SqlCode('__relevance__'), QuerySet::DESC)
                     ->distinct('id');
 
-                if (!count($emails) && !count($users) && preg_match('`\w$`u', $q)) {
-                    // Do wildcard full-text search
-                    $_REQUEST['q'] = $q."*";
-                    return $this->search($type, $fulltext);
-                }
+                $retryWildcard = !$emails && preg_match('`\w$`u', $q);
             } else {
                 $base = clone $users;
                 $users->filter(array('name__contains' => $q));
@@ -97,7 +95,9 @@ class UsersAjaxAPI extends AjaxController {
                 )));
             }
 
+            $localMatches = 0;
             foreach ($users as $U) {
+                ++$localMatches;
                 list($id, $name, $email) = $U;
                 foreach ($matches as $i=>$u) {
                     if ($u['email'] == $email) {
@@ -109,10 +109,15 @@ class UsersAjaxAPI extends AjaxController {
                 $matches[] = array('email'=>$email, 'name'=>$name, 'info'=>"$email - $name",
                     "id" => $id, "/bin/true" => $q);
             }
+            if (!$localMatches && !empty($retryWildcard)) {
+                // Retry using the first result query instead of a separate count.
+                $_REQUEST['q'] = $q."*";
+                return $this->search($type, $fulltext);
+            }
             usort($matches, function($a, $b) { return strcmp($a['name'], $b['name']); });
         }
 
-        return $this->json_encode(array_values($matches));
+        return $this->json_encode(array_slice(array_values($matches), 0, $limit));
 
     }
 
@@ -121,7 +126,12 @@ class UsersAjaxAPI extends AjaxController {
 
         if(!$thisstaff)
             Http::response(403, 'Login Required');
-        elseif(!($user = User::lookup($id)))
+
+        if (!$thisstaff->hasPerm(User::PERM_DIRECTORY)
+                && !$thisstaff->hasPerm(User::PERM_EDIT))
+            Http::response(403, 'Permission Denied');
+
+        if(!($user = User::lookup($id)))
             Http::response(404, 'Unknown user');
 
         $info = array(
@@ -275,6 +285,14 @@ class UsersAjaxAPI extends AjaxController {
     }
 
     function getUser($id=false) {
+        global $thisstaff;
+
+        if (!$thisstaff)
+            Http::response(403, 'Login Required');
+
+        if (!$thisstaff->hasPerm(User::PERM_DIRECTORY)
+                && !$thisstaff->hasPerm(User::PERM_EDIT))
+            Http::response(403, 'Permission Denied');
 
         if(($user=User::lookup(($id) ? $id : $_REQUEST['id'])))
            Http::response(201, $user->to_json(), 'application/json');
@@ -368,7 +386,8 @@ class UsersAjaxAPI extends AjaxController {
         if ($id)
             $user = User::lookup($id);
 
-        $info = array('title' => __('Select User'));
+        $info = array('title' => __('Select User'),
+            'selection_only' => true);
 
         ob_start();
         include(STAFFINC_DIR . 'templates/user-lookup.tmpl.php');
@@ -422,6 +441,8 @@ class UsersAjaxAPI extends AjaxController {
             Http::response(403, 'Login Required');
         elseif (!($user = User::lookup($id)))
             Http::response(404, 'Unknown user');
+        elseif (!$thisstaff->hasPerm(User::PERM_EDIT))
+            Http::response(403, 'Access Denied');
 
         $info = array();
         $info['title'] = sprintf(__('Organization for %s'),
@@ -434,6 +455,9 @@ class UsersAjaxAPI extends AjaxController {
                 if (!($org = Organization::lookup($_POST['orgid'])))
                     $info['error'] = __('Unknown organization selected');
             } else { //Creating new org.
+                if (!$thisstaff->hasPerm(Organization::PERM_CREATE))
+                    Http::response(403, 'Permission Denied');
+
                 $form = OrganizationForm::getDefaultForm()->getForm($_POST);
                 if (!($org = Organization::fromForm($form)))
                     $info['error'] = __('Unable to create organization.')
@@ -468,6 +492,10 @@ class UsersAjaxAPI extends AjaxController {
     }
 
     function createNote($id) {
+        global $thisstaff;
+
+        if (!$thisstaff || !$thisstaff->hasPerm(User::PERM_EDIT))
+            Http::response(403, 'Permission Denied');
         if (!($user = User::lookup($id)))
             Http::response(404, 'Unknown user');
 
@@ -477,6 +505,15 @@ class UsersAjaxAPI extends AjaxController {
     }
 
     function manageForms($user_id) {
+        global $thisstaff;
+
+        if (!$thisstaff)
+            Http::response(403, "Login required");
+        elseif (!$thisstaff->hasPerm(User::PERM_EDIT))
+            Http::response(403, 'Permission Denied');
+        elseif (!User::lookup($user_id))
+            Http::response(404, "No such user");
+
         $forms = DynamicFormEntry::forObject($user_id, 'U');
         $info = array('action' => '#users/'.Format::htmlchars($user_id).'/forms/manage');
         include(STAFFINC_DIR . 'templates/form-manage.tmpl.php');

@@ -15,8 +15,10 @@ require_once(INCLUDE_DIR.'laminas-mail/vendor/autoload.php');
 include_once INCLUDE_DIR.'class.role.php';
 include_once(INCLUDE_DIR.'class.dept.php');
 include_once(INCLUDE_DIR.'class.mail.php');
+include_once(INCLUDE_DIR.'class.native-mail.php');
 include_once(INCLUDE_DIR.'class.mailer.php');
 include_once(INCLUDE_DIR.'class.oauth2.php');
+include_once(INCLUDE_DIR.'class.mime.php');
 include_once(INCLUDE_DIR.'class.mailfetch.php');
 include_once(INCLUDE_DIR.'class.mailparse.php');
 include_once(INCLUDE_DIR.'api.tickets.php');
@@ -1111,18 +1113,24 @@ class MailBoxAccount extends EmailAccount {
         return $this->getMailBox($creds);
     }
 
-    public function getMailBox(osTicket\Mail\AuthCredentials $cred=null) {
+    public function getMailBox(?osTicket\Mail\AuthCredentials $cred=null) {
         if (!isset($this->mailbox) || $cred) {
             $this->cred = $cred ?: $this->getFreshCredentials();
             $setting = $this->getAccountSetting();
             $setting->setCredentials($this->cred);
+            $useNativeMailbox = !($this->cred
+                instanceof osTicket\Mail\OAuth2AuthCredentials);
             switch  (strtolower($this->getProtocol())) {
                 case 'imap':
-                    $mailbox = new osTicket\Mail\Imap($setting);
+                    $mailbox = $useNativeMailbox
+                        ? new osTicket\Mail\NativeMailbox($setting)
+                        : new osTicket\Mail\Imap($setting);
                     break;
                 case 'pop3':
                 case 'pop':
-                    $mailbox = new osTicket\Mail\Pop3($setting);
+                    $mailbox = $useNativeMailbox
+                        ? new osTicket\Mail\NativeMailbox($setting)
+                        : new osTicket\Mail\Pop3($setting);
                     break;
                 default:
                     throw new Exception('Unknown Mail protocol:
@@ -1316,7 +1324,7 @@ class SmtpAccount extends EmailAccount {
         return $this->smtp;
     }
 
-    public function getSmtp(osTicket\Mail\AuthCredentials $cred=null) {
+    public function getSmtp(?osTicket\Mail\AuthCredentials $cred=null) {
         if (!isset($this->smtp) || $cred) {
             $this->cred = $cred ?: $this->getFreshCredentials();
             if ($this->cred) {

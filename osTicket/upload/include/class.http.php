@@ -26,9 +26,12 @@ class Http {
         case 403: return '403 Forbidden';
         case 404: return '404 Not Found';
         case 405: return '405 Method Not Allowed';
+        case 413: return '413 Payload Too Large';
+        case 415: return '415 Unsupported Media Type';
         case 416: return '416 Requested Range Not Satisfiable';
         case 418: return "418 I'm a teapot";
         case 422: return '422 Unprocessable Entity';
+        case 429: return '429 Too Many Requests';
         default:  return '500 Internal Server Error';
         endswitch;
     }
@@ -181,14 +184,14 @@ class Http {
     }
 
     // Parse path from given url or the current url
-    static function url_path(string $url = null, bool $htmlentities = true) {
+    static function url_path(?string $url = null, bool $htmlentities = true) {
         $path = parse_url($url ?: self::url(), PHP_URL_PATH);
         return ($htmlentities && $path)
             ? htmlentities($path) : $path;
     }
 
     // Parse query string from current url
-    static function query_string(string $url = null) {
+    static function query_string(?string $url = null) {
         return parse_url($url ?: self::url(), PHP_URL_QUERY);
     }
 

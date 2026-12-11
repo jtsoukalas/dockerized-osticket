@@ -974,7 +974,7 @@ class CustomQueue extends VerySimpleModel {
             // Consider keyword searching
             if ($name === ':keywords') {
                 global $ost;
-                $qs = $ost->searcher->find($value, $qs, false);
+                $qs = $ost->searcher->find($value, $qs, false, ['boolean' => false]);
             }
             else {
                 $nullable = ($method === 'nset') ? false : null;
@@ -1440,7 +1440,10 @@ class CustomQueue extends VerySimpleModel {
                         ->when(array('sort' => 0), 999)
                         ->otherwise(new SqlField('sort'))))
             ->filter(Q::any(array(
-                'flags__hasbit' => self::FLAG_PUBLIC,
+                Q::all(array(
+                    'staff_id' => 0,
+                    'flags__hasbit' => self::FLAG_PUBLIC,
+                )),
                 'flags__hasbit' => static::FLAG_QUEUE,
                 'staff_id' => $staff->getId(),
             )))
@@ -1678,7 +1681,7 @@ extends QueueColumnAnnotation {
         return $query->annotate(array(
             $name => TicketThread::objects()
             ->filter(array('ticket__ticket_id' => new SqlField('ticket_id', 1)))
-            ->filter(array('events__annulled' => 0, 'events__event_id' => Event::getIdByName('reopened')))
+            ->filter(array('events__annulled' => 0, 'events__event_id' => ThreadEventType::getIdByName('reopened')))
             ->aggregate(array('count' => SqlAggregate::COUNT('events__id')))
         ));
     }

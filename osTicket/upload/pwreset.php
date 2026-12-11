@@ -15,6 +15,7 @@ if($_POST) {
     }
     switch ($_POST['do']) {
         case 'sendmail':
+            $start = microtime(true);
             $userid = (string) $_POST['userid'];
             if (Validator::is_userid($userid)
                     && ($acct=ClientAccount::lookupByUsername($userid))) {
@@ -34,6 +35,14 @@ if($_POST) {
             else
                 $inc = 'pwreset.sent.php';
 
+            $min = 1.4;
+            $jitter = random_int(0, 250) / 1000;
+            $target = $min + $jitter;
+
+            $elapsed = microtime(true) - $start;
+            if ($elapsed < $target)
+                usleep((int)(($target - $elapsed) * 1_000_000));
+
             break;
         case 'reset':
             $inc = 'pwreset.login.php';
@@ -51,6 +60,9 @@ elseif ($_GET['token']) {
     $banner = __('Re-enter your username or email');
     $inc = 'pwreset.login.php';
     $_config = new Config('pwreset');
+    if (!($ts = $_config->lastModified($_GET['token']))
+            || ($ost->getConfig()->getPwResetWindow() < (time() - strtotime($ts))))
+        Http::redirect('index.php');
     if (($id = $_config->get($_GET['token']))
             && ($acct = ClientAccount::lookup(array('user_id'=>substr($id,1))))) {
         if (!$acct->isConfirmed()) {

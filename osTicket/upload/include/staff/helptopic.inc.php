@@ -20,7 +20,8 @@ if($topic && $_REQUEST['a']!='add') {
     $qs += array('a' => $_REQUEST['a']);
     $forms = TicketForm::objects();
 }
-$info=Format::htmlchars(($errors && $_POST)?$_POST:$info, true);
+$values = ($errors && $_POST) ? $_POST : $info;
+$info = Format::htmlchars(array_diff_key($values, ['notes' => true]), true);
 ?>
 
 <h2><?php echo $title; ?>
@@ -117,7 +118,7 @@ $info=Format::htmlchars(($errors && $_POST)?$_POST:$info, true);
         </div>
 
         <textarea class="richtext no-bar" name="notes" cols="21"
-            rows="8" style="width: 80%; display: block;"><?php echo Format::viewableImages($info['notes']); ?></textarea>
+            rows="8" style="width: 80%; display: block;"><?php echo Format::viewableImages($values['notes'] ?? '', [], true); ?></textarea>
 
 </div>
 
@@ -158,6 +159,7 @@ $info=Format::htmlchars(($errors && $_POST)?$_POST:$info, true);
                     &nbsp;<span class="error">*&nbsp;<?php echo $warn; ?></span>
                 <?php } ?>
                 <i class="help-tip icon-question-sign" href="#department"></i>
+                <div class="error"><?php echo $errors['dept_id']; ?></div>
             </td>
         </tr>
         <tr class="border">
@@ -205,7 +207,7 @@ $info=Format::htmlchars(($errors && $_POST)?$_POST:$info, true);
 <?php foreach (Sequence::objects() as $s) { ?>
                 <option value="<?php echo $s->id; ?>" <?php
                     if ($info['sequence_id'] == $s->id) echo $selected;
-                    ?>><?php echo $s->name; ?></option>
+                    ?>><?php echo Format::htmlchars($s->name); ?></option>
 <?php } ?>
                 </select>
                 <button class="action-button pull-right" onclick="javascript:
