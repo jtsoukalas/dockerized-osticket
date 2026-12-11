@@ -29,3 +29,22 @@ Local changes:
   and `lib/chillerlan/Settings` (chillerlan/php-settings-container 3.3.0, MIT).
   These are copied from each package's `src/`. osTicket autoloads a plugin's
   `lib/` by namespace, so the plugin needs no autoloader of its own.
+
+## auth-oauth2
+
+Based on the official osTicket OAuth2 Client plugin 0.6.
+
+Local changes:
+
+- A failed sign-in used to end silently on the home page. Every failure
+  (state/session lost, token or userinfo call failed, identity provider
+  error, missing User Identifier attribute, no matching agent or user,
+  login refused) is now written to the System Logs and the person is sent
+  back to the correct login page (`scp/login.php` for agents, `login.php` for
+  end users) with a short message. Details such as the claim name or the
+  exception stay in the log, not on the page.
+- The sign-in button is one real link with an inline key icon and an
+  accessible label (`renderExternalLink()` in `oauth2.php`).
+- `login.php` (end users) shows the message left by a failed sign-in.
+
+Rebuild with `php -d phar.readonly=0 plugins/src/build.php auth-oauth2`.

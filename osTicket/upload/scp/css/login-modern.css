@@ -319,3 +319,9 @@ button[type="submit"]:active,
     line-height: 1.2;
     font-size: 14px;
 }
+.external-auth .external-auth-icon svg { display: block; }
+.external-auth a.external-sign-in:focus-visible { outline: none; }
+.external-auth a.external-sign-in:focus-visible .external-auth-box {
+    border-color: #f97316;
+    box-shadow: 0 0 0 3px rgba(249, 115, 22, .3);
+}
