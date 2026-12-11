@@ -999,3 +999,69 @@ table.ticket_info td { font-size: 13px; padding: 4px 0; }
     #header p#info { display: block; }
     #nav > li.nav-user { display: none; }
 }
+
+/* ======================================================================
+   Search box: input and button as one joined control
+   ====================================================================== */
+
+#content #basic_search form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+#content #basic_search .attached.input {
+    display: flex;
+    align-items: stretch;
+    flex: 0 1 460px;
+    min-width: 200px;
+    margin: 0;
+    position: relative;
+}
+#content #basic_search .attached.input input[type=text] {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    height: 36px;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid var(--st-border);
+    border-right: 0;
+    border-radius: 8px 0 0 8px;
+    background: #fff;
+    box-shadow: none;
+    box-sizing: border-box;
+}
+#content #basic_search .attached.input input[type=text]:focus {
+    outline: none;
+    border-color: var(--st-primary);
+    box-shadow: 0 0 0 3px rgba(30, 64, 175, .15);
+    position: relative;
+    z-index: 1;
+}
+#content #basic_search .attached.input button.attached.button {
+    position: static;
+    flex: 0 0 auto;
+    width: 44px;
+    height: 36px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--st-primary);
+    border-radius: 0 8px 8px 0;
+    background: var(--st-primary);
+    color: #fff;
+    box-shadow: none;
+    box-sizing: border-box;
+    cursor: pointer;
+}
+#content #basic_search .attached.input button.attached.button:hover { background: #1e3a8a; }
+#content #basic_search .attached.input button.attached.button:focus-visible { outline: 2px solid var(--st-primary); outline-offset: 2px; }
+#content #basic_search .attached.input button i { color: #fff; font-size: 15px; line-height: 1; }
+#content #basic_search form > a { font-size: 13px; color: var(--st-primary); }
+
+#content #basic_search .input.attached.focus { outline: none; }
+#content #basic_search .attached.input:focus-within input[type=text] { border-color: var(--st-primary); }
+#content #basic_search .attached.input:focus-within {
+    border-radius: 8px;
+    box-shadow: 0 0 0 3px rgba(30, 64, 175, .18);
+}
+#content #basic_search .attached.input { flex: 1 1 220px; max-width: 460px; }
+#content #basic_search form { flex-wrap: nowrap; }
+#content #basic_search form > a,
+#content #basic_search form > .help-tip { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 760px) { #content #basic_search form { flex-wrap: wrap; } }
