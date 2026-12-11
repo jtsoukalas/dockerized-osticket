@@ -170,6 +170,23 @@ trait OAuth2AuthenticationTrait {
                       : null);
             }
 
+            // The agent's "Authentication Backend" setting can restrict them
+            // to one backend (e.g. local password); osTicket then refuses any
+            // other, which used to look like an unexplained refusal.
+            if ($this instanceof StaffAuthenticationBackend
+                    && !StaffAuthenticationBackend::isBackendAllowed($result, $this)) {
+                $only = implode(', ', StaffAuthenticationBackend::getAllowedBackends(
+                    $result->getId()));
+                return $this->signInFailed(sprintf(
+                    'Agent "%s" is restricted to the sign-in backend "%s" (the '
+                    .'"Authentication Backend" setting on the agent\'s Account '
+                    .'tab), which is not this sign-in (%s). Set it to "Use any '
+                    .'available backend" or to this OAuth2 instance.',
+                    $result->getUserName(), $only, $this->getBkId()),
+                    sprintf('Your account is not set up to sign in with %s. '
+                        .'Ask your administrator.', $service));
+            }
+
             if (!$this->login($result, $this))
                 return $this->signInFailed(
                     'osTicket refused the login (account locked, disabled or '
