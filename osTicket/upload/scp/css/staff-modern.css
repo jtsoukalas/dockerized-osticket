@@ -1187,3 +1187,107 @@ form.form-card > p[style*="text-align:center"] {
     background: #f8fafc;
 }
 form.form-card div[style*="margin-left:1%"] > div:first-child { padding-top: 0 !important; }
+
+/* ======================================================================
+   Canned response editor and the FAQ category page
+   ====================================================================== */
+
+/* osTicket's "fixed layout" spacer row (two empty cells) left a blank band
+   above the first section header; collapse it. */
+#content table.form_table > thead > tr:first-child > td:empty {
+    padding: 0;
+    border: 0;
+    height: 0;
+    line-height: 0;
+    font-size: 0;
+}
+
+/* Let the editor and title use the full card width (the 1000px / 800px caps
+   made the editor toolbar wrap onto a second row). */
+#content table.form_table div[style*="max-width: 1000px"],
+#content table.form_table input[style*="max-width: 800px"] {
+    max-width: none !important;
+}
+#content table.form_table input[style*="max-width: 800px"] {
+    width: 100% !important;
+    box-sizing: border-box;
+}
+
+/* FAQ category page: summary as a card */
+#content .faq-category {
+    margin: 0 0 16px;
+    padding: 16px 20px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+}
+#content .faq-category .faq-title { font-size: 18px; font-weight: 600; color: var(--st-text); }
+#content .faq-category .cat-desc { padding-bottom: 12px; }
+#content .faq-category #faq ol { margin: 8px 0 0; padding: 0; list-style: none; }
+#content .faq-category #faq li { padding: 8px 0; border-bottom: 1px solid #eef2f7; }
+#content .faq-category #faq li:last-child { border-bottom: 0; }
+
+/* ======================================================================
+   Agent / profile edit pages (table.two-column) and the queue editor
+   ====================================================================== */
+
+#content .tab_content > table.table.two-column {
+    width: 100%;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+#content .tab_content > table.table.two-column tr.header > th {
+    padding: 10px 12px;
+    border: 0;
+    border-top: 1px solid var(--st-border);
+    background: #f8fafc;
+    color: var(--st-text);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+}
+#content .tab_content > table.table.two-column > tbody:first-child > tr.header:first-child > th { border-top: 0; }
+#content .tab_content > table.table.two-column td { padding: 8px 12px; border-bottom: 1px solid #eef2f7; }
+#content .tab_content > table.table.two-column tr:last-child > td { border-bottom: 0; }
+#content .tab_content > table.table.two-column tr.header > th h3,
+#content .tab_content > table.table.two-column tr.header > th h4 { margin: 0; border: 0; font-size: 14px; }
+
+/* Queue editor */
+#content form#save {
+    padding: 0 20px 4px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+}
+#content form#save > ul.tabs { margin-top: 4px; }
+#content form#save .tab_content { padding-top: 14px; }
+#content form#save input[type=text] {
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--st-border);
+    border-radius: 6px;
+    box-sizing: border-box;
+}
+#content form#save input[type=text]:focus {
+    outline: none;
+    border-color: var(--st-primary);
+    box-shadow: 0 0 0 3px rgba(30, 64, 175, .15);
+}
+#content form#save > p[style*="text-align:center"] {
+    margin: 12px -20px 0;
+    padding: 14px 20px;
+    border-top: 1px solid var(--st-border);
+    background: #f8fafc;
+}
+
+/* New Task dialog: the Assignee select sits inside a <label> and rode 5px
+   higher than the Department select next to it */
+.dialog fieldset.field > label > select { margin-top: 5px; }
