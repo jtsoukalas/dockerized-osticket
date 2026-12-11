@@ -122,6 +122,9 @@ $pageNav->setTotal($count);
 $pageNav->setURL('tickets.php', $args);
 ?>
 
+<div class="views-layout">
+<?php include 'queue-views-panel.tmpl.php'; ?>
+<div class="views-main">
 <!-- SEARCH FORM START -->
 <div id='basic_search'>
   <div class="pull-right" style="height:25px">
@@ -344,3 +347,5 @@ foreach ($tickets as $T) {
 <?php
     } ?>
 </form>
+</div><!-- /.views-main -->
+</div><!-- /.views-layout -->

@@ -303,3 +303,192 @@ nav#sub_nav_wrap {
 @media (prefers-reduced-motion: reduce) {
     #nav > li > a { transition: none; }
 }
+
+/* ======================================================================
+   Phase 2: ticket list + Views panel
+   ====================================================================== */
+
+.views-layout {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+.views-main { min-width: 0; }
+
+/* The queues now live in the Views panel; keep search / new ticket in the bar */
+body:has(#views-panel) #customQ_nav li.top-queue { display: none; }
+
+/* ---- Views panel -------------------------------------------------------- */
+
+#views-panel {
+    position: sticky;
+    top: calc(var(--st-top-h) + 16px);
+    max-height: calc(100vh - var(--st-top-h) - 32px);
+    overflow-y: auto;
+    padding: 14px 10px 10px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+}
+#views-panel h2,
+#views-panel h3 {
+    margin: 0 8px 8px;
+    color: var(--st-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+}
+#views-panel h3 { margin-top: 14px; }
+#views-panel .views-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+#views-panel .view-item a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    color: var(--st-text);
+    font-size: 13px;
+    line-height: 1.3;
+    text-decoration: none;
+    transition: background-color .15s ease;
+}
+#views-panel .view-item a:hover { background: var(--st-bg); }
+#views-panel .view-item a:focus-visible {
+    outline: 2px solid var(--st-primary);
+    outline-offset: -2px;
+}
+#views-panel .view-item.active a {
+    background: #e0e7ff;
+    color: var(--st-primary);
+    font-weight: 600;
+}
+#views-panel .view-item.depth-1 a { padding-left: 22px; }
+#views-panel .view-item.depth-2 a { padding-left: 34px; }
+#views-panel .view-item.depth-1 .view-name,
+#views-panel .view-item.depth-2 .view-name { color: var(--st-muted); }
+#views-panel .view-item.active .view-name { color: var(--st-primary); }
+#views-panel .view-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#views-panel .view-count {
+    flex: none;
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--st-bg);
+    color: var(--st-muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+#views-panel .view-count:empty { visibility: hidden; }
+#views-panel .view-item.active .view-count {
+    background: var(--st-primary);
+    color: #fff;
+}
+#views-panel .views-add {
+    display: block;
+    margin: 10px 4px 0;
+    padding: 8px 10px;
+    border-top: 1px solid var(--st-border);
+    color: var(--st-primary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+}
+#views-panel .views-add:hover { text-decoration: none; background: var(--st-bg); border-radius: 6px; }
+
+/* ---- Search / toolbar --------------------------------------------------- */
+
+.views-main #basic_search {
+    margin: 0 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+}
+.views-main #basic_search input[type=text],
+.views-main #basic_search input[type=search] {
+    border-radius: 6px;
+}
+
+/* ---- Ticket table ------------------------------------------------------- */
+
+.views-main table.list.queue {
+    border: 1px solid var(--st-border);
+    border-radius: var(--st-radius);
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--st-card);
+    box-shadow: var(--st-shadow);
+    margin: 0 0 12px;
+}
+.views-main table.list.queue thead th {
+    padding: 10px 8px;
+    border: 0;
+    border-bottom: 1px solid var(--st-border);
+    background: #f8fafc;
+    color: var(--st-muted);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+}
+.views-main table.list.queue thead th:first-child { border-top-left-radius: var(--st-radius); }
+.views-main table.list.queue thead th:last-child { border-top-right-radius: var(--st-radius); }
+.views-main table.list.queue tfoot td { border-bottom-left-radius: var(--st-radius); border-bottom-right-radius: var(--st-radius); }
+.views-main table.list.queue thead th a {
+    color: var(--st-muted);
+    background-color: transparent;
+}
+.views-main table.list.queue tbody td,
+.views-main table.list.queue tbody tr:nth-child(2n+1) td {
+    padding: 11px 8px;
+    border: 0;
+    border-bottom: 1px solid #eef2f7;
+    background: var(--st-card);
+    vertical-align: middle;
+}
+.views-main table.list.queue tbody tr:hover td,
+.views-main table.list.queue tbody tr:nth-child(2n+1):hover td {
+    background: #f1f5ff;
+}
+.views-main table.list.queue tbody tr:last-child td { border-bottom: 0; }
+/* ticket number: monospace and slightly emphasised */
+.views-main table.list.queue tbody td a[href*="tickets.php?id="] { font-weight: 600; }
+.views-main table.list.queue tfoot td {
+    padding: 10px 12px;
+    border: 0;
+    border-top: 1px solid var(--st-border);
+    background: #f8fafc;
+    color: var(--st-muted);
+    font-size: 12px;
+}
+
+/* Page links and export under the table */
+.views-main > form > div { color: var(--st-muted); font-size: 13px; }
+
+@media (max-width: 980px) {
+    .views-layout { grid-template-columns: minmax(0, 1fr); }
+    #views-panel { position: static; max-height: none; }
+    #views-panel .views-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    #views-panel .view-item.depth-1,
+    #views-panel .view-item.depth-2 { display: none; }
+}
