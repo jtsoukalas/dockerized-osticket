@@ -20,8 +20,10 @@ if ($drawer) { ?>
 <?php } ?>
 <nav class="<?php echo trim(@$info['class'].($drawer ? ' subnav-drawer' : '')); ?>" id="<?php echo $drawer ? 'subnav-drawer' : $info['id']; ?>"<?php if ($drawer) echo ' aria-label="'.__('Sections').'" role="dialog" aria-modal="true" aria-hidden="true"'; ?>>
 <?php if ($drawer) { ?>
-  <div class="subnav-head"><strong><?php echo __('Menu'); ?></strong>
-    <button type="button" class="subnav-close" aria-label="<?php echo __('Close menu'); ?>">&times;</button></div>
+  <div class="subnav-head">
+    <button type="button" class="subnav-close" aria-label="<?php echo __('Back to main menu'); ?>">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <strong class="subnav-title"><?php echo __('Menu'); ?></strong></div>
 <?php } ?>
   <ul id="sub_nav">
 <?php
@@ -87,6 +89,12 @@ if ($drawer) { ?>
       else if (!ev.shiftKey && i === f.length - 1) { ev.preventDefault(); f[0].focus(); }
     }
   });
+  function title() { var a = document.querySelector('#nav > li.active > a span'), t = document.querySelector('.subnav-title'); if (a && t) t.textContent = a.textContent; }
+  title();
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest('#nav > li.active > a');
+    if (a && els().nav) { ev.preventDefault(); ev.stopPropagation(); setOpen(true); }
+  }, true);
   function label() { var a = document.querySelector('#subnav-drawer a.active'), l = document.querySelector('.subnav-label'); if (a && l) l.textContent = a.textContent; }
   label();
   document.addEventListener('pjax:end', label);
