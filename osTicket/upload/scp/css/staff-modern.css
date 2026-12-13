@@ -2479,6 +2479,10 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
 @media (min-width: 1281px) {
     .list-split { display: inline-grid; }
     html[data-split="on"] .list-density:not(.list-split) { display: none; }
+    /* search box, [advanced], help icon and Sort share the narrow column without overlapping */
+    html[data-split="on"] .views-main #basic_search { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    html[data-split="on"] .views-main #basic_search > .pull-right { float: none; order: 2; margin-left: auto; }
+    html[data-split="on"] .views-main #basic_search > form { order: 1; flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
     /* the toolbar stays inside the list column (osTicket's scroll script would pin it to the screen's left edge, over the Views panel) */
     html[data-split="on"] #content .sticky.bar, html[data-split="on"] #content .sticky.bar.fixed { position: static !important; top: auto !important; left: auto !important; }
     html[data-split="on"] #content .sticky.bar, html[data-split="on"] #content .sticky.bar .content { width: auto !important; max-width: 100%; }
