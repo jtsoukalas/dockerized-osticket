@@ -2479,7 +2479,8 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
 @media (min-width: 1281px) {
     .list-split { display: inline-grid; }
     html[data-split="on"] .list-density:not(.list-split) { display: none; }
-    /* the toolbar stays inside the list column */
+    /* the toolbar stays inside the list column (osTicket's scroll script would pin it to the screen's left edge, over the Views panel) */
+    html[data-split="on"] #content .sticky.bar, html[data-split="on"] #content .sticky.bar.fixed { position: static !important; top: auto !important; left: auto !important; }
     html[data-split="on"] #content .sticky.bar, html[data-split="on"] #content .sticky.bar .content { width: auto !important; max-width: 100%; }
     html[data-split="on"] #content .sticky.bar .content { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; height: auto; }
     html[data-split="on"] #content .sticky.bar .content > * { float: none !important; margin: 0; }
