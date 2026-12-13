@@ -2542,3 +2542,7 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
         html[data-split="on"] .views-main table.list.queue > tbody > tr > td[data-label]:not(.c-number):not(.c-lastupdate):not(.c-cdata-subject) div { display: inline; }
         html[data-split="on"] .views-main table.list.queue > tfoot, html[data-split="on"] .views-main table.list.queue > tfoot > tr, html[data-split="on"] .views-main table.list.queue > tfoot > tr > td { display: block; }
 }
+
+/* The list toolbar's width is fixed by osTicket's script once, when the page loads; after switching views, resizing or collapsing the
+   sidebar that stale width left the title and buttons as a narrow block in the middle. Let it follow the list instead. */
+.views-main .sticky.bar:not(.fixed) .content { width: auto !important; margin-left: 0; margin-right: 0; }
