@@ -313,3 +313,19 @@ export const addOrgNote = (csrf: string, id: number, note: string) => send<OrgPa
 
 export const saveSearch = (csrf: string, name: string, adv: Adv) => send<{ ok: boolean; id: number }>('savesearch', csrf, { name, adv })
 export const deleteSearch = (csrf: string, id: number) => send<{ ok: boolean }>('delsearch', csrf, { id })
+
+/* ---- the task list ---- */
+export type TaskRow = {
+  id: number; number: string; title: string; open: boolean; overdue: boolean; department: string; assignee: string | null
+  ticket: { id: number; number: string } | null; created: string; updated: string; due: string | null; closed: string | null
+}
+export type TaskList = {
+  rows: TaskRow[]; total: number; page: number; pageSize: number; queue: string; q: string; sort: string; dir: 'asc' | 'desc'
+  stats: { open: number; assigned: number; overdue: number; closed: number }; can: { delete: boolean; assign: boolean }; csrf: string
+}
+export const fetchTaskList = (p: { queue?: string; q?: string; page?: number; sort?: string; dir?: string }) =>
+  get<TaskList>({ r: 'tasklist', queue: p.queue, q: p.q, p: p.page, sort: p.sort, dir: p.dir })
+export const taskListExportUrl = (queue: string, q: string, sort: string, dir: string) =>
+  `${API}?` + new URLSearchParams({ r: 'tasklist', export: '1', queue, sort, dir, ...(q ? { q } : {}) }).toString()
+export const actTaskBulk = (csrf: string, p: { action: 'assign' | 'delete'; ids: number[]; assignee?: string }) =>
+  send<{ ok: boolean; done: number; failed: number }>('taskbulk', csrf, p)

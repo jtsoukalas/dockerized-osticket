@@ -54,7 +54,7 @@ function NewTask({ ticket, onClose, onChanged }: { ticket: Ticket; onClose: () =
   )
 }
 
-function TaskView({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
+export function TaskView({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const [task, setTask] = useState<TaskPage | null>(null)
   const [opts, setOpts] = useState<Options | null>(null)
   const [kind, setKind] = useState<'reply' | 'note'>('note')

@@ -15,6 +15,13 @@ require('staff.inc.php');
 require_once(INCLUDE_DIR.'class.task.php');
 require_once(INCLUDE_DIR.'class.export.php');
 
+// The task list is a React screen (scp/app); only the list is forwarded. A single task (?id=),
+// "New Task" and printing still use the classic page below.
+if (empty($_REQUEST['id']) && empty($_REQUEST['a']) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $status = isset($_GET['status']) ? $_GET['status'] : '';
+    Http::redirect(ROOT_PATH.'scp/app/#/tasks'.(in_array($status, array('assigned', 'overdue', 'closed'), true) ? '/'.$status : ''));
+}
+
 $page = '';
 $task = null; //clean start.
 if ($_REQUEST['id']) {

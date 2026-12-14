@@ -524,5 +524,10 @@
  "Search tickets, users, or content...": "Αναζήτηση αιτημάτων, χρηστών ή περιεχομένου...",
  "Expand menu": "Ανάπτυξη μενού",
  "Expand all": "Ανάπτυξη όλων",
- "Show or hide this message": "Εμφάνιση ή απόκρυψη αυτού του μηνύματος"
+ "Show or hide this message": "Εμφάνιση ή απόκρυψη αυτού του μηνύματος",
+ "Are you sure you want to DELETE the selected tasks? This cannot be undone.": "Θέλετε σίγουρα να ΔΙΑΓΡΑΨΕΤΕ τις επιλεγμένες εργασίες; Η ενέργεια δεν μπορεί να αναιρεθεί.",
+ "Search tasks by number or title": "Αναζήτηση εργασιών με αριθμό ή τίτλο",
+ "Successfully assigned selected tasks": "Οι επιλεγμένες εργασίες ανατέθηκαν",
+ "Successfully deleted selected tasks": "Οι επιλεγμένες εργασίες διαγράφηκαν",
+ "There are no tasks here.": "Δεν υπάρχουν εργασίες εδώ."
 }

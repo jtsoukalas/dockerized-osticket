@@ -888,6 +888,111 @@ function app_relations($ticket) {
     );
 }
 
+// ---- the task list: queues (open, mine, overdue, closed), search, sort, paging, CSV export
+function app_task_stats() {
+    global $thisstaff;
+    $s = $thisstaff->getTasksStats() ?: array();
+    return array('open' => (int) ($s['open'] ?? 0), 'assigned' => (int) ($s['assigned'] ?? 0),
+        'overdue' => (int) ($s['overdue'] ?? 0), 'closed' => (int) ($s['closed'] ?? 0));
+}
+
+if ($route === 'tasklist') {
+    TaskForm::ensureDynamicDataView();
+    $queue = isset($_GET['queue']) ? (string) $_GET['queue'] : 'open';
+    if (!in_array($queue, array('open', 'assigned', 'overdue', 'closed'), true)) $queue = 'open';
+    $q = trim((string) (isset($_GET['q']) ? $_GET['q'] : ''));
+    $tasks = Task::objects();
+    if ($q !== '') {
+        // a search looks at every task the agent may see, as in the classic panel
+        $tasks->filter(Q::any(array('number__startswith' => $q, 'cdata__title__contains' => $q)));
+        $queue = '';
+    } else {
+        $open = new Q(array('flags__hasbit' => TaskModel::ISOPEN));
+        if ($queue === 'closed') $open->negate();
+        $tasks->filter($open);
+        if ($queue === 'overdue') $tasks->filter(array('isoverdue' => 1));
+        if ($queue === 'assigned') $tasks->filter(array('staff_id' => $thisstaff->getId()));
+    }
+    $tasks->filter(new Q(TaskModel::getStaffVisibility($thisstaff)));
+
+    $sorts = array('created' => 'created', 'updated' => 'updated', 'due' => 'duedate', 'closed' => 'closed',
+        'number' => 'number', 'title' => 'cdata__title', 'dept' => 'dept__name');
+    $sort = (isset($_GET['sort']) && isset($sorts[$_GET['sort']])) ? $_GET['sort'] : 'created';
+    $desc = isset($_GET['dir']) ? strtolower($_GET['dir']) === 'desc' : true;
+
+    if (isset($_GET['export'])) {
+        // the export holds only what the agent may already see (saveTasks adds the visibility filter)
+        require_once(INCLUDE_DIR.'class.export.php');
+        if (!Export::saveTasks($tasks, 'tasks-' . date('Ymd') . '.csv', 'csv'))
+            app_json(array('error' => 'export', 'message' => __('Unable to dump query results.') . ' ' . __('Internal error occurred')), 500);
+        exit;
+    }
+
+    $total = $tasks->count();
+    $page = isset($_GET['p']) && is_numeric($_GET['p']) ? max(1, (int) $_GET['p']) : 1;
+    $pageNav = new Pagenate($total, $page, PAGE_LIMIT);
+    $pageNav->paginate($tasks);
+    $tasks->values('id', 'number', 'created', 'updated', 'duedate', 'closed', 'staff_id', 'team_id', 'staff__firstname', 'staff__lastname',
+        'team__name', 'dept__name', 'cdata__title', 'flags', 'ticket__number', 'ticket__ticket_id');
+    if ($sort === 'number')
+        $tasks->extra(array('order_by' => array(array(SqlExpression::times(new SqlField('number'), 1), $desc ? QuerySet::DESC : QuerySet::ASC))));
+    else
+        $tasks->order_by(($desc ? '-' : '') . $sorts[$sort]);
+
+    $rows = array();
+    foreach ($tasks as $T) {
+        $assignee = $T['staff_id'] ? trim($T['staff__firstname'] . ' ' . $T['staff__lastname']) : ($T['team_id'] ? (string) $T['team__name'] : null);
+        $rows[] = array(
+            'id' => (int) $T['id'], 'number' => (string) $T['number'], 'title' => (string) $T['cdata__title'],
+            'open' => (bool) ($T['flags'] & TaskModel::ISOPEN), 'overdue' => (bool) ($T['flags'] & TaskModel::ISOVERDUE),
+            'department' => (string) $T['dept__name'], 'assignee' => $assignee ?: null,
+            'ticket' => $T['ticket__ticket_id'] ? array('id' => (int) $T['ticket__ticket_id'], 'number' => (string) $T['ticket__number']) : null,
+            'created' => Format::datetime($T['created']), 'updated' => Format::datetime($T['updated']),
+            'due' => $T['duedate'] ? Format::datetime($T['duedate']) : null,
+            'closed' => $T['closed'] ? Format::datetime($T['closed']) : null,
+        );
+    }
+    app_json(array('rows' => $rows, 'total' => (int) $total, 'page' => (int) $page, 'pageSize' => (int) PAGE_LIMIT,
+        'queue' => $queue, 'q' => $q, 'sort' => $sort, 'dir' => $desc ? 'desc' : 'asc', 'stats' => app_task_stats(),
+        'can' => array('delete' => (bool) $thisstaff->hasPerm(Task::PERM_DELETE, false), 'assign' => (bool) $thisstaff->hasPerm(Task::PERM_ASSIGN, false)),
+        'csrf' => $ost->getCSRFToken()));
+}
+
+if ($route === 'taskbulk') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $act = isset($in['action']) ? $in['action'] : '';
+    $ids = isset($in['ids']) && is_array($in['ids']) ? array_slice(array_unique(array_map('intval', $in['ids'])), 0, 200) : array();
+    if (!$ids || !in_array($act, array('assign', 'delete'), true))
+        app_json(array('error' => 'invalid', 'message' => 'ids and action (assign, delete) required'), 400);
+    $perm = $act === 'delete' ? Task::PERM_DELETE : Task::PERM_ASSIGN;
+    if (!$thisstaff->hasPerm($perm, false))
+        app_json(array('error' => 'perm', 'message' => __('Permission denied')), 403);
+    $key = '';
+    if ($act === 'assign') {
+        $target = isset($in['assignee']) ? (string) $in['assignee'] : '';
+        $key = strpos($target, 'team:') === 0 ? 't' . (int) substr($target, 5) : (strpos($target, 'staff:') === 0 ? 's' . (int) substr($target, 6) : '');
+        if ($key === '')
+            app_json(array('error' => 'invalid', 'message' => __('Unknown assignee')), 422);
+    }
+    $done = $failed = 0;
+    foreach ($ids as $id) {
+        $task = Task::lookup($id);
+        if (!$task || !$task->checkStaffPerm($thisstaff, $perm)) { $failed++; continue; }
+        $errors = array();
+        if ($act === 'delete')
+            $ok = $task->delete();
+        else {
+            $form = AssignmentForm::instantiate(array('assignee' => $key, 'comments' => ''));
+            $ok = $task->isOpen() && $form->isValid() && $task->assign($form, $errors);
+        }
+        $ok ? $done++ : $failed++;
+    }
+    $thisstaff->resetStats();
+    app_json(array('ok' => true, 'done' => $done, 'failed' => $failed));
+}
+
 // ---- tasks: the ones of a ticket, opened, created and worked on from the ticket page
 function app_find_task($id, $perm = null) {
     global $thisstaff;

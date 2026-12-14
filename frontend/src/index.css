@@ -359,6 +359,9 @@ button { font: inherit; color: inherit; }
 .utable .empty-row { text-align: center; padding: 28px; }
 .users .foot { padding: 12px 4px; }
 .users .foot .export { margin-left: 16px; }
+.users .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.users .row a.btn { text-decoration: none; }
+.users .row a.btn.on { background: var(--primary-solid); border-color: var(--primary-solid); color: #fff; }
 .users .foot .link-btn { color: var(--primary); }
 .dfield textarea, .dfield select { box-sizing: border-box; }
 
