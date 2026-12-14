@@ -2555,3 +2555,25 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
 /* The list toolbar's width is fixed by osTicket's script once, when the page loads; after switching views, resizing or collapsing the
    sidebar that stale width left the title and buttons as a narrow block in the middle. Let it follow the list instead. */
 .views-main .sticky.bar:not(.fixed) .content { width: auto !important; margin-left: 0; margin-right: 0; }
+
+/* ---- Ticket pages: breadcrumb, wide search and Create Ticket in the top bar ---- */
+#sub_nav.has-tools { display: flex; align-items: center; gap: 12px; min-height: 56px; line-height: 1.2; flex-wrap: nowrap; }
+#sub_nav.has-tools > li { float: none; margin: 0; }
+#sub_nav .sn-crumbs { display: flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--st-muted); font-size: 14px; flex: 0 1 auto; min-width: 0; }
+#sub_nav .sn-crumbs a { color: var(--st-muted); }
+#sub_nav .sn-crumbs a:hover { color: var(--st-primary); }
+#sub_nav .sn-crumbs .sn-sep { font-style: normal; opacity: .6; }
+#sub_nav .sn-crumbs .sn-current { color: var(--st-text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+#sub_nav .sn-search { flex: 1 1 280px; max-width: 520px; min-width: 160px; }
+#sub_nav .sn-search form { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 12px; height: 38px; border: 1px solid var(--st-border); border-radius: 10px; background: var(--st-surface2); }
+#sub_nav .sn-search form:focus-within { border-color: var(--st-primary); box-shadow: 0 0 0 3px var(--st-sel2); }
+#sub_nav .sn-search form > i { color: var(--st-muted); }
+#sub_nav .sn-search input[type=text] { flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; color: var(--st-text); font-size: 14px; outline: 0; }
+#sub_nav .sn-search .sn-adv { font-size: 12.5px; white-space: nowrap; }
+/* the old Search drop-down and the list's own search box are replaced by this one */
+#sub_nav.has-tools > li:has(> a[href="#"]) { display: none; }
+.views-main #basic_search > form { display: none !important; }
+#sub_nav.has-tools > li:has(> a[href*="a=open"]) { margin-left: auto; }
+#sub_nav.has-tools > li:has(> a[href*="a=open"]) > a { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 16px; border: 1px solid var(--st-border-strong); border-radius: 10px; background: var(--st-card); color: var(--st-primary); font-weight: 600; line-height: 1; }
+#sub_nav.has-tools > li:has(> a[href*="a=open"]) > a:hover { background: var(--st-hover); }
+@media (max-width: 900px) { #sub_nav .sn-crumbs { display: none; } }

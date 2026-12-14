@@ -8,8 +8,20 @@ if ($activeMenu>0 && !isset($subnav[$activeMenu-1]))
 
 $info = $nav->getSubNavInfo();
 ?>
+<?php $onTickets = (basename($_SERVER['SCRIPT_NAME']) === 'tickets.php'); ?>
 <nav class="<?php echo @$info['class']; ?>" id="<?php echo $info['id']; ?>">
-  <ul id="sub_nav">
+  <ul id="sub_nav"<?php if ($onTickets) echo ' class="has-tools"'; ?>>
+<?php if ($onTickets) { ?>
+    <li class="sn-crumbs" aria-label="<?php echo Format::htmlchars(__('Breadcrumb')); ?>"><span><?php echo __('Agent panel'); ?></span><i class="sn-sep" aria-hidden="true">&rsaquo;</i><a href="tickets.php"><?php echo __('Tickets'); ?></a><i class="sn-sep" aria-hidden="true">&rsaquo;</i><b class="sn-current"></b></li>
+    <li class="sn-search"><form action="tickets.php" method="get" role="search" id="topsearch">
+      <input type="hidden" name="a" value="search"><input type="hidden" name="search-type" value="">
+      <i class="icon-search" aria-hidden="true"></i>
+      <input type="text" name="query" autocomplete="off" value="<?php echo Format::htmlchars($_REQUEST['query'] ?? '', true); ?>"
+        placeholder="<?php echo Format::htmlchars(__('Search tickets, users, or content...')); ?>"
+        aria-label="<?php echo Format::htmlchars(__('Search')); ?>">
+      <a href="#" class="sn-adv" onclick="$.dialog('ajax.php/tickets/search', 201); return false;"><?php echo __('advanced'); ?></a>
+    </form></li>
+<?php } ?>
 <?php
     foreach($subnav as $k=> $item) {
         if (is_callable($item)) {
@@ -42,3 +54,25 @@ $info = $nav->getSubNavInfo();
 ?>
   </ul>
 </nav>
+<?php if ($onTickets) { ?>
+<script type="text/javascript">
++function() {
+  // breadcrumb ends with the name of the list on screen; search runs without reloading the whole page, like the list's own box did
+  function crumb() {
+    var h = document.querySelector('.views-main .sticky.bar h2');
+    var c = document.querySelector('.sn-current');
+    if (c) c.textContent = h ? h.textContent.trim() : '';
+    if (c && !h) { var t = document.querySelector('#content h2'); c.textContent = t ? t.textContent.trim() : ''; }
+  }
+  $(crumb);
+  $(document).off('pjax:end.sncrumb').on('pjax:end.sncrumb', crumb);
+  $('#topsearch').off('submit.sn').on('submit.sn', function() {
+    var q = $.trim($(this).find('[name=query]').val());
+    var url = 'tickets.php?' + $(this).serialize();
+    if (!$.pjax) return true;
+    $.pjax({url: url, container: '#pjax-container', timeout: 0});
+    return false;
+  });
+}();
+</script>
+<?php } ?>
