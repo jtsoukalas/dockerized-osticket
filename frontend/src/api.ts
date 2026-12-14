@@ -388,3 +388,19 @@ export const fetchCannedForm = (id?: number) => get<CannedForm>({ r: 'cannedget'
 export const saveCanned = (csrf: string, p: { id?: number; title: string; response: string; notes: string; isenabled: number; dept_id: number; keep: number[] }, files: File[]) =>
   sendForm<{ ok: boolean; id: number }>('cannedsave', csrf, p, files)
 export const cannedAct = (csrf: string, action: 'enable' | 'disable' | 'delete', ids: number[]) => send<{ ok: boolean; done: number; failed: number }>('cannedact', csrf, { action, ids })
+
+/* ---- dashboard ---- */
+export type DashMetrics = { created: number; closed: number; sla_total: number; sla: number | null; resp: number | null; reopen: number | null }
+export type Dash = {
+  start: string; period: string; periods: { value: string; label: string }[]; range: number; span: string
+  kpis: { key: string; label: string; total: number; last: number; values: number[] }[]
+  groups: { key: string; label: string; columns: string[]; rows: string[][] }[]
+  plot: { times: number[]; series: Record<string, number[]> }
+  cur: DashMetrics; prev: DashMetrics
+  statuses: { name: string; state: string; n: number }[]
+  weekday: [string, number][]
+  sources: { name: string; n: number }[]
+  agents: { name: string; open: number; closed: number; replies: number; resp: number | null }[]
+}
+export const fetchDashboard = (p: { start?: string; period?: string; range?: number }) => get<Dash>({ r: 'dashboard', start: p.start || undefined, period: p.period, range: p.range })
+export const dashExportUrl = (group: string, start: string, period: string) => `${API}?r=dashexport&group=${encodeURIComponent(group)}&start=${encodeURIComponent(start)}&period=${encodeURIComponent(period)}`

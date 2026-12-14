@@ -11,4 +11,4 @@ npm run dev        # http://localhost:5173/scp/app/ ; /scp/app-api.php is proxie
 npm run build      # writes osTicket/upload/scp/app/ (not committed; the release workflow builds it)
 ```
 
-Screens: ticket list and ticket page (reply, notes, actions, relations, tasks), new ticket, advanced and saved searches, user directory and user page, organizations, the task list and task dialog, and the knowledgebase (FAQs, categories, canned responses).
+Screens: ticket list and ticket page (reply, notes, actions, relations, tasks), new ticket, advanced and saved searches, user directory and user page, organizations, the task list and task dialog, and the knowledgebase (FAQs, categories, canned responses) and the dashboard.

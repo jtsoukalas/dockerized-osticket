@@ -13,7 +13,6 @@
  "+%d more": "+%d ακόμη",
  "30 days": "30 ημέρες",
  "7 days": "7 ημέρες",
- "90 days": "90 ημέρες",
  "90 days ago": "Πριν από 90 ημέρες",
  "90-Day Status Timeline": "Χρονολόγιο κατάστασης 90 ημερών",
  "A new version is available": "Διατίθεται νέα έκδοση",
@@ -211,7 +210,6 @@
  "Secondary Languages": "Δευτερεύουσες γλώσσες",
  "Select Storage Backend": "Επιλογή backend αποθήκευσης",
  "Select a Language": "Επιλογή γλώσσας",
- "Select the starting time and period for the system activity graph": "Επιλέξτε την ώρα έναρξης και την περίοδο για το γράφημα δραστηριότητας συστήματος",
  "Send a test email to me": "Αποστολή δοκιμαστικού email σε εμένα",
  "Service": "Υπηρεσία",
  "Service name, e.g. Email fetching": "Όνομα υπηρεσίας, π.χ. Λήψη email",
@@ -552,5 +550,8 @@
  "Successfully updated the selected categories": "Οι επιλεγμένες κατηγορίες ενημερώθηκαν",
  "Top-Level Category": "Κατηγορία ανώτατου επιπέδου",
  "Unpublish": "Κατάργηση δημοσίευσης",
- "Languages": "Γλώσσες"
+ "Languages": "Γλώσσες",
+ "%d days": "%d ημέρες",
+ "No activity in this period.": "Καμία δραστηριότητα σε αυτή την περίοδο.",
+ "pts": "μον."
 }

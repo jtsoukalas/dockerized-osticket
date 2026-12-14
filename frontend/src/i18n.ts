@@ -15,6 +15,6 @@ export async function loadStrings(): Promise<void> {
 export function t(text: string, ...args: (string | number)[]): string {
   let out = dict[text] || text
   let next = 0
-  out = out.replace(/%(?:(\d+)\$)?s/g, (_m, n?: string) => String(args[n ? Number(n) - 1 : next++] ?? ''))
+  out = out.replace(/%(?:(\d+)\$)?[sd]/g, (_m, n?: string) => String(args[n ? Number(n) - 1 : next++] ?? ''))
   return out
 }

@@ -43,6 +43,9 @@ require_once(INCLUDE_DIR.'class.task.php');
 require_once(INCLUDE_DIR.'class.faq.php');
 require_once(INCLUDE_DIR.'class.category.php');
 require_once(INCLUDE_DIR.'class.canned.php');
+require_once(INCLUDE_DIR.'class.report.php');
+require_once(INCLUDE_DIR.'class.dashstats.php');
+require_once(INCLUDE_DIR.'class.export.php');
 
 function app_json($data, $status = 200) {
     header('Content-Type: application/json; charset=utf-8');
@@ -1670,6 +1673,71 @@ if ($route === 'cannedact') {
         else { $c->isenabled = $act === 'enable' ? 1 : 0; if ($c->save()) $done++; }
     }
     app_json(array('ok' => true, 'done' => $done, 'failed' => count($ids) - $done));
+}
+
+// ---- dashboard: ticket activity, performance numbers and the statistics tables
+function app_dash_report() {
+    $start = isset($_GET['start']) ? trim((string) $_GET['start']) : '';
+    if ($start !== '' && strtotime($start) === false) $start = '';
+    return new OverviewReport($start, isset($_GET['period']) ? (string) $_GET['period'] : 'now');
+}
+
+if ($route === 'dashboard') {
+    $report = app_dash_report();
+    $range = isset($_GET['range']) && in_array((int) $_GET['range'], array(7, 30, 90), true) ? (int) $_GET['range'] : 30;
+    $plots = $report->getPlotData();
+    $series = array();
+    foreach ((array) $plots['plots'] as $name => $values)
+        $series[(string) $name] = array_map('intval', (array) $values);
+    $kpis = array();
+    foreach (array('created' => __('Created'), 'closed' => __('Closed'), 'overdue' => __('Overdue'), 'reopened' => __('Reopened')) as $k => $label) {
+        $vals = isset($series[__($k)]) ? $series[__($k)] : array();
+        $kpis[] = array('key' => $k, 'label' => $label, 'total' => array_sum($vals), 'last' => $vals ? (int) end($vals) : 0, 'values' => $vals);
+    }
+    $groups = array();
+    foreach ($report->enumTabularGroups() as $g => $desc) {
+        $d = $report->getTabularData($g);
+        $groups[] = array('key' => $g, 'label' => (string) $desc, 'columns' => array_map('strval', $d['columns']),
+            'rows' => array_map(function ($r) { return array_map('strval', $r); }, $d['data']));
+    }
+    $dr = array();
+    foreach ($report->getDateRange() as $date) {
+        $date = new DateTime('@' . str_ireplace(array('FROM_UNIXTIME(', ')'), '', $date));
+        $date->setTimeZone(new DateTimeZone($cfg->getTimezone()));
+        $dr[] = $date->format('F j, Y');
+        $tz = $date->format('e');
+    }
+    $periods = array();
+    foreach (OverviewReport::$end_choices as $v => $d) $periods[] = array('value' => $v, 'label' => __($d));
+    $days = array(__('Mon'), __('Tue'), __('Wed'), __('Thu'), __('Fri'), __('Sat'), __('Sun'));
+    app_json(array(
+        'start' => $report->start ? date('Y-m-d', strtotime($report->start)) : '', 'period' => $report->end, 'periods' => $periods, 'range' => $range,
+        'span' => $dr[0] . ' - ' . $dr[1] . ' (' . Format::timezone($tz) . ')',
+        'kpis' => $kpis, 'groups' => $groups, 'plot' => array('times' => array_map('intval', $plots['times']), 'series' => $series),
+        'cur' => DashStats::metrics($range), 'prev' => DashStats::metrics($range, $range),
+        'statuses' => array_map(function ($r) { return array('name' => __($r['name']), 'state' => $r['state'], 'n' => (int) $r['n']); }, DashStats::byStatus()),
+        'weekday' => array_map(null, $days, DashStats::breachesByWeekday($range)),
+        'sources' => array_map(function ($r) { return array('name' => __($r['name']), 'n' => (int) $r['n']); }, DashStats::bySource($range)),
+        'agents' => array_map(function ($a) { return array('name' => (string) $a['name'], 'open' => (int) $a['open_n'], 'closed' => (int) $a['closed_n'], 'replies' => (int) $a['replies'], 'resp' => $a['resp'] === null ? null : (int) $a['resp']); }, DashStats::agents($range)),
+    ));
+}
+
+if ($route === 'dashexport') {
+    $report = app_dash_report();
+    $data = $report->getTabularData(isset($_GET['group']) ? (string) $_GET['group'] : 'dept');
+    if (!$data) app_json(array('error' => 'group', 'message' => 'Unknown group'), 404);
+    $delimiter = ',';
+    if (class_exists('NumberFormatter')) {
+        $nf = NumberFormatter::create(Internationalization::getCurrentLocale(), NumberFormatter::DECIMAL);
+        if ($nf->getSymbol(NumberFormatter::DECIMAL_SEPARATOR_SYMBOL) == ',') $delimiter = ';';
+    }
+    Http::download('stats-' . Format::slugify($_GET['group']) . '-' . date('Ymd') . '.csv', 'text/csv');
+    $output = fopen('php://output', 'w');
+    fputs($output, chr(0xEF) . chr(0xBB) . chr(0xBF));
+    fputcsv($output, array_map(array('CsvExporter', 'escapeCell'), $data['columns']), $delimiter, '"', '');
+    foreach ($data['data'] as $row)
+        fputcsv($output, array_map(array('CsvExporter', 'escapeCell'), $row), $delimiter, '"', '');
+    exit;
 }
 
 if ($route === 'relations') {
