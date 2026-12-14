@@ -649,5 +649,8 @@
  "Also remove the data entered for this field": "Διαγραφή και των δεδομένων που έχουν καταχωρηθεί σε αυτό το πεδίο",
  "Paste one item per line (value, abbreviation, properties), or choose a CSV file.": "Επικολλήστε ένα στοιχείο ανά γραμμή (τιμή, συντομογραφία, ιδιότητες) ή επιλέξτε αρχείο CSV.",
  "Save order": "Αποθήκευση σειράς",
- "Saved": "Αποθηκεύτηκε"
+ "Saved": "Αποθηκεύτηκε",
+ "Can be overridden by other filters depending on processing order.": "Μπορεί να παρακαμφθεί από άλλα φίλτρα, ανάλογα με τη σειρά επεξεργασίας.",
+ "Match type": "Τύπος αντιστοίχισης",
+ "Rule": "Κανόνας"
 }

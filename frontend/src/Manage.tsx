@@ -38,15 +38,28 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
   const d = data
   const set = (k: string, x: unknown) => setV((c) => (c ? { ...c, [k]: x } : c))
   const holds = ([k, x, not]: Cond) => (Array.isArray(x) ? x.includes(v[k]) : v[k] === x) !== !!not
-  const shown = (fl: Field) => (!fl.when || (Array.isArray(fl.when[0]) ? (fl.when as Cond[]).every(holds) : holds(fl.when as Cond))) && (!d.tabs || fl.tab === tab)
+  const shown = (fl: Field) => (!fl.when || (Array.isArray(fl.when[0]) ? (fl.when as Cond[]).every(holds) : holds(fl.when as Cond))) && (!d.tabs || !fl.tab || fl.tab === tab)
   const title = d.isNew ? d.title : String(v.name ?? v.title ?? v.topic ?? v.key ?? v.apikey ?? v.ipaddr ?? d.title)
   return (
     <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n } : { ...v, id })} saveLabel={d.isNew ? t('Create') : t('Save Changes')}>
       {d.note && <p className="muted">{d.note}</p>}
       {d.tabs && <Tabs cur={tab} onPick={setTab} tabs={d.tabs} />}
-      {d.fields.filter(shown).map((fl) => {
+      {d.fields.filter(shown).map((fl) => <FieldView key={fl.k} fl={fl} v={v} set={set} fe={f.fe} isNew={d.isNew} />)}
+      {d.tabs && tab === 'forms' && d.extra?.forms && <TopicForms extra={d.extra as NonNullable<Item['extra']>} v={v} set={set} />}
+      {res === 'plugin' && !sub && !d.isNew && d.extra && <Instances pid={id!} extra={d.extra as unknown as { instances: { id: number; name: string; enabled: boolean }[]; warn: string }} csrf={d.csrf} />}
+      {(res === 'form' || res === 'list') && !sub && d.extra && (d.extra as unknown as EditorExtra).editor && <FieldsEditor res={res} id={id} extra={d.extra as unknown as EditorExtra} v={v} set={set} fe={f.fe} />}
+      {(res === 'form' || res === 'list') && !sub && d.extra && (d.extra as unknown as EditorExtra).notes && <div className="dfield"><span>{t('Internal Notes')}</span><RichEditor initial={String(v.notes ?? '')} onChange={(h) => set('notes', h)} placeholder={t('Internal Notes')} label={t('Internal Notes')} /></div>}
+      {res === 'list' && !sub && !d.isNew && d.extra && (d.extra as unknown as EditorExtra).items && <ListItems lid={id!} extra={d.extra as unknown as EditorExtra} csrf={d.csrf} />}
+      {res === 'filter' && !sub && tab === 'rules' && d.extra && <FilterRules extra={d.extra as unknown as FilterExtra} v={v} set={set} fe={f.fe} />}
+      {res === 'filter' && !sub && tab === 'actions' && d.extra && <FilterActions extra={d.extra as unknown as FilterExtra} v={v} set={set} />}
+      {res === 'schedule' && !sub && !d.isNew && d.extra && <ScheduleExtras sid={id!} extra={d.extra as unknown as SchedExtra} v={v} set={set} csrf={d.csrf} />}
+    </FormPage>
+  )
+}
+
+function FieldView({ fl, v, set, fe, isNew }: { fl: Field; v: Record<string, unknown>; set: (k: string, x: unknown) => void; fe: Record<string, string>; isNew: boolean }) {
         const val = v[fl.k]
-        const err = <Fe e={f.fe[fl.k]} />
+        const err = <Fe e={fe[fl.k]} />
         if (fl.type === 'check') return <div key={fl.k} className="dfield">{fl.label && <span>{fl.label}</span>}<label className="check"><input type="checkbox" disabled={fl.disabled} checked={!!val} onChange={(e) => set(fl.k, e.target.checked)} /> <Label s={fl.text ?? fl.label} /></label>{fl.help && <small className="muted">{fl.help}</small>}{err}</div>
         if (fl.type === 'info') return <div key={fl.k} className="dfield"><strong>{fl.label}</strong>{fl.text && <small className="muted">{fl.text}</small>}</div>
         if (fl.type === 'multi') return <fieldset key={fl.k} className="dfield"><legend>{fl.label}</legend>{(fl.options ?? []).map((o) => { const cur = (val as string[]) ?? []; const key = String(o.id); return <label className="check" key={key}><input type="checkbox" checked={cur.includes(key)} onChange={(e) => set(fl.k, e.target.checked ? [...cur, key] : cur.filter((x) => x !== key))} /> {o.name}</label> })}{err}</fieldset>
@@ -64,16 +77,7 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
               </select>{err}</label>)
         }
         if (fl.type === 'readonly') return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type="text" readOnly value={String(val ?? '')} onFocus={(e) => e.currentTarget.select()} /></label>
-        return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type={fl.type === 'number' ? 'number' : fl.type === 'date' ? 'date' : fl.type === 'time' ? 'time' : 'text'} step="any" readOnly={fl.readonly && !d.isNew} value={String(val ?? '')} onChange={(e) => set(fl.k, e.target.value)} />{fl.help && <small className="muted">{fl.help}</small>}{err}</label>
-      })}
-      {d.tabs && tab === 'forms' && d.extra?.forms && <TopicForms extra={d.extra as NonNullable<Item['extra']>} v={v} set={set} />}
-      {res === 'plugin' && !sub && !d.isNew && d.extra && <Instances pid={id!} extra={d.extra as unknown as { instances: { id: number; name: string; enabled: boolean }[]; warn: string }} csrf={d.csrf} />}
-      {(res === 'form' || res === 'list') && !sub && d.extra && (d.extra as unknown as EditorExtra).editor && <FieldsEditor res={res} id={id} extra={d.extra as unknown as EditorExtra} v={v} set={set} fe={f.fe} />}
-      {(res === 'form' || res === 'list') && !sub && d.extra && (d.extra as unknown as EditorExtra).notes && <div className="dfield"><span>{t('Internal Notes')}</span><RichEditor initial={String(v.notes ?? '')} onChange={(h) => set('notes', h)} placeholder={t('Internal Notes')} label={t('Internal Notes')} /></div>}
-      {res === 'list' && !sub && !d.isNew && d.extra && (d.extra as unknown as EditorExtra).items && <ListItems lid={id!} extra={d.extra as unknown as EditorExtra} csrf={d.csrf} />}
-      {res === 'schedule' && !sub && !d.isNew && d.extra && <ScheduleExtras sid={id!} extra={d.extra as unknown as SchedExtra} v={v} set={set} csrf={d.csrf} />}
-    </FormPage>
-  )
+        return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type={fl.type === 'number' ? 'number' : fl.type === 'date' ? 'date' : fl.type === 'time' ? 'time' : 'text'} step="any" readOnly={fl.readonly && !isNew} value={String(val ?? '')} onChange={(e) => set(fl.k, e.target.value)} />{fl.help && <small className="muted">{fl.help}</small>}{err}</label>
 }
 
 /* the forms of a help topic: which ones are attached and which of their fields are switched on */
@@ -324,6 +328,62 @@ function ListItems({ lid, extra, csrf }: { lid: number; extra: EditorExtra; csrf
           <input type="file" accept=".csv,text/csv,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           <button type="button" className="btn" disabled={!pasted && !file} onClick={() => run(async () => { const r = await adminSendForm<{ message?: string }>('managelistimport', csrf, { id: lid, pasted }, file ? [file] : []); setInfo(r.message ?? ''); setPasted(''); setFile(null); setImp(false) }, '')}>{t('Import')}</button>
         </div>)}
+    </div>
+  )
+}
+
+/* a ticket filter: the rules that decide when it applies and the actions it takes */
+type Rule = { w: string; h: string; v: string }
+type FAction = { ref: string; type: string; name: string; fields: Field[]; values: Record<string, unknown> }
+type FilterExtra = { matches: { group: string; items: { id: string; name: string }[] }[]; matchTypes: { id: string; name: string }[]; actionTypes: (Omit<FAction, 'ref' | 'values'> & { group: string; multi: boolean; values: Record<string, unknown> })[] }
+function FilterRules({ extra, v, set, fe }: { extra: FilterExtra; v: Record<string, unknown>; set: (k: string, x: unknown) => void; fe: Record<string, string> }) {
+  const rules = (v.rules as Rule[]) ?? []
+  const put = (i: number, p: Partial<Rule>) => set('rules', rules.map((r, k) => (k === i ? { ...r, ...p } : r)))
+  return (
+    <div className="dfield">
+      <p className="muted">{t('Rules are applied based on the criteria.')}</p>
+      <Fe e={fe.rules} />
+      {rules.map((r, i) => (
+        <div className="row" key={i}>
+          <select aria-label={t('Rule')} value={r.w} onChange={(e) => put(i, { w: e.target.value })}>
+            <option value="">— {t('Select One')} —</option>
+            {extra.matches.map((g) => <optgroup key={g.group} label={g.group}>{g.items.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}
+          </select>
+          <select aria-label={t('Match type')} value={r.h} onChange={(e) => put(i, { h: e.target.value })}>
+            <option value="0">— {t('Select One')} —</option>
+            {extra.matchTypes.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+          <input type="text" aria-label={t('Value')} value={r.v} onChange={(e) => put(i, { v: e.target.value })} />
+          <button type="button" className="btn" onClick={() => set('rules', rules.filter((_, k) => k !== i))}>{t('clear')}</button>
+          <Fe e={fe['rule_' + i]} />
+        </div>))}
+      <button type="button" className="btn" onClick={() => set('rules', [...rules, { w: '', h: '0', v: '' }])}>＋ {t('Add Rule')}</button>
+    </div>
+  )
+}
+
+function FilterActions({ extra, v, set }: { extra: FilterExtra; v: Record<string, unknown>; set: (k: string, x: unknown) => void }) {
+  const acts = (v.actions as FAction[]) ?? []
+  const live = acts.filter((a) => a.ref[0] !== 'D')
+  const used = new Set(live.map((a) => a.type))
+  const groups = [...new Set(extra.actionTypes.map((x) => x.group))]
+  const edit = (idx: number, k: string, x: unknown) => set('actions', acts.map((a, i) => (i === idx ? { ...a, values: { ...a.values, [k]: x } } : a)))
+  const drop = (idx: number) => {
+    if (!confirm(t('You sure?'))) return
+    set('actions', acts.flatMap((a, i) => (i !== idx ? [a] : a.ref[0] === 'N' ? [] : [{ ...a, ref: 'D' + a.ref.slice(1) }])))
+  }
+  return (
+    <div className="dfield">
+      <p className="muted">{t('Can be overridden by other filters depending on processing order.')} {t('Actions are executed in the order declared below')}</p>
+      {acts.map((a, i) => a.ref[0] === 'D' ? null : (
+        <div className="issue-card" key={a.ref + i}>
+          <strong>{a.name}</strong> <button type="button" className="btn danger" aria-label={t('Delete')} onClick={() => drop(i)}>🗑</button>
+          {a.fields.map((fl) => <FieldView key={fl.k} fl={fl} v={a.values} set={(k, x) => edit(i, k, x)} fe={{}} isNew={false} />)}
+        </div>))}
+      <select aria-label={t('Select an Action')} value="" onChange={(e) => { const x = extra.actionTypes.find((y) => y.type === e.target.value); if (x) set('actions', [...acts, { ref: 'N' + x.type, type: x.type, name: x.name, fields: x.fields, values: { ...x.values } }]) }}>
+        <option value="">— {t('Select an Action')} —</option>
+        {groups.map((g) => <optgroup key={g} label={g}>{extra.actionTypes.filter((x) => x.group === g).map((x) => <option key={x.type} value={x.type} disabled={used.has(x.type) && !x.multi}>{x.name}</option>)}</optgroup>)}
+      </select>
     </div>
   )
 }

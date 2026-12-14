@@ -56,17 +56,8 @@ $dispatcher = patterns('',
         url_post('^upload/(?P<object>ticket|task)/(\w+)$', 'attach'),
         url_get('^(?P<id>\d+)/fields/view$', 'getAllFields')
     )),
-    url('^/filter/', patterns('ajax.filter.php:FilterAjaxAPI',
-        url_get('^action/(?P<type>\w+)/config$', 'getFilterActionForm')
-    )),
     url('^/list/', patterns('ajax.forms.php:DynamicFormsAjaxAPI',
         url_get('^(?P<list>\w+)/items/search$', 'searchListItems')
-    )),
-    url('^/plugins/', patterns('ajax.plugins.php:PluginsAjaxAPI',
-        url_get('^(?P<id>\d+)/instances$', 'getInstances'),
-        url('^(?P<id>\d+)/instances/(?P<iid>\d+)/update$', 'updateInstance'),
-        url('^(?P<id>\d+)/instances/add$', 'addInstance'),
-        url_post('^(?P<id>\d+)/instances/(\w+)$', 'actions')
     )),
     url('^/users', patterns('ajax.users.php:UsersAjaxAPI',
         url_get('^$', 'search'),

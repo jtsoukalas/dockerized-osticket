@@ -593,6 +593,88 @@ function mg_res($name) {
             'lookup' => function ($id) { $l = DynamicList::lookup($id); return $l ? CustomListHandler::forList($l) : null; },
         );
 
+    case 'filter':
+        $sorts = array('name' => 'name', 'status' => 'isactive', 'order' => 'execorder', 'target' => 'target', 'created' => 'created', 'updated' => 'updated');
+        $targets = Filter::getTargets();
+        return array('title' => __('Ticket Filters'), 'add' => __('Add New Filter'), 'one' => 'selected ticket filter', 'many' => 'selected ticket filters', 'what' => __('this ticket filter'), 'sorts' => $sorts, 'defsort' => 'order',
+            'cols' => array(array('name', __('Name'), 'name'), array('status', __('Status'), 'status'), array('order', __('Order'), 'order'), array('rules', __('Rules')), array('target', __('Target'), 'target'), array('created', __('Created'), 'created'), array('updated', __('Last Updated'), 'updated')),
+            'query' => function () { return Filter::objects()->exclude(array('name' => 'SYSTEM BAN LIST')); },
+            'row' => function ($o) use ($targets) {
+                return array('id' => (int) $o->getId(), 'locked' => false, 'name' => (string) $o->name, 'status' => mg_badge($o->isActive(), __('Active'), __('Disabled')), 'order' => (string) $o->getExecOrder(), 'rules' => (string) $o->getNumRules(),
+                    'target' => isset($targets[$o->target]) ? (string) $targets[$o->target] : (string) $o->target, 'created' => (string) Format::date($o->created), 'updated' => (string) Format::datetime($o->updated));
+            },
+            'acts' => array(array('enable', __('Enable')), array('disable', __('Disable'), true), array('delete', __('Delete'), true, '1')),
+            'tabs' => array(array('rules', __('Filter Rules')), array('actions', __('Filter Actions')), array('notes', __('Internal Notes'))),
+            'fields' => function ($o) use ($targets) {
+                $tg = mg_opts($targets, true);
+                $res = db_query('SELECT email_id,email,name FROM ' . EMAIL_TABLE . ' ORDER BY name');
+                while ($res && (list($eid, $em, $nm) = db_fetch_row($res))) $tg[] = array('id' => (string) $eid, 'name' => $nm ? "$nm <$em>" : $em, 'group' => __('System Emails'));
+                return array(
+                    array('k' => 'name', 'label' => __('Filter Name'), 'type' => 'text'),
+                    array('k' => 'execorder', 'label' => __('Execution Order'), 'type' => 'number', 'help' => '(1...99)'),
+                    array('k' => 'stop_onmatch', 'label' => '', 'type' => 'check', 'text' => __('<strong>Stop</strong> processing further on match!')),
+                    array('k' => 'isactive', 'label' => __('Filter Status'), 'type' => 'select', 'options' => array(array('id' => 1, 'name' => __('Active')), array('id' => 0, 'name' => __('Disabled'))), 'num' => true),
+                    array('k' => 'target', 'label' => __('Target Channel'), 'type' => 'select', 'options' => $tg, 'none' => __('Select a Channel')),
+                    array('k' => 'match_all_rules', 'label' => __('Rules Matching Criteria'), 'type' => 'select', 'options' => array(array('id' => 1, 'name' => __('Match All')), array('id' => 0, 'name' => __('Match Any'))), 'num' => true, 'help' => __('case-insensitive comparison'), 'tab' => 'rules'),
+                    array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'rich', 'tab' => 'notes'));
+            },
+            'values' => function ($o) {
+                if (!$o) return array('name' => '', 'execorder' => '', 'stop_onmatch' => false, 'isactive' => 0, 'target' => '', 'match_all_rules' => 1, 'notes' => '', 'rules' => array(array('w' => '', 'h' => '0', 'v' => '')), 'actions' => array());
+                $acts = array();
+                foreach ($o->getActions() as $A) {
+                    $impl = $A->getImpl(); $form = $impl->getConfigurationForm();
+                    $acts[] = array('ref' => 'I' . $A->getId(), 'type' => (string) $impl->getType(), 'name' => (string) $impl->getName(), 'fields' => fb_fields($form), 'values' => fb_values($form));
+                }
+                $rules = $o->getRules();
+                return array('name' => (string) $o->name, 'execorder' => (string) $o->execorder, 'stop_onmatch' => (bool) $o->stop_onmatch, 'isactive' => $o->isActive() ? 1 : 0,
+                    'target' => $o->target == 'Email' && $o->getEmailId() ? (string) $o->getEmailId() : (string) $o->target, 'match_all_rules' => $o->match_all_rules ? 1 : 0, 'notes' => (string) $o->notes,
+                    'rules' => $rules ?: array(array('w' => '', 'h' => '0', 'v' => '')), 'actions' => $acts);
+            },
+            'extra' => function ($o) {
+                $groups = array();
+                foreach (Filter::getSupportedMatches() as $g => $ms) { $items = array(); foreach ($ms as $k => $v) $items[] = array('id' => (string) $k, 'name' => (string) __($v)); $groups[] = array('group' => (string) __($g), 'items' => $items); }
+                $types = array(); $existing = array();
+                if ($o) foreach ($o->getActions() as $A) $existing[] = $A->type;
+                foreach (FilterAction::allRegistered() as $g => $acts) foreach ($acts as $type => $name) {
+                    $impl = FilterAction::lookupByType($type); $form = $impl->getConfigurationForm();
+                    $multi = $impl->hasFlag(TriggerAction::FLAG_MULTI_USE);
+                    $types[] = array('type' => (string) $type, 'name' => (string) $name, 'group' => (string) $g, 'multi' => (bool) $multi, 'fields' => fb_fields($form), 'values' => fb_values($form));
+                }
+                $mt = array(); foreach (Filter::getSupportedMatchTypes() as $k => $v) $mt[] = array('id' => (string) $k, 'name' => (string) $v);
+                return array('matches' => $groups, 'matchTypes' => $mt, 'actionTypes' => $types);
+            },
+            'save' => function ($in, &$errors, $o) {
+                $f = $o ?: new Filter();
+                $vars = array('name' => trim(mg_s($in, 'name')), 'execorder' => trim(mg_s($in, 'execorder')), 'stop_onmatch' => mg_b($in, 'stop_onmatch') ? 1 : 0, 'isactive' => (int) mg_s($in, 'isactive'), 'target' => mg_s($in, 'target'),
+                    'match_all_rules' => (int) mg_s($in, 'match_all_rules'), 'notes' => mg_s($in, 'notes'), 'rules' => array(), 'actions' => array());
+                foreach ((array) (isset($in['rules']) ? $in['rules'] : array()) as $r) if (is_array($r)) $vars['rules'][] = array('w' => mg_s($r, 'w'), 'h' => mg_s($r, 'h'), 'v' => mg_s($r, 'v'));
+                $checks = array();
+                foreach ((array) (isset($in['actions']) ? $in['actions'] : array()) as $a) {
+                    if (!is_array($a)) continue;
+                    $ref = mg_s($a, 'ref');
+                    if ($ref === '' || !in_array($ref[0], array('I', 'N', 'D'))) continue;
+                    $vars['actions'][] = $ref;
+                    if ($ref[0] === 'D') continue;
+                    $fa = $ref[0] === 'N' ? null : FilterAction::lookup((int) substr($ref, 1));
+                    $impl = $ref[0] === 'N' ? FilterAction::lookupByType(substr($ref, 1)) : ($fa ? $fa->getImpl() : null);
+                    if (!$impl) continue;
+                    $src = fb_source($impl->getConfigurationForm(), isset($a['values']) && is_array($a['values']) ? $a['values'] : (isset($a['cfg']) && is_array($a['cfg']) ? $a['cfg'] : array()));
+                    if ($fa) $fa->_impl = null; // the form built above must not be reused: it was made without the request
+                    if (isset($src['_field-checkboxes'])) { $checks = array_merge($checks, $src['_field-checkboxes']); unset($src['_field-checkboxes']); }
+                    $vars += $src;
+                }
+                if ($checks) $vars['_field-checkboxes'] = $checks;
+                // a field of the page is its own name too, so the request can be read either way
+                $_POST = $vars;
+                if (!$f->update($vars, $errors)) { if (!$errors) $errors['err'] = sprintf(__('Unable to update %s.'), __('this ticket filter')); return false; }
+                return $f;
+            },
+            'delete' => function ($o) { return !$o->isSystemBanlist() && $o->delete(); },
+            'lookup' => function ($id) { $f = Filter::lookup($id); return $f && !$f->isSystemBanlist() ? $f : null; },
+            'enable' => function ($ids) { $n = 0; foreach (Filter::objects()->filter(array('id__in' => $ids)) as $F) { $F->isactive = 1; if ($F->save()) $n++; } return $n; },
+            'disable' => function ($ids) { $n = 0; foreach (Filter::objects()->filter(array('id__in' => $ids)) as $F) { $F->isactive = 0; if ($F->save()) $n++; } return $n; },
+        );
+
     case 'plugin':
         global $ost;
         return array('title' => __('Installed Plugins'), 'add' => __('Add New Plugin'), 'one' => 'selected plugin', 'many' => 'selected plugins', 'what' => __('Plugin'), 'sorts' => array('name' => 'name'), 'defsort' => 'name',

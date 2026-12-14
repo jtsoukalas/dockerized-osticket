@@ -135,7 +135,7 @@ const ADMIN_TABS = (): AdminTab[] => [
   { key: 'dashboard', name: t('Dashboard'), href: '/scp/logs.php', icon: 'dashboard' },
   { key: 'settings', name: t('Settings'), href: '/scp/settings.php', icon: 'settings' },
   { key: 'manage', name: t('Manage'), href: '#/admin/manage/topic', icon: 'manage', subs: [
-    ['manage:topic', t('Help Topics'), '#/admin/manage/topic'], ['manage:filter', t('Filters'), '/scp/filters.php'], ['manage:sla', t('SLA'), '#/admin/manage/sla'],
+    ['manage:topic', t('Help Topics'), '#/admin/manage/topic'], ['manage:filter', t('Filters'), '#/admin/manage/filter'], ['manage:sla', t('SLA'), '#/admin/manage/sla'],
     ['manage:schedule', t('Schedules'), '#/admin/manage/schedule'], ['manage:apikey', t('API'), '#/admin/manage/apikey'], ['manage:page', t('Pages'), '#/admin/manage/page'],
     ['manage:form', t('Forms'), '#/admin/manage/form'], ['manage:list', t('Lists'), '#/admin/manage/list'], ['manage:plugin', t('Plugins'), '#/admin/manage/plugin'],
   ] },
