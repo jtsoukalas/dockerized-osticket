@@ -59,7 +59,6 @@ if (osTicket::is_ie())
     <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
     
     <script type="text/javascript" src="<?php echo ROOT_PATH; ?>js/quill-osticket.js?v=FIX_LAYOUT_1"></script>  
-    <link rel="stylesheet" href="<?php echo ROOT_PATH ?>css/thread.css?53339df" media="all"/>
     <script type="text/javascript">
     /* Theme (light / dark / system): set before the CSS paints to avoid a flash. */
     (function() {
@@ -86,24 +85,29 @@ if (osTicket::is_ie())
       window.addEventListener('storage', function(e) { if (/^st-/.test(e.key || '')) apply(); });
     })();
     </script>
-    <link rel="stylesheet" href="<?php echo ROOT_PATH ?>scp/css/scp.css?53339df" media="all"/>
+    <?php /* osTicket's own stylesheets go in a lower cascade layer, so staff-modern.css (not in a layer)
+             always wins over them without needing !important or longer selectors. */ ?>
+    <style type="text/css">
+    @layer imp, legacy;
+    @import url("<?php echo ROOT_PATH ?>css/thread.css?53339df") layer(legacy);
+    @import url("<?php echo ROOT_PATH ?>scp/css/scp.css?53339df") layer(legacy);
+    @import url("<?php echo ROOT_PATH ?>css/typeahead.css?53339df") layer(legacy) screen;
+    @import url("<?php echo ROOT_PATH; ?>css/ui-lightness/jquery-ui-1.13.2.custom.min.css?53339df") layer(legacy) screen;
+    @import url("<?php echo ROOT_PATH ?>css/jquery-ui-timepicker-addon.css?53339df") layer(legacy);
+    @import url("<?php echo ROOT_PATH; ?>css/font-awesome.min.css?53339df") layer(legacy);
+    @import url("<?php echo ROOT_PATH ?>scp/css/dropdown.css?53339df") layer(legacy);
+    @import url("<?php echo ROOT_PATH; ?>css/loadingbar.css?53339df") layer(legacy);
+    @import url("<?php echo ROOT_PATH; ?>css/flags.css?53339df") layer(legacy);
+    @import url("<?php echo ROOT_PATH; ?>css/select2.min.css?53339df") layer(legacy);
+    @import url("<?php echo ROOT_PATH; ?>css/rtl.css?53339df") layer(legacy);
+    @import url("<?php echo ROOT_PATH ?>scp/css/translatable.css?53339df") layer(legacy);
+    </style>
     <link rel="stylesheet" href="<?php echo ROOT_PATH ?>scp/css/staff-modern.css?v=<?php echo @filemtime(ROOT_DIR.'scp/css/staff-modern.css') ?: 2; ?>" media="all"/>
     <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
     <link rel="stylesheet" href="<?php echo ROOT_PATH; ?>css/quill-modern.css?53339df" media="screen"/>
-    <link rel="stylesheet" href="<?php echo ROOT_PATH ?>css/typeahead.css?53339df" media="screen"/>
-    <link type="text/css" href="<?php echo ROOT_PATH; ?>css/ui-lightness/jquery-ui-1.13.2.custom.min.css?53339df"
-         rel="stylesheet" media="screen" />
-    <link rel="stylesheet" href="<?php echo ROOT_PATH ?>css/jquery-ui-timepicker-addon.css?53339df" media="all"/>
-    <link type="text/css" rel="stylesheet" href="<?php echo ROOT_PATH; ?>css/font-awesome.min.css?53339df"/>
     <!--[if IE 7]>
     <link rel="stylesheet" href="<?php echo ROOT_PATH; ?>css/font-awesome-ie7.min.css?53339df"/>
     <![endif]-->
-    <link type="text/css" rel="stylesheet" href="<?php echo ROOT_PATH ?>scp/css/dropdown.css?53339df"/>
-    <link type="text/css" rel="stylesheet" href="<?php echo ROOT_PATH; ?>css/loadingbar.css?53339df"/>
-    <link type="text/css" rel="stylesheet" href="<?php echo ROOT_PATH; ?>css/flags.css?53339df"/>
-    <link type="text/css" rel="stylesheet" href="<?php echo ROOT_PATH; ?>css/select2.min.css?53339df"/>
-    <link type="text/css" rel="stylesheet" href="<?php echo ROOT_PATH; ?>css/rtl.css?53339df"/>
-    <link type="text/css" rel="stylesheet" href="<?php echo ROOT_PATH ?>scp/css/translatable.css?53339df"/>
     <!-- Favicons -->
     <link rel="icon" type="image/png" href="<?php echo ROOT_PATH ?>images/oscar-favicon-32x32.png" sizes="32x32" />
     <link rel="icon" type="image/png" href="<?php echo ROOT_PATH ?>images/oscar-favicon-16x16.png" sizes="16x16" />

@@ -352,11 +352,11 @@ nav#sub_nav_wrap {
     /* Ticket details: stack the two columns */
     table.ticket_info > tbody > tr > td {
         display: block;
-        width: auto !important;
+        width: auto;
         padding: 8px 12px;
     }
     table.ticket_info td table { width: 100%; }
-    table.ticket_info td[width] { width: auto !important; }
+    table.ticket_info td[width] { width: auto; }
     .tixTitle h2 { font-size: 18px; }
 
     /* Reply form controls must not be wider than the screen */
@@ -583,7 +583,7 @@ button[type="submit"],
     font-weight: 500;
     transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
-.action-button i,
+.action-button i:not(.icon-caret-down),
 .button i { line-height: inherit; }
 .action-button:hover, .action-button:active,
 .button:hover, .button:active,
@@ -717,7 +717,7 @@ ul.tabs:not(.vertical) li.active a { color: var(--st-primary); font-weight: 600;
 
 /* Details as cards */
 table.ticket_info {
-    width: 100% !important;
+    width: 100%;
     margin: 0 0 14px;
     border: 1px solid var(--st-border);
     border-radius: var(--st-radius);
@@ -1375,11 +1375,13 @@ form.form-card div[style*="margin-left:1%"] > div:first-child { padding-top: 0 !
 .customQ-dropdown .add-queue a {
     display: block;
     padding: 8px 14px;
-    color: var(--st-primary) !important;
     font-size: 13px;
     font-weight: 500;
     text-decoration: none;
 }
+/* The old stylesheet marks this colour !important. Important rules in an EARLIER layer win,
+   so the one place we must beat an old !important goes in the "imp" layer (declared first in header.inc.php). */
+@layer imp { .customQ-dropdown .add-queue a { color: var(--st-primary) !important; } }
 .customQ-dropdown .add-queue a:hover { background: var(--st-bg); }
 .customQ-dropdown .add-queue i { color: var(--st-primary); }
 
@@ -2001,7 +2003,7 @@ nav:not(#customQ_nav):has(> ul#sub_nav) { display: none; }
     #content table.form_table > tbody > tr > td, #content table.form_table > tbody > tr > th,
     #content table.two-column, #content table.two-column > tbody, #content table.two-column > tbody > tr,
     #content table.two-column > tbody > tr > td, #content table.two-column > tbody > tr > th {
-        display: block; width: auto !important; min-width: 0 !important; max-width: 100%; height: auto !important; box-sizing: border-box;
+        display: block; width: auto; min-width: 0; max-width: 100%; height: auto; box-sizing: border-box;
     }
     #content table.form_table > tbody > tr > td, #content table.two-column > tbody > tr > td { padding-left: 12px; padding-right: 12px; }
     #content table.form_table > tbody > tr > td[style], #content table.two-column > tbody > tr > td[style] { width: auto !important; }
@@ -2081,7 +2083,7 @@ html[data-theme="dark"] .action-button i.icon-caret-down { border-left-color: va
 /* ---- Ticket icons: crisp SVG shapes that follow the theme instead of the old GIFs ---- */
 .Icon.webTicket, .Icon.emailTicket, .Icon.phoneTicket, .Icon.apiTicket, .Icon.otherTicket,
 .Icon.overdueTicket, .Icon.assignedTicket, .Icon.lockedTicket {
-    background-image: none !important;
+    background-image: none;
     position: relative;
     padding-left: 22px;
 }
@@ -2183,7 +2185,7 @@ html[data-theme="dark"] .jb-overflowmenu-menu-primary div.customQ-dropdown { bor
 #sub_nav a.Ticket, #sub_nav a.newTicket, #sub_nav a.assignedTickets, #sub_nav a.overdueTickets,
 #sub_nav a.answeredTickets, #sub_nav a.closedTickets,
 #customQ_nav a.Ticket, #customQ_nav a.newTicket {
-    background-image: none !important;
+    background-image: none;
     position: relative;
     padding-left: 26px;
 }
@@ -2419,7 +2421,7 @@ html[data-theme="dark"] .thread-entry .thread-body { background-color: var(--st-
     .views-main table.list.queue > tbody > tr > td,
     .views-main table.list.queue > tbody > tr:nth-child(2n+1) > td,
     .views-main table.list.queue > tbody > tr:hover > td {
-        display: block; order: 4; width: auto !important; padding: 0; border: 0; background: transparent;
+        display: block; order: 4; width: auto; padding: 0; border: 0; background: transparent;
         font-size: 12px; color: var(--st-muted); text-align: left;
     }
     .views-main table.list.queue > tbody > tr > td:empty { display: none; }
@@ -2468,7 +2470,7 @@ html[data-theme="dark"] .thread-entry .thread-body { background-color: var(--st-
    Split view (wide screens): the list becomes a column of cards and the clicked ticket opens beside it
    ====================================================================== */
 html.embedded #nav, html.embedded #header, html.embedded #footer, html.embedded #sub_nav, html.embedded nav#sub_nav_wrap,
-html.embedded #error_bar, html.embedded #warning_bar, html.embedded #notice_bar { display: none !important; }
+html.embedded #error_bar, html.embedded #warning_bar, html.embedded #notice_bar { display: none; }
 html.embedded #container { margin: 0; }
 html.embedded body { padding: 0; }
 html.embedded #content .sticky.bar, html.embedded .sticky.bar { position: static !important; width: auto !important; }
@@ -2477,7 +2479,7 @@ html.embedded #content { padding-top: 8px; }
 html.embedded #content .sticky.bar:not(.stop) .content { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; width: auto !important; margin: 0; padding: 0 4px; }
 html.embedded #content .sticky.bar:not(.stop) .content > .pull-left { float: none; order: 1; min-width: 0; margin: 0; }
 html.embedded #content .sticky.bar:not(.stop) .content > .pull-right { float: none; order: 2; display: flex; flex-direction: row-reverse; flex-wrap: wrap; gap: 6px; margin: 0 0 0 auto; }
-html.embedded #content .sticky.bar:not(.stop) .content > .pull-right > * { float: none !important; margin: 0; }
+html.embedded #content .sticky.bar:not(.stop) .content > .pull-right > * { float: none; margin: 0; }
 html.embedded #content .sticky.bar:not(.stop) .content h2 { margin: 0; font-size: 20px; }
 /* pop-up dialogs must fit the narrow pane instead of being centred on a width they do not have */
 html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; left: 50% !important; transform: translateX(-50%); }
@@ -2496,13 +2498,13 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
     html[data-split="on"] #content .sticky.bar, html[data-split="on"] #content .sticky.bar.fixed { position: static !important; top: auto !important; left: auto !important; }
     html[data-split="on"] #content .sticky.bar, html[data-split="on"] #content .sticky.bar .content { width: auto !important; max-width: 100%; }
     html[data-split="on"] #content .sticky.bar .content { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; height: auto; }
-    html[data-split="on"] #content .sticky.bar .content > * { float: none !important; margin: 0; }
+    html[data-split="on"] #content .sticky.bar .content > * { float: none; margin: 0; }
     html[data-split="on"] #content .sticky.bar .content { gap: 4px 6px; padding: 0; }
     html[data-split="on"] #content .sticky.bar .content .pull-left { order: 1; flex: 0 1 auto; }
     html[data-split="on"] #content .sticky.bar .content .configureQ { order: 2; }
     html[data-split="on"] #content .sticky.bar .content .pull-right.q-sort { order: 3; flex: 0 0 auto; margin-left: auto; display: block; height: auto !important; }
     html[data-split="on"] #content .sticky.bar .content .pull-right { order: 5; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
-    html[data-split="on"] #content .sticky.bar .content .pull-right > * { float: none !important; }
+    html[data-split="on"] #content .sticky.bar .content .pull-right > * { float: none; }
     /* the open ticket is the main view now: the list header keeps only the title, and the bulk actions show up when tickets are ticked */
     html[data-split="on"] .views-main:not(.has-sel) .sticky.bar .content .pull-right.flush-right { display: none !important; }
     html[data-split="on"] .views-main #basic_search .help-tip { display: none; }
@@ -2521,7 +2523,7 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
     #split-pane .sp-empty { margin: auto; padding: 24px; color: var(--st-muted); text-align: center; font-size: 14px; }
     html[data-split="on"] table.queue tbody tr.split-sel { border-color: var(--st-primary); box-shadow: 0 0 0 2px var(--st-primary); }
         html[data-split="on"] .views-main table.list.queue,
-        html[data-split="on"] .views-main table.list.queue > tbody { display: block; width: auto !important; min-width: 0 !important; max-width: 100%; border: 0; background: transparent; box-shadow: none; }
+        html[data-split="on"] .views-main table.list.queue > tbody { display: block; width: auto; min-width: 0; max-width: 100%; border: 0; background: transparent; box-shadow: none; }
         html[data-split="on"] .views-main table.list.queue > thead { display: none; }
         html[data-split="on"] .views-main table.list.queue > tbody > tr {
             display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
@@ -2533,7 +2535,7 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
         html[data-split="on"] .views-main table.list.queue > tbody > tr > td,
         html[data-split="on"] .views-main table.list.queue > tbody > tr:nth-child(2n+1) > td,
         html[data-split="on"] .views-main table.list.queue > tbody > tr:hover > td {
-            display: block; order: 4; width: auto !important; padding: 0; border: 0; background: transparent;
+            display: block; order: 4; width: auto; padding: 0; border: 0; background: transparent;
             font-size: 12px; color: var(--st-muted); text-align: left;
         }
         html[data-split="on"] .views-main table.list.queue > tbody > tr > td:empty { display: none; }
@@ -2599,7 +2601,7 @@ html[data-rail="wide"] #sub_nav.has-tools > li:has(> a[href*="a=open"]) { displa
 #sub_nav a.create-btn::before { display: none !important; }
 #sub_nav a.create-btn .plus { font-size: 20px; font-weight: 300; line-height: 1; }
 
-#sub_nav .sn-crumbs a { padding: 0 !important; background: none; line-height: inherit; }
+#sub_nav .sn-crumbs a { padding: 0; background: none; line-height: inherit; }
 #sub_nav .sn-crumbs .sn-tail { display: inline-flex; align-items: center; gap: 8px; }
 #sub_nav .sn-crumbs.no-cur .sn-tail { display: none; }
 
@@ -2607,8 +2609,8 @@ html[data-rail="wide"] #sub_nav.has-tools > li:has(> a[href*="a=open"]) { displa
 .tix-head h2 { font-size: 22px; font-weight: 700; }
 .tix-head h2 a { color: var(--st-text); }
 .tix-head h2 a i.icon-refresh { display: none; }
-.tix-head .action-button { border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--st-muted); }
-.tix-head .action-button:hover { background: var(--st-hover) !important; color: var(--st-primary); }
+.tix-head .action-button { border: 0; background: transparent; box-shadow: none; color: var(--st-muted); }
+.tix-head .action-button:hover { background: var(--st-hover); color: var(--st-primary); }
 .tix-head .action-button .icon-caret-down { display: none; }
 .tix-people { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 2px 0 10px; font-size: 14px; color: var(--st-text); }
 .tix-people .tix-chip { display: inline-flex; align-items: center; gap: 8px; }
@@ -2621,15 +2623,15 @@ html[data-rail="wide"] #sub_nav.has-tools > li:has(> a[href*="a=open"]) { displa
 html[data-theme="dark"] .tix-people .av-a { background: #26335f; color: #b9c7ff; }
 html[data-theme="dark"] .tix-people .av-b { background: #1d4030; color: #a8e6c0; }
 /* the queue tabs of the old top bar are in the Views panel; only breadcrumb, search and Create Ticket stay up here */
-#sub_nav.has-tools > li:not(.sn-crumbs):not(.sn-search):not(.sn-view):not(:has(> a.create-btn)) { display: none !important; }
+#sub_nav.has-tools > li:not(.sn-crumbs):not(.sn-search):not(.sn-view):not(:has(> a.create-btn)) { display: none; }
 
 /* menu entries and form section headers were inheriting osTicket's dark grey (#555) and looked washed out */
 .action-dropdown li a, .action-dropdown li { color: var(--st-text); }
 .action-dropdown li a:hover { color: var(--st-primary); }
 #content table.grid .header strong, #content .form-header strong, #content em strong { color: var(--st-text); }
 html[data-theme="dark"] .action-dropdown li a i { color: var(--st-muted); }
-html .action-dropdown ul li > a, html .noclick-dropdown ul li > a { color: var(--st-text); }
-html .action-dropdown ul li > a:hover, html .noclick-dropdown ul li > a:hover { color: var(--st-primary); }
+.action-dropdown ul li > a, .noclick-dropdown ul li > a { color: var(--st-text); }
+.action-dropdown ul li.active > a, .action-dropdown ul li > a:hover, .noclick-dropdown ul li > a:hover { color: var(--st-primary); }
 
 .action-dropdown.has-arrow:before, .noclick-dropdown.has-arrow:before { left: calc(var(--arrow-x) - 7px) !important; right: auto !important; }
 .action-dropdown.has-arrow:after, .noclick-dropdown.has-arrow:after { left: calc(var(--arrow-x) - 6px) !important; right: auto !important; border-bottom-color: var(--st-card); }
@@ -2650,3 +2652,13 @@ html[data-split="on"] #content .sticky.bar:not(.fixed):not(.stop) .content { dis
 #sub_nav.has-tools > li.sn-view .list-density { margin: 0; }
 
 html[data-split="on"] #content .sticky.bar .content .pull-left, html[data-split="on"] #content .sticky.bar .content .configureQ { width: auto !important; flex: 0 0 auto; }
+
+/* dialog close icon: keep it quiet in the dark theme (the old sheet set a fixed grey) */
+html[data-theme="dark"] a.close { color: var(--st-muted); }
+
+/* A button styled as a plain link (e.g. "Export" on the dashboard) stays a link, not a filled button */
+button.link, .button.link, .action-button.link {
+    padding: 0; border: 0; background: transparent; box-shadow: none;
+    color: var(--st-primary); font-size: inherit; font-weight: inherit;
+}
+button.link:hover, .button.link:hover { background: transparent; text-decoration: underline; }
