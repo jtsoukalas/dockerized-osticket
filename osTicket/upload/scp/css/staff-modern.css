@@ -2588,3 +2588,6 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
 .views-main .sticky.bar .q-sort .valign-helper { display: none; }
 .views-main .sticky.bar .configureQ { opacity: 0; transition: opacity .15s; }
 .views-main .sticky.bar .content:hover .configureQ, .views-main .sticky.bar .configureQ:focus-within { opacity: 1; }
+
+/* the queue tabs live in the Views panel now, so the old tab bar's "more" handle (three dots) had nothing to open */
+.jb-overflowmenu-menu-secondary-handle, .jb-overflowmenu-menu-secondary { display: none !important; }
