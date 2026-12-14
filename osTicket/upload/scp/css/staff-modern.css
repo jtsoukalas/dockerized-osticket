@@ -2634,3 +2634,7 @@ html .action-dropdown ul li > a:hover, html .noclick-dropdown ul li > a:hover { 
 
 .action-dropdown.has-arrow:before, .noclick-dropdown.has-arrow:before { left: calc(var(--arrow-x) - 7px) !important; right: auto !important; }
 .action-dropdown.has-arrow:after, .noclick-dropdown.has-arrow:after { left: calc(var(--arrow-x) - 6px) !important; right: auto !important; border-bottom-color: var(--st-card); }
+
+/* a little air between the toolbar buttons (and their menus) and the table below */
+#content .sticky.bar:not(.fixed):not(.stop) .content { display: flow-root; padding-bottom: 8px; }
+html[data-split="on"] #content .sticky.bar .content { display: flex; }

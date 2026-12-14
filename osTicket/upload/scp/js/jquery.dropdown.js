@@ -60,7 +60,7 @@ if(jQuery) (function($) {
 		if (absLeft < minLeft) absLeft = Math.max(minLeft, Math.min(trigger.offset().left, $(window).width() - dropdown.outerWidth() - 8));
 		dropdown.css({
 				left: -offset.left + absLeft,
-				top: -offset.top + trigger.offset().top + trigger.outerHeight()
+				top: -offset.top + trigger.offset().top + trigger.outerHeight() + 6
 			}).show();
 		// the little pointer sits under the middle of the button, wherever the menu ended up
 		var ax = trigger.offset().left + trigger.outerWidth() / 2 - dropdown.offset().left;
