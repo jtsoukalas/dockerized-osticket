@@ -2497,6 +2497,9 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
     html[data-split="on"] #content .sticky.bar .content .list-split { order: 3; margin-left: auto; }
     html[data-split="on"] #content .sticky.bar .content .pull-right { order: 4; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
     html[data-split="on"] #content .sticky.bar .content .pull-right > * { float: none !important; }
+    /* the open ticket is the main view now: the list header keeps only the title, and the bulk actions show up when tickets are ticked */
+    html[data-split="on"] .views-main:not(.has-sel) .sticky.bar .content .pull-right { display: none !important; }
+    html[data-split="on"] .views-main #basic_search .help-tip { display: none; }
     html[data-split="on"] .views-main { display: grid; grid-template-columns: minmax(330px, 390px) minmax(0, 1fr); column-gap: 14px; align-items: start; overflow: visible; }
     html[data-split="on"] .views-main > * { grid-column: 1; min-width: 0; }
     html[data-split="on"] .views-main > #split-pane {

@@ -349,6 +349,13 @@ foreach ($tickets as $T) {
     });
   }
   paint();
+  // bulk actions only appear in the split layout once a ticket is ticked
+  function paintSel() {
+    var any = $('table.queue input.ckb:checked').length > 0;
+    $('.views-main').toggleClass('has-sel', any);
+  }
+  $(document).off('.stsel').on('change.stsel click.stsel', '.views-main', function() { setTimeout(paintSel, 0); });
+  paintSel();
   // ---- split view: the ticket you click opens beside the list (wide screens only) ----
   function splitOn() { return document.documentElement.getAttribute('data-split') === 'on' && window.innerWidth >= 1281; }
   function paintSplit() {
