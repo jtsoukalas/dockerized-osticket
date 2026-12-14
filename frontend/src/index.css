@@ -234,5 +234,15 @@ button { font: inherit; color: inherit; }
 .picked { list-style: none; margin: 0; padding: 8px 12px 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .picked li { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--card); font-size: 13px; }
 .picked button { border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 6px; }
+.rich-bar { display: flex; gap: 2px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.rich-bar button { min-width: 30px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.rich-bar button:hover:not(:disabled) { background: var(--hover); }
+.rich-box { min-height: 140px; max-height: 360px; overflow: auto; padding: 14px; outline: none; overflow-wrap: anywhere; }
+.rich-box:empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+.rich-box blockquote, .sigprev blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--border-strong); color: var(--muted); }
+.composer.note .rich-box { background: var(--note-bg); }
+.composer .canned { padding: 8px 10px 0; }
+.composer .canned select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+.sigprev { padding: 0 14px 12px; color: var(--muted); font-size: 13px; border-top: 1px dashed var(--line); padding-top: 10px; margin: 0 14px; padding-left: 0; padding-right: 0; }
 .composer .attach { border: 1px solid var(--border-strong); background: var(--card); color: var(--text); border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
 .event img { display: none; }

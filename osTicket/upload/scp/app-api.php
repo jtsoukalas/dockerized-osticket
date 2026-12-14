@@ -506,6 +506,37 @@ if ($route === 'bulk') {
     app_json(array('ok' => !$failed, 'done' => $done, 'failed' => $failed));
 }
 
+if ($route === 'replyopts') {
+    // what the reply box offers: canned responses, signatures, whether rich text is on
+    $ticket = app_find_ticket(isset($_GET['id']) ? $_GET['id'] : 0);
+    $dept = $ticket->getDept();
+    $canned = array();
+    if ($cfg->isCannedResponseEnabled())
+        foreach (Canned::responsesByDeptId($ticket->getDeptId()) as $cid => $title)
+            $canned[] = array('id' => (int) $cid, 'title' => (string) $title);
+    $sig = function ($html) { return trim(strip_tags((string) $html)) === '' ? '' : (string) $html; };
+    app_json(array(
+        'richText' => (bool) $cfg->isRichTextEnabled(),
+        'canned' => $canned,
+        'signatures' => array(
+            'mine' => $sig(Format::viewableImages($thisstaff->getSignature())),
+            'dept' => $dept && $dept->isPublic() ? $sig(Format::viewableImages($dept->getSignature())) : '',
+        ),
+        'defaultSignature' => (string) $thisstaff->getDefaultSignatureType(),
+    ));
+}
+
+if ($route === 'canned') {
+    // one canned response with the ticket's variables filled in, as the classic reply box does
+    $ticket = app_find_ticket(isset($_GET['id']) ? $_GET['id'] : 0);
+    $cid = isset($_GET['cid']) ? (int) $_GET['cid'] : 0;
+    $resp = $cid ? Canned::lookup($cid) : null;
+    if (!$resp || !$resp->isEnabled() || !array_key_exists($resp->getId(), Canned::responsesByDeptId($ticket->getDeptId())))
+        app_json(array('error' => 'canned', 'message' => __('No such premade reply')), 404);
+    $html = $ticket->replaceVars($resp->getResponseWithImages(), array('recipient' => $ticket->getOwner()));
+    app_json(array('html' => (string) $html, 'text' => (string) Format::html2text($html, 90)));
+}
+
 if ($route === 'post') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST')
         app_json(array('error' => 'method', 'message' => 'POST required'), 405);
@@ -519,7 +550,16 @@ if ($route === 'post') {
     // The agent types plain text, so it is stored as a plain-text entry (format "text"): what is typed
     // is shown exactly as typed, and a "<b>" stays the characters < b >.
     $plain = trim((string) (isset($in['text']) ? $in['text'] : ''));
-    $body = new TextThreadEntryBody($plain);
+    $richHtml = isset($in['html']) ? trim((string) $in['html']) : '';
+    if ($richHtml !== '' && $cfg->isRichTextEnabled()) {
+        // rich text: osTicket's own sanitiser cleans it; "empty" is judged on the visible text
+        $body = new HtmlThreadEntryBody($richHtml);
+        $plain = trim(html_entity_decode(strip_tags($richHtml), ENT_QUOTES, 'UTF-8'));
+        if ($plain === '' && stripos($richHtml, '<img') !== false)
+            $plain = '[image]';
+    }
+    else
+        $body = new TextThreadEntryBody($plain);
     $role = $ticket->getRole($thisstaff);
     $errors = array();
     $files = app_uploads($errors);
@@ -546,6 +586,8 @@ if ($route === 'post') {
 
         $replyTo = isset($in['replyTo']) && in_array($in['replyTo'], array('all', 'user', 'none')) ? $in['replyTo'] : 'all';
         $vars = array('response' => $body, 'reply-to' => $replyTo, 'files' => $files);
+        $sigType = isset($in['signature']) ? $in['signature'] : 'none';
+        $vars['signature'] = in_array($sigType, array('mine', 'dept'), true) ? $sigType : 'none';
         if (!empty($in['statusId']))
             $vars['reply_status_id'] = (int) $in['statusId'];
 

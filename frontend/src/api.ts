@@ -101,7 +101,24 @@ export type Options = {
 export const fetchOptions = (id?: number) => get<Options>({ r: 'options', id })
 export const fetchTicket = (id: number) => get<Ticket>({ r: 'ticket', id })
 
-export type PostPayload = { id: number; kind: 'reply' | 'note'; text: string; replyTo?: 'all' | 'user' | 'none' }
+export type PostPayload = {
+  id: number
+  kind: 'reply' | 'note'
+  text: string
+  html?: string
+  replyTo?: 'all' | 'user' | 'none'
+  statusId?: number
+  signature?: 'none' | 'mine' | 'dept'
+}
+
+export type ReplyOptions = {
+  richText: boolean
+  canned: { id: number; title: string }[]
+  signatures: { mine: string; dept: string }
+  defaultSignature: string
+}
+export const fetchReplyOptions = (id: number) => get<ReplyOptions>({ r: 'replyopts', id })
+export const fetchCanned = (id: number, cid: number) => get<{ html: string; text: string }>({ r: 'canned', id, cid })
 
 // Posting needs the CSRF token the ticket response handed us (same rule as the classic panel).
 async function send<T>(route: string, csrf: string, payload: unknown): Promise<T> {
