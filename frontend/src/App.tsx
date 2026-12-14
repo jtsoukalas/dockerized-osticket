@@ -396,7 +396,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    fetchShell().then(setShell).catch(fail)
+    fetchShell().then((sh) => { setShell(sh); if (sh.force && !location.hash.startsWith('#/profile')) location.hash = '#/profile' }).catch(fail)
     fetchQueueData().then((d) => { setQueues(d.queues); setSaved(d.saved) }).catch(fail)
     fetchCounts().then(setCounts).catch(() => {})
   }, [])

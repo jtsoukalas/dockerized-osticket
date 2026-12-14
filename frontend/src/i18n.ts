@@ -3,9 +3,12 @@
 // A text with %s or %1$s placeholders is filled in by t() itself.
 let dict: Record<string, string> = {}
 
+// the sign-in screens run before anyone is signed in, so their texts come from the public endpoint
+export const onSignIn = () => /^#\/(login|reset)(\/|$)/.test(location.hash)
+
 export async function loadStrings(): Promise<void> {
   try {
-    const res = await fetch('/scp/app-api.php?r=strings', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    const res = await fetch(onSignIn() ? '/scp/signin-api.php?r=strings' : '/scp/app-api.php?r=strings', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
     if (res.ok) dict = ((await res.json()) as { strings: Record<string, string> }).strings
   } catch {
     // no translations: the English texts are used

@@ -9,6 +9,7 @@ export type Shell = {
   name: string
   firstName: string
   admin: boolean
+  force?: boolean // the agent must change their password first: only My Profile may be used
   logout: string
   canCreate: boolean
   kbManage: boolean

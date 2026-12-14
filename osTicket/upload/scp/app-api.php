@@ -354,6 +354,7 @@ if ($route === 'shell') {
         'name' => (string) $thisstaff->getName(),
         'firstName' => (string) $thisstaff->getFirstName(),
         'admin' => (bool) $thisstaff->isAdmin(),
+        'force' => (bool) ($thisstaff->forcePasswdChange() || $thisstaff->force2faConfig()),
         'logout' => ROOT_PATH . 'scp/logout.php?auth=' . $ost->getLinkToken(),
         'canCreate' => (bool) $thisstaff->hasPerm(Ticket::PERM_CREATE, false),
         'kbManage' => app_kb_manage(),

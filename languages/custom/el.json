@@ -555,5 +555,8 @@
  "Reset to defaults": "Επαναφορά στις προεπιλογές",
  "Restore all appearance settings to their defaults": "Επαναφορά όλων των ρυθμίσεων εμφάνισης στις προεπιλογές",
  "Rose": "Ροζ",
- "Slate": "Γκρι-μπλε"
+ "Slate": "Γκρι-μπλε",
+ "Back to Log In": "Επιστροφή στη σύνδεση",
+ "Back to Main": "Πίσω στην αρχική",
+ "If the information provided is valid a password reset email will be sent to the email address you have on file. Follow the link in the email to reset your password.": "Αν τα στοιχεία που δώσατε είναι έγκυρα, θα σταλεί email επαναφοράς κωδικού στη διεύθυνση που έχουμε καταχωρημένη. Ακολουθήστε τον σύνδεσμο στο email για να επαναφέρετε τον κωδικό σας."
 }
