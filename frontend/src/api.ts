@@ -33,10 +33,43 @@ async function get<T>(params: Record<string, string | number | undefined>): Prom
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, String(v))
   const res = await fetch(`${API}?${q}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
   if (res.status === 401) throw new AuthError('Session expired')
-  if (!res.ok) throw new Error(`Request failed (${res.status})`)
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null
+    throw new Error(body?.message || `Request failed (${res.status})`)
+  }
   return res.json() as Promise<T>
 }
 
 export const fetchQueues = () => get<{ queues: QueueNode[] }>({ r: 'queues' }).then((d) => d.queues)
 export const fetchTickets = (p: { queue?: number; page?: number; sort?: string; dir?: number }) =>
   get<TicketList>({ r: 'tickets', queue: p.queue, p: p.page, sort: p.sort, dir: p.dir })
+
+export type Entry = {
+  id: number
+  type: 'message' | 'response' | 'note' | 'system'
+  poster: string
+  title: string
+  created: string
+  edited: boolean
+  attachments: number
+  html: string
+}
+export type Ticket = {
+  id: number
+  number: string
+  subject: string
+  status: string | null
+  state: string | null
+  priority: string | null
+  department: string | null
+  helpTopic: string | null
+  source: string
+  overdue: boolean
+  requester: { name: string | null; email: string }
+  assignee: string | null
+  created: string
+  updated: string
+  due: string | null
+  thread: Entry[]
+}
+export const fetchTicket = (id: number) => get<Ticket>({ r: 'ticket', id })

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AuthError, fetchQueues, fetchTickets, type QueueNode, type TicketList } from './api'
+import TicketPage from './TicketPage'
 
 // same theme choice as the classic panel (localStorage "st-theme": light | dark | system)
 function applyTheme() {
@@ -48,9 +49,9 @@ function FiltersMenu({ sorts, onSort }: { sorts: TicketList['sorts']; onSort: (i
   )
 }
 
-export default function App() {
+function TicketListPage({ initialQueue }: { initialQueue?: number }) {
   const [queues, setQueues] = useState<QueueNode[]>([])
-  const [queue, setQueue] = useState<number | undefined>()
+  const [queue, setQueue] = useState<number | undefined>(initialQueue)
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState<string | undefined>()
   const [data, setData] = useState<TicketList | null>(null)
@@ -93,7 +94,7 @@ export default function App() {
               {data.rows.map((r) => (
                 <tr key={r.id}>
                   {r.cells.map((t, i) => {
-                    const href = `${CLASSIC}?id=${r.id}`
+                    const href = `#/ticket/${r.id}`
                     if (i === numberCol) return <td key={i} className="num"><a href={href}>{t}</a></td>
                     if (i === subjectCol) return (
                       <td key={i} className="subject">
@@ -122,4 +123,21 @@ export default function App() {
       </main>
     </div>
   )
+}
+
+// tiny hash router: #/  (list)  ·  #/queue/3  ·  #/ticket/14
+function useRoute() {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const on = () => setHash(location.hash)
+    addEventListener('hashchange', on)
+    return () => removeEventListener('hashchange', on)
+  }, [])
+  return hash.replace(/^#\/?/, '').split('/')
+}
+
+export default function App() {
+  const [kind, arg] = useRoute()
+  if (kind === 'ticket' && Number(arg)) return <TicketPage id={Number(arg)} key={arg} />
+  return <TicketListPage initialQueue={kind === 'queue' ? Number(arg) || undefined : undefined} />
 }

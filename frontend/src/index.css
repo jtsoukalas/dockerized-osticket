@@ -60,3 +60,48 @@ td.subject a { font-weight: 600; }
 .pager button:disabled { opacity: .45; cursor: default; }
 .state { padding: 40px 16px; text-align: center; color: var(--muted); }
 .state.err { color: #dc2626; }
+
+/* ---- ticket page ---- */
+:root { --msg-bg: #dbeafe; --msg-bd: #bfd4fa; --resp-bg: #fef3c7; --resp-bd: #f4dc9a; --note-bg: #fefce8; --note-bd: #efe6a5; }
+:root[data-theme='dark'] { --msg-bg: #1d2f55; --msg-bd: #2d4577; --resp-bg: #3a2f14; --resp-bd: #5c4a1c; --note-bg: #35311a; --note-bd: #564f22; }
+.ticketpage { max-width: 1400px; margin: 0 auto; padding: 16px; }
+.crumbs { color: var(--muted); margin-bottom: 12px; }
+.tix-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; margin-bottom: 16px; }
+.tix-head h1 { margin: 0 0 10px; font-size: 20px; line-height: 1.3; }
+.tix-head h1 .num { color: var(--muted); font-weight: 600; margin-right: 6px; }
+.people { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--text); }
+.people .sep { color: var(--border-strong); }
+.chip { display: inline-flex; align-items: center; gap: 8px; }
+.chip small { color: var(--muted); margin-left: 4px; }
+.av { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-size: 11px; font-weight: 700; color: #fff; }
+.av.a { background: #3b62d6; } .av.b { background: #0d9488; }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.badge { border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; background: var(--sel2); color: var(--primary); }
+.badge.closed { background: var(--line); color: var(--muted); }
+.badge.overdue { background: #fee2e2; color: #b91c1c; }
+.btn { border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px 12px; background: var(--card); color: var(--text); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+@media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+.thread { min-width: 0; }
+.foldbar { display: flex; gap: 8px; margin-bottom: 10px; }
+.foldbar button { border: 0; background: transparent; color: var(--primary); cursor: pointer; padding: 2px 0; }
+.entry { border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 10px; background: var(--card); overflow: hidden; }
+.entry.message { background: var(--msg-bg); border-color: var(--msg-bd); }
+.entry.response { background: var(--resp-bg); border-color: var(--resp-bd); }
+.entry.note { background: var(--note-bg); border-color: var(--note-bd); }
+.entry header { display: flex; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer; min-width: 0; }
+.entry header .chev { color: var(--muted); width: 12px; }
+.entry header .kind { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.entry header .when { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.entry header .snippet { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; font-weight: 400; }
+.entry .body { padding: 0 14px 14px 34px; overflow-wrap: anywhere; }
+.entry .body img { max-width: 100%; height: auto; }
+.entry .body blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid var(--border-strong); color: var(--muted); }
+.replynote { color: var(--muted); padding: 10px 2px; }
+.details { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; }
+.details h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.details dl { margin: 0; }
+.field { display: grid; grid-template-columns: 110px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.field:last-child { border-bottom: 0; }
+.field dt { color: var(--muted); }
+.field dd { margin: 0; overflow-wrap: anywhere; }

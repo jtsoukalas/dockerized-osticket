@@ -9,6 +9,7 @@
     see in the classic panel. Everything is read-only for now.
 
         scp/app-api.php?r=queues
+        scp/app-api.php?r=ticket&id=1
         scp/app-api.php?r=tickets&queue=1&p=1[&sort=qs-3&dir=0][&filter=...]
 
     Errors come back as JSON: {"error": "..."} with the HTTP status set.
@@ -152,6 +153,58 @@ if ($route === 'tickets') {
         'rows' => $rows,
         'sorts' => $sorts,
         'canManage' => (bool) $thisstaff->hasPerm(Ticket::PERM_CLOSE, false),
+    ));
+}
+
+if ($route === 'ticket') {
+    $ticket = isset($_GET['id']) ? Ticket::lookup((int) $_GET['id']) : null;
+    if (!$ticket || !$ticket->checkStaffPerm($thisstaff))
+        app_json(array('error' => 'ticket', 'message' => __('Access denied. Contact admin if you believe this is in error')), 404);
+
+    $name = function ($o) { return $o ? (string) $o->getName() : null; };
+    $status = $ticket->getStatus();
+    $priority = $ticket->getPriority();
+    $due = $ticket->getEstDueDate();
+
+    $thread = array();
+    if (($t = $ticket->getThread())) {
+        $types = array('M' => 'message', 'R' => 'response', 'N' => 'note');
+        $entries = $t->getEntries()->order_by('id');
+        foreach ($entries as $e) {
+            $e = ThreadEntry::lookup($e->id);
+            $who = $e->getUser() ?: $e->getStaff();
+            $thread[] = array(
+                'id' => (int) $e->getId(),
+                'type' => $e->isSystem() ? 'system' : (isset($types[$e->type]) ? $types[$e->type] : 'message'),
+                'poster' => $who ? (string) $who->getName() : (string) $e->getPoster(),
+                'title' => (string) $e->getTitle(),
+                'created' => Format::datetime($e->getCreateDate()),
+                'edited' => (bool) ($e->flags & ThreadEntry::FLAG_EDITED),
+                'attachments' => (int) $e->getNumAttachments(),
+                // the same sanitised HTML the classic ticket page shows
+                'html' => (string) $e->getBody()->toHtml(),
+            );
+        }
+    }
+
+    $assignee = $ticket->getAssignee();
+    app_json(array(
+        'id' => (int) $ticket->getId(),
+        'number' => (string) $ticket->getNumber(),
+        'subject' => (string) $ticket->getSubject(),
+        'status' => $status ? (string) $status->getName() : null,
+        'state' => $status ? (string) $status->getState() : null,
+        'priority' => $priority ? (string) (method_exists($priority, 'getDesc') ? $priority->getDesc() : $priority) : null,
+        'department' => $name($ticket->getDept()),
+        'helpTopic' => $ticket->getHelpTopic() ? (string) $ticket->getHelpTopic() : null,
+        'source' => (string) $ticket->getSource(),
+        'overdue' => (bool) $ticket->isOverdue(),
+        'requester' => array('name' => $name($ticket->getOwner()), 'email' => (string) $ticket->getEmail()),
+        'assignee' => $assignee ? (string) $assignee->getName() : null,
+        'created' => Format::datetime($ticket->getCreateDate()),
+        'updated' => Format::datetime($ticket->getUpdateDate()),
+        'due' => $due ? Format::datetime($due) : null,
+        'thread' => $thread,
     ));
 }
 
