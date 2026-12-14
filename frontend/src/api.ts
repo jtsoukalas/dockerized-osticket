@@ -162,3 +162,21 @@ export const actOnTicket = (csrf: string, payload: ActPayload) =>
 
 // the list and the counts listen for this to refresh after a change made on the ticket page
 export const announceChange = () => window.dispatchEvent(new Event('st-changed'))
+
+export type CreateOptions = {
+  topics: { id: number; name: string }[]
+  priorities: { id: number; name: string }[]
+  sources: { key: string; name: string }[]
+  depts: { id: number; name: string }[]
+  defaults: { topicId: number; priority: number; source: string }
+  richText: boolean
+  canAssign: boolean
+  csrf: string
+}
+export const fetchCreateOptions = () => get<CreateOptions>({ r: 'createopts' })
+export const findUsers = (q: string) => get<{ users: { id: number; name: string; email: string }[] }>({ r: 'users', q }).then((d) => d.users)
+export type CreatePayload = {
+  uid?: number; email: string; name: string; topicId: number; deptId?: number; priority: number; source: string
+  subject: string; text: string; html?: string; assignee?: string; notify: boolean; note?: string
+}
+export const createTicket = (csrf: string, payload: CreatePayload) => send<{ id: number; number: string }>('create', csrf, payload)

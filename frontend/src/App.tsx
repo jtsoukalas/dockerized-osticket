@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import NewTicket from './NewTicket'
 import { AuthError, bulkChange, fetchCounts, fetchOptions, fetchQueues, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
 import { t } from './i18n'
 import TicketPage from './TicketPage'
@@ -16,10 +17,11 @@ applyTheme()
 const CLASSIC = '/scp/tickets.php?classic=1'
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean }
 function parse(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/')
   const r: Route = {}
+  if (p[0] === 'new') return { create: true }
   for (let i = 0; i < p.length; i += 2) {
     if (p[i] === 'queue') r.queue = Number(p[i + 1]) || undefined
     if (p[i] === 'ticket') r.ticket = Number(p[i + 1]) || undefined
@@ -98,7 +100,7 @@ function Rail({ shell, onTheme }: { shell: Shell | null; onTheme: (v: string) =>
           <li className="switch"><a href="/scp/admin.php" title={t('Switch to the Admin Panel')}><Icon d={NAV_ICONS.admin!} size={20} /><span>{t('Admin')}</span></a></li>
         )}
         {shell?.canCreate && (
-          <li className="new"><a href="/scp/tickets.php?a=open" title={t('Open a New Ticket')}><Icon d={PLUS} size={18} /><span>{t('New Ticket')}</span></a></li>
+          <li className="new"><a href="#/new" title={t('Open a New Ticket')}><Icon d={PLUS} size={18} /><span>{t('New Ticket')}</span></a></li>
         )}
         {shell?.nav.map((n) => (
           <li key={n.id} className={n.active ? 'active' : ''}>
@@ -161,7 +163,7 @@ function SubBar({ shell, search }: { shell: Shell | null; search?: string }) {
       </form>
       <a className="classic" href={CLASSIC}>{t('Classic view')}</a>
       {shell?.canCreate && (
-        <a className="create" href="/scp/tickets.php?a=open"><Icon d={PLUS} size={18} /> {t('Create Ticket')}</a>
+        <a className="create" href="#/new"><Icon d={PLUS} size={18} /> {t('Create Ticket')}</a>
       )}
     </div>
   )
@@ -362,8 +364,9 @@ export default function App() {
       <div className="content">
       <Header shell={shell} />
       <SubBar shell={shell} search={route.search} />
-      <div className="body">
-        <Views queues={queues} counts={counts} current={route.search ? undefined : queue} />
+      <div className={'body' + (route.create ? ' creating' : '')}>
+        <Views queues={queues} counts={counts} current={route.search || route.create ? undefined : queue} />
+        {route.create ? <NewTicket /> : <>
         <section className="list" aria-label={t('Tickets')}>
           <div className="head">
             <h1>{data?.queue.name ?? '…'}{data && <span className="count">({data.total})</span>}</h1>
@@ -404,6 +407,7 @@ export default function App() {
             <div className="empty">{t('Select a ticket to read it here')}</div>
           )}
         </section>
+        </>}
       </div>
       </div>
     </div>

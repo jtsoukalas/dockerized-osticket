@@ -264,3 +264,21 @@ button { font: inherit; color: inherit; }
 .dfoot .send { border: 0; border-radius: 6px; padding: 8px 18px; background: var(--primary-solid); color: #fff; font-weight: 600; cursor: pointer; }
 .dfoot .send.danger { background: #dc2626; }
 .dfoot .send:disabled { opacity: .5; }
+
+/* ---- new ticket screen ---- */
+.body.creating { grid-template-columns: 250px minmax(0, 1fr); }
+.newticket { max-width: 860px; }
+.newticket h1 { margin: 0 0 14px; font-size: 22px; }
+.newticket fieldset { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); padding: 14px 18px 8px; margin: 0 0 16px; }
+.newticket legend { padding: 0 8px; font-weight: 700; color: var(--muted); font-size: 12.5px; letter-spacing: .05em; text-transform: uppercase; }
+.newticket .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 18px; }
+.newticket input[type=text] { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 9px; width: 100%; }
+.newticket .chosen { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0 12px; }
+.newticket button.link { border: 0; background: transparent; color: var(--primary); cursor: pointer; padding: 0; font: inherit; }
+.newticket .hits { list-style: none; margin: -6px 0 12px; padding: 4px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--card); }
+.newticket .hits button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 6px; color: var(--text); font: inherit; cursor: pointer; }
+.newticket .hits button:hover { background: var(--hover); }
+.newticket .hits small { color: var(--muted); margin-left: 6px; }
+.newticket .composer { margin-top: 0; box-shadow: none; }
+.newticket .composer textarea { padding: 10px; }
+@container (max-width: 760px) { .body.creating { grid-template-columns: 1fr; } }

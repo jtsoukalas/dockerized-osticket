@@ -511,6 +511,92 @@ if ($route === 'bulk') {
     app_json(array('ok' => !$failed, 'done' => $done, 'failed' => $failed));
 }
 
+if ($route === 'createopts') {
+    if (!$thisstaff->hasPerm(Ticket::PERM_CREATE, false))
+        app_json(array('error' => 'perm', 'message' => __('You do not have permission to create tickets')), 403);
+    $topics = array();
+    foreach (Topic::getHelpTopics(false, false) as $id => $name)
+        $topics[] = array('id' => (int) $id, 'name' => (string) $name);
+    $prios = array();
+    foreach (Priority::getPriorities() as $id => $name)
+        $prios[] = array('id' => (int) $id, 'name' => (string) $name);
+    $sources = array();
+    foreach (Ticket::getSources() as $k => $v)
+        $sources[] = array('key' => (string) $k, 'name' => (string) $v);
+    $depts = array();
+    foreach (Dept::getDepartments(array('activeonly' => true)) as $id => $name)
+        $depts[] = array('id' => (int) $id, 'name' => (string) $name);
+    app_json(array(
+        'topics' => $topics, 'priorities' => $prios, 'sources' => $sources, 'depts' => $depts,
+        'defaults' => array(
+            'topicId' => (int) $cfg->getDefaultTopicId(),
+            'priority' => (int) $cfg->getDefaultPriorityId(),
+            'source' => 'Phone',
+        ),
+        'richText' => (bool) $cfg->isRichTextEnabled(),
+        'canAssign' => (bool) $thisstaff->hasPerm(Ticket::PERM_ASSIGN, false),
+        'csrf' => $ost->getCSRFToken(),
+    ));
+}
+
+if ($route === 'users') {
+    // requester look-up while typing: known users by name or e-mail
+    $q = trim((string) (isset($_GET['q']) ? $_GET['q'] : ''));
+    $out = array();
+    if (strlen(Format::searchable($q)) >= 2) {
+        $q = Format::sanitize($q);
+        $users = User::objects()
+            ->values_flat('id', 'name', 'default_email__address')
+            ->filter(Q::any(array('name__contains' => $q, 'emails__address__contains' => $q)))
+            ->distinct('id')
+            ->limit(8);
+        foreach ($users as $u)
+            $out[] = array('id' => (int) $u[0], 'name' => (string) $u[1], 'email' => (string) $u[2]);
+    }
+    app_json(array('users' => $out));
+}
+
+if ($route === 'create') {
+    // a new ticket opened by an agent, through osTicket's own Ticket::open()
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!$thisstaff->hasPerm(Ticket::PERM_CREATE, false))
+        app_json(array('error' => 'perm', 'message' => sprintf('%s %s', sprintf(__('You do not have permission %s'), __('to create tickets')), __('Contact admin for such access'))), 403);
+    $in = app_body();
+    $errors = array();
+
+    $str = function ($k) use ($in) { return isset($in[$k]) ? trim((string) $in[$k]) : ''; };
+    $vars = array(
+        'uid' => 0, 'email' => $str('email'), 'name' => $str('name'),
+        'topicId' => (int) $str('topicId'), 'source' => $str('source') ?: 'Phone',
+        'subject' => $str('subject'), 'priority' => (int) $str('priority'),
+        'reply-to' => !empty($in['notify']) ? 'all' : 'none',
+    );
+    if (!empty($in['uid']) && ($u = User::lookup((int) $in['uid']))) {
+        $vars['uid'] = (int) $u->getId();
+        $vars['email'] = (string) $u->getEmail();
+        $vars['name'] = (string) $u->getName();
+    }
+    if (!empty($in['deptId'])) $vars['deptId'] = (int) $in['deptId'];
+    // "staff:3" / "team:2" in the app, "s3" / "t2" in osTicket
+    if (preg_match('/^(staff|team):(\d+)$/', $str('assignee'), $m))
+        $vars['assignId'] = ($m[1] === 'staff' ? 's' : 't') . $m[2];
+
+    $html = $str('html');
+    // the message field takes the text as the classic form posts it: HTML with rich text on, plain text otherwise
+    $vars['message'] = ($html !== '' && $cfg->isRichTextEnabled()) ? $html : $str('text');
+    if ($str('note') !== '')
+        $vars['note'] = $str('note');
+    $vars['response'] = '';
+
+    $ticket = Ticket::open($vars, $errors);
+    if (!$ticket) {
+        $msg = !empty($errors['err']) ? $errors['err'] : sprintf('%s %s', __('Unable to create the ticket.'), __('Correct any errors below and try again.'));
+        app_json(array('error' => 'invalid', 'message' => $msg, 'errors' => $errors), 422);
+    }
+    app_json(array('ok' => true, 'id' => (int) $ticket->getId(), 'number' => (string) $ticket->getNumber()));
+}
+
 if ($route === 'depts') {
     // departments a ticket can be transferred to
     $out = array();
