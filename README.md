@@ -183,7 +183,9 @@ switched over automatically. Run it as root on the server, from a `git pull`ed c
 sudo ./migrate-to-docker.sh --check /var/www/osTicket     # report (the default); read-only apart from asking whether to install a missing Docker
 sudo ./migrate-to-docker.sh --start                       # backup, build, import, verify
 sudo ./migrate-to-docker.sh --final-sync                  # freeze the old site, copy the latest data, verify, print the checklist
-sudo ./migrate-to-docker.sh --unfreeze                    # rollback: put the old site back online
+sudo ./migrate-to-docker.sh --cutover                     # stop the old web server; Docker answers on the port it used
+sudo ./migrate-to-docker.sh --rollback                    # undo --cutover
+sudo ./migrate-to-docker.sh --unfreeze                    # put the old site back online after a --final-sync
 sudo ./migrate-to-docker.sh --cleanup                     # remove the Docker copy (never the backups)
 ```
 
@@ -193,6 +195,7 @@ sudo ./migrate-to-docker.sh --cleanup                     # remove the Docker co
 - **Safe by default:** the copy listens on `127.0.0.1` only (look at it through an SSH tunnel) and starts **without the cron daemon**. It uses its own compose file (`docker-compose.migrate.yml`), so an existing Docker setup is not touched.
 - **Verification:** version, row counts (tickets, threads, entries, users, staff, organizations, files, attachments, tasks, config), schema signature, attachment files, login page, security headers, PHP errors, published ports. Any difference means "do not cut over" and a non-zero exit code.
 - **`--final-sync`** puts the old site offline for end users (`isonline=0`), dumps again, re-imports, re-copies attachments and verifies again. `--unfreeze` restores the previous setting.
+- **`--cutover`** finds the web server (Apache/nginx) that answers for the old site and the port and address it listens on, asks you to type `CUTOVER`, stops and disables it, and publishes the Docker site on that same port and address, then turns cron on. Proxies (local or on another machine), DNS and the public address stay as they are. If the Docker site does not answer, the old server is started again automatically. It refuses when this machine's web server also serves HTTPS for the site (Docker speaks plain HTTP: put a TLS proxy in front first) or when it cannot tell which port is the site's (`--listen-port N`). `--rollback` reverses it. While the Docker site is live, `--final-sync` and `--cleanup` refuse.
 - **Updating afterwards** works like any Docker install: `git pull && docker compose up -d --build` in this folder.
 - If a run stops half-way, `--cleanup` and start again; the old install is only ever changed by `--final-sync`.
 

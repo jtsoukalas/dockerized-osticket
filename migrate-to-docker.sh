@@ -5,15 +5,18 @@
 # Run it as root, on the server that runs the bare-metal site, from the clone
 # of this repository (git pull first). The old site keeps running the whole
 # time; the Docker copy runs next to it on 127.0.0.1 only. Nothing is switched
-# over automatically.
+# over until you run --cutover (and you confirm it).
 #
 #   ./migrate-to-docker.sh [--check] [WEB_ROOT]      report (default); read-only, except it asks first whether to install a missing Docker
 #   ./migrate-to-docker.sh --start [WEB_ROOT]        backup, build, import, verify
 #   ./migrate-to-docker.sh --final-sync              freeze the old site, copy the latest data, verify
-#   ./migrate-to-docker.sh --unfreeze                put the old site back online (rollback)
+#   ./migrate-to-docker.sh --cutover                 stop the old web server and let Docker answer on the port it used (same address, no proxy change)
+#   ./migrate-to-docker.sh --rollback                undo --cutover: old web server back, Docker copy back on 127.0.0.1
+#   ./migrate-to-docker.sh --unfreeze                put the old site back online (after --final-sync)
 #   ./migrate-to-docker.sh --cleanup                 remove what this script created (never the backups)
 #
-# Options: --port N (default: first free port from 8081), --backup-dir DIR,
+# Options: --port N (port of the Docker copy, default: first free from 8081), --listen-port N (cutover: the old site's port),
+#          --backup-dir DIR,
 #          --yes (do not ask), --help
 ###########################################################################
 set -uo pipefail
@@ -36,18 +39,21 @@ UPLOAD="$REPO/osTicket/upload"
 PROJECT="osticket-migrated"
 CONTAINER_ATTACH="/var/www/html/attachments"
 
-MODE="check"; WEB_ROOT=""; PORT=""; BACKUP_DIR=""; ASSUME_YES=0
+MODE="check"; WEB_ROOT=""; PORT=""; LISTEN_PORT=""; BACKUP_DIR=""; ASSUME_YES=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --check) MODE=check ;;
         --start) MODE=start ;;
         --final-sync) MODE=final ;;
+        --cutover) MODE=cutover ;;
+        --rollback) MODE=rollback ;;
         --unfreeze) MODE=unfreeze ;;
         --cleanup) MODE=cleanup ;;
         --port) PORT="${2:-}"; shift ;;
+        --listen-port) LISTEN_PORT="${2:-}"; shift ;;
         --backup-dir) BACKUP_DIR="${2:-}"; shift ;;
         --yes|-y) ASSUME_YES=1 ;;
-        --help|-h) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) die "Unknown option $1 (try --help)" ;;
         *) WEB_ROOT="$1" ;;
     esac
@@ -371,7 +377,7 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "127.0.0.1:${WEB_PORT}:80"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT}:80"
     env_file: .env
     environment:
       - TZ=${TZ}
@@ -541,6 +547,7 @@ do_start() {
 }
 
 do_final() {
+    [ -z "$(state_get CUTOVER)" ] || die "The Docker site is live (after --cutover). A final sync would overwrite its data with the old site's. Run --rollback first if you really want to go back."
     [ -n "$(state_get STARTED)" ] || die "Nothing to sync: run $0 --start first."
     WEB_ROOT=$(state_get WEB_ROOT); ATTACH_SRC=$(state_get ATTACH_SRC); FS_PLUGIN_PATH=$(state_get FS_PLUGIN_PATH); EXTRA_PLUGINS=$(state_get EXTRA_PLUGINS)
     BACKUP_DIR=$(state_get BACKUP_DIR); local port; port=$(state_get PORT)
@@ -579,29 +586,148 @@ print_checklist() {
     local port=$1
     echo -e "$(cat <<EOF
 
-${BOLD}Cutover checklist (copy and paste, in this order)${NC}
+${BOLD}Cutover${NC}
  1. Check the copy once more:        ssh -L $port:127.0.0.1:$port <this-server>   then open http://127.0.0.1:$port/scp/  (log in, open a ticket and an attachment)
  2. Stop the OLD site's cron / mail fetching for osTicket (crontab entries listed above) if not already done.
- 3. Point the reverse proxy / virtual host at   http://127.0.0.1:$port   and reload it:
-        Apache:  ProxyPass / http://127.0.0.1:$port/     |  nginx:  proxy_pass http://127.0.0.1:$port;
-    Keep the Host header and the https headers (X-Forwarded-Proto) as they are today.
- 4. Turn the Docker copy's cron daemon on:
-        cd $REPO
-        sed -i '/^OST_DISABLE_CRON=/d' .env
-        docker compose up -d
- 5. Move mail fetching / piping / external cron jobs to the Docker copy (inside the container: docker compose exec web php /var/www/html/api/cron.php).
- 6. If you sign in through Keycloak or another provider, check the sign-in still works (redirect URIs).
- 6b. From now on update it like any Docker install, in $REPO:  git pull && docker compose up -d --build
- 7. Keep the old install and the backups ($BACKUP_DIR) for at least a week.
+ 3. Switch over:   sudo $0 --cutover
+    It stops the old web server and lets the Docker site answer on the port the old site used, so your proxy / DNS / address stay the same.
+    It also turns the Docker copy's cron on. Check the public address afterwards (log in, also through Keycloak).
+    (Manual alternative: point your proxy at http://127.0.0.1:$port, then in $REPO:  sed -i '/^OST_DISABLE_CRON=/d' .env && docker compose up -d)
+ 4. Move mail piping / external cron jobs to the container:  docker compose exec web php /var/www/html/api/cron.php
+ 5. From now on update it like any Docker install, in $REPO:  git pull && docker compose up -d --build
+ 6. Keep the old install and the backups ($BACKUP_DIR) for at least a week.
 
 ${BOLD}Rollback (any time before you delete the old install)${NC}
- 1. Point the proxy back at the old site and reload it.
- 2. $0 --unfreeze                    (puts the old site back online)
+ 1. After --cutover:  sudo $0 --rollback     (old web server back on its port, Docker copy back on 127.0.0.1)
+    Before --cutover:  point your proxy back at the old site if you changed it.
+ 2. $0 --unfreeze                    (puts the old site back online after a --final-sync)
  3. Re-enable the old cron / mail fetching if you stopped it.
- 4. docker compose down      (or $0 --cleanup to remove the copy)
+ 4. $0 --cleanup                     (removes the Docker copy; refuses while the Docker site is live)
  Data entered in the Docker copy after the cutover is not in the old site.
 EOF
 )"
+}
+
+
+# ------------------------------------------------------------- cutover ----
+svc() {   # svc ACTION UNIT   (systemd, else sysv service)
+    if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then systemctl "$1" "$2" >/dev/null 2>&1
+    else case "$1" in start|stop) service "$2" "$1" >/dev/null 2>&1 ;; *) return 0 ;; esac; fi
+}
+svc_enabled() { command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ] && systemctl is-enabled "$1" >/dev/null 2>&1; }
+env_set() { grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.tmp"; echo "$1=$2" >> "$ENV_FILE.tmp"; mv "$ENV_FILE.tmp" "$ENV_FILE"; chmod 600 "$ENV_FILE"; }
+env_del() { grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.tmp"; mv "$ENV_FILE.tmp" "$ENV_FILE"; chmod 600 "$ENV_FILE"; }
+
+serves_site() {   # PORT → 0 when http://127.0.0.1:PORT answers like the osTicket site
+    local host; host=$(old_sql "SELECT value FROM ${DB_PREFIX}config WHERE namespace='core' AND \`key\`='helpdesk_url'" | sed -E 's#^[a-z]+://##; s#/.*##')
+    curl -s -m 8 -H "Host: ${host:-localhost}" "http://127.0.0.1:$1/scp/login.php" 2>/dev/null | grep -qi 'osticket'
+}
+
+# Which web server answers for the old site, on which port and address?  Sets CUT_PORT CUT_BIND CUT_UNIT.
+find_old_listener() {
+    local line addr port bind proc cands="" n=0 own; own=$(grep '^WEB_PORT=' "$ENV_FILE" | cut -d= -f2)
+    while read -r line; do
+        addr=$(echo "$line" | awk '{print $4}'); port=${addr##*:}; bind=${addr%:*}
+        proc=$(echo "$line" | sed -n 's/.*users:(("\([^"]*\)".*/\1/p')
+        case "$proc" in apache2|httpd|nginx) ;; *) continue ;; esac
+        [ "$port" = 443 ] || [ "$port" = "$own" ] && continue
+        [ -n "$LISTEN_PORT" ] && [ "$port" != "$LISTEN_PORT" ] && continue
+        case "$bind" in "*"|0.0.0.0|"[::]"|"::") bind=0.0.0.0 ;; esac
+        echo "$cands" | grep -q "^$port " && continue
+        if [ -n "$LISTEN_PORT" ] || serves_site "$port"; then cands="$cands$port $bind $proc"$'\n'; n=$((n + 1)); fi
+    done < <(ss -ltnpH 2>/dev/null)
+    cands=$(echo "$cands" | sed '/^$/d')
+    if [ "$n" -eq 0 ]; then
+        bad "No local web server (Apache/nginx) answering for the old site was found."
+        info "If a proxy on ANOTHER machine or a custom setup is used, point it at this machine's new address yourself, or pass the old site's port with --listen-port N."
+        return 1
+    elif [ "$n" -gt 1 ]; then
+        bad "More than one web server port answers for the site:"; echo "$cands" | sed 's/^/        port /'
+        info "Pass the one to take over with --listen-port N."; return 1
+    fi
+    CUT_PORT=$(echo "$cands" | awk '{print $1}'); CUT_BIND=$(echo "$cands" | awk '{print $2}'); local pr; pr=$(echo "$cands" | awk '{print $3}')
+    CUT_UNIT=$pr
+}
+
+wait_site() {   # PORT → 0 when the Docker site answers there
+    local i; for i in $(seq 1 45); do serves_site "$1" && return 0; sleep 2; done; return 1
+}
+
+do_cutover() {
+    [ -n "$(state_get VERIFIED_START)" ] || die "Run --start first (it builds and verifies the Docker copy)."
+    [ -z "$(state_get CUTOVER)" ] || die "Already cut over. Use --rollback to go back."
+    WEB_ROOT=$(state_get WEB_ROOT); old_db_setup || die "Cannot read the old database settings"
+    head1 "Cutover: the Docker site takes over the old site's port"
+    find_old_listener || exit 1
+    local old_port; old_port=$(grep '^WEB_PORT=' "$ENV_FILE" | cut -d= -f2)
+    # HTTPS terminated by this machine's web server would be lost
+    if [ "$CUT_PORT" != 443 ] && serves_https_here; then
+        bad "This machine's web server also answers HTTPS (port 443) for the site. The Docker site speaks plain HTTP only, so the secure address would stop working."
+        info "Put a TLS proxy in front (or on the other machine) first, or point it at http://127.0.0.1:$old_port yourself and skip --cutover."; exit 1
+    fi
+    ok "The old site is served by '$CUT_UNIT' on ${CUT_BIND}:${CUT_PORT}"
+    [ -n "$(state_get VERIFIED_FINAL)" ] || warn "No --final-sync was done: data changed on the old site since --start is NOT in the Docker copy."
+    local others; others=$(ls /etc/apache2/sites-enabled /etc/nginx/sites-enabled /etc/nginx/conf.d /etc/httpd/conf.d 2>/dev/null | grep -v '^$\|:$' | grep -vi '^default\|^000-default\|^\.' | tr '\n' ' ')
+    echo ""
+    echo "  This will:"
+    echo "    1. stop and disable '$CUT_UNIT' (it stops EVERY site it serves: ${others:-no other sites found})"
+    echo "    2. start the Docker site on ${CUT_BIND}:${CUT_PORT} (the address the old site used; proxies and DNS stay as they are)"
+    echo "    3. turn on cron / mail fetching in the Docker copy"
+    echo "  If the Docker site does not answer, step 1 is undone automatically. Undo later with: $0 --rollback"
+    [ "$ASSUME_YES" -eq 1 ] || { read -r -p "  Type CUTOVER to continue: " a; [ "$a" = "CUTOVER" ] || { echo "Stopped. Nothing was changed."; exit 0; }; }
+
+    local was_enabled=0; svc_enabled "$CUT_UNIT" && was_enabled=1
+    state_set CUT_PORT "$CUT_PORT"; state_set CUT_BIND "$CUT_BIND"; state_set CUT_UNIT "$CUT_UNIT"; state_set CUT_WAS_ENABLED "$was_enabled"; state_set CUT_OLD_PORT "$old_port"
+    cp -p "$ENV_FILE" "$ENV_FILE.pre-cutover"
+    svc stop "$CUT_UNIT"; sleep 2
+    if ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$CUT_PORT\$"; then
+        bad "Port $CUT_PORT is still in use after stopping $CUT_UNIT (another process?). Restoring."; svc start "$CUT_UNIT"; exit 1
+    fi
+    env_set WEB_PORT "$CUT_PORT"; env_set WEB_BIND "$CUT_BIND"; env_del OST_DISABLE_CRON
+    if ! dc up -d web >/dev/null 2>&1 || ! wait_site "$CUT_PORT"; then
+        bad "The Docker site does not answer on port $CUT_PORT. Undoing the cutover."
+        dc stop web >/dev/null 2>&1; cp -p "$ENV_FILE.pre-cutover" "$ENV_FILE"; svc start "$CUT_UNIT"; dc up -d web >/dev/null 2>&1
+        state_set CUT_PORT ""; exit 1
+    fi
+    [ "$was_enabled" -eq 1 ] && svc disable "$CUT_UNIT"
+    # a --final-sync leaves the old site's "offline" flag in the copy: restore the setting the site had before
+    local prev; prev=$(state_get PREV_ISONLINE)
+    [ -n "$prev" ] && { new_sql "UPDATE ${DB_PREFIX}config SET value='$prev' WHERE namespace='core' AND \`key\`='isonline'" >/dev/null; ok "Site online/offline setting restored in the Docker copy (isonline=$prev)"; }
+    dc exec -T web true >/dev/null 2>&1 && ok "Cron daemon is running in the Docker copy"
+    systemctl is-enabled docker >/dev/null 2>&1 || warn "The docker service is not enabled at boot: run 'systemctl enable docker' so the site comes back after a reboot."
+    state_set CUTOVER 1
+    ok "The Docker site now answers on ${CUT_BIND}:${CUT_PORT}"
+    echo -e "$(cat <<MSG
+
+${BOLD}Done. Check it now${NC}
+  • open the public address, log in (Keycloak too), open a ticket and an attachment
+  • send a test reply and check that mail arrives; check that incoming mail creates a ticket
+  • move any mail piping / external cron jobs of the old site to the container ("docker compose exec web php /var/www/html/api/cron.php")
+  • update later with:  cd $REPO && git pull && docker compose up -d --build
+  • undo everything:   $0 --rollback   (data entered in the Docker site since now stays only there)
+MSG
+)"
+}
+
+serves_https_here() {
+    local host; host=$(old_sql "SELECT value FROM ${DB_PREFIX}config WHERE namespace='core' AND \`key\`='helpdesk_url'" | sed -E 's#^[a-z]+://##; s#/.*##')
+    ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq '[:.]443$' || return 1
+    curl -sk -m 8 -H "Host: ${host:-localhost}" "https://127.0.0.1:443/scp/login.php" 2>/dev/null | grep -qi 'osticket'
+}
+
+do_rollback() {
+    [ -n "$(state_get CUTOVER)" ] || die "No cutover to undo."
+    local unit port old; unit=$(state_get CUT_UNIT); port=$(state_get CUT_PORT); old=$(state_get CUT_OLD_PORT)
+    echo "  This stops the Docker site, starts '$unit' again on port $port, and turns the Docker copy's cron off."
+    echo "  Data entered in the Docker site since the cutover stays only in the Docker copy (it is not copied back)."
+    [ "$ASSUME_YES" -eq 1 ] || { read -r -p "  Type ROLLBACK to continue: " a; [ "$a" = "ROLLBACK" ] || { echo "Stopped."; exit 0; }; }
+    dc stop web >/dev/null 2>&1
+    env_set WEB_PORT "$old"; env_set WEB_BIND 127.0.0.1; env_set OST_DISABLE_CRON 1
+    svc start "$unit"; [ "$(state_get CUT_WAS_ENABLED)" = 1 ] && svc enable "$unit"
+    dc up -d web >/dev/null 2>&1
+    state_set CUTOVER ""
+    WEB_ROOT=$(state_get WEB_ROOT); old_db_setup >/dev/null 2>&1 && serves_site "$port" && ok "The old site answers on port $port again" || warn "Check that $unit is running and the old site answers on port $port."
+    ok "The Docker copy is back on 127.0.0.1:$old with cron off. Remove it with $0 --cleanup if you no longer need it."
 }
 
 do_unfreeze() {
@@ -613,6 +739,7 @@ do_unfreeze() {
 }
 
 do_cleanup() {
+    [ -z "$(state_get CUTOVER)" ] || die "The Docker site is live (after --cutover). --cleanup would delete its database. Run $0 --rollback first (data entered since the cutover would stay only in the Docker copy that --cleanup then deletes)."
     echo "This removes the Docker copy this script created (containers, volumes, images, generated files)."
     echo "It never touches the backups or the old install."
     confirm "Remove the Docker copy?" || exit 0
@@ -628,6 +755,8 @@ case "$MODE" in
     check)    choose_web_root; ensure_docker; preflight; report; exit $? ;;
     start)    do_start ;;
     final)    do_final ;;
+    cutover)  do_cutover ;;
+    rollback) do_rollback ;;
     unfreeze) do_unfreeze ;;
     cleanup)  do_cleanup ;;
 esac
