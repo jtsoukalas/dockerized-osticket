@@ -526,6 +526,298 @@ if ($route === 'bulk') {
     app_json(array('ok' => !$failed, 'done' => $done, 'failed' => $failed));
 }
 
+// ---- ticket fields: the built-in ones (priority, help topic, SLA, source, due date) and the custom form fields
+function app_field_kind($f) {
+    if ($f instanceof BooleanField) return 'bool';
+    if ($f instanceof TextareaField) return 'memo';
+    if ($f instanceof DatetimeField) return 'date';
+    if ($f instanceof FileUploadField || $f instanceof ThreadEntryField) return 'file';
+    if ($f instanceof ChoiceField) return 'choice';
+    if (get_class($f) === 'TextboxField' || $f instanceof PhoneField) return 'text';
+    return 'other';
+}
+
+function app_field_info($ticket, $f, $key, $answer = null) {
+    global $thisstaff;
+    $kind = app_field_kind($f);
+    $role = $ticket->getRole($thisstaff);
+    $choices = array();
+    $multi = false;
+    if ($kind === 'choice') {
+        foreach ((array) $f->getChoices() as $k => $v)
+            $choices[] = array('key' => (string) $k, 'name' => (string) $v);
+        $cfg_ = $f->getConfiguration();
+        $multi = !empty($cfg_['multiselect']);
+    }
+    // current value as the editor needs it, and as text for the page
+    $value = $answer ? $answer->getValue() : $f->get('default');
+    $raw = null;
+    $display = '';
+    if ($kind === 'bool') {
+        $raw = (bool) $value;
+        $display = $raw ? __('Yes') : __('No');
+    }
+    elseif ($kind === 'choice') {
+        $keys = array();
+        if (is_array($value)) $keys = array_map('strval', array_keys($value));
+        elseif (is_object($value) && method_exists($value, 'getId')) $keys = array((string) $value->getId());
+        elseif ($value !== null && $value !== '') $keys = array((string) $value);
+        $names = array();
+        foreach ($choices as $c)
+            if (in_array($c['key'], $keys, true)) $names[] = $c['name'];
+        $raw = $multi ? $keys : ($keys ? $keys[0] : '');
+        $display = $answer ? trim(strip_tags((string) $answer->display())) : implode(', ', $names);
+        if ($display === '' && $names) $display = implode(', ', $names);
+    }
+    elseif ($kind === 'date') {
+        $ts = is_numeric($value) ? (int) $value : ($value ? strtotime((string) $value) : 0);
+        $raw = $ts ? date('Y-m-d H:i', $ts) : '';
+        $display = $answer ? trim(strip_tags((string) $answer->display())) : ($ts ? Format::datetime($ts) : '');
+        if ($f->get('name') === 'duedate')
+            $raw = $ts ? Format::date($ts, false, 'yyyy-MM-dd HH:mm', null) : '';
+    }
+    elseif ($kind === 'file' || $kind === 'other') {
+        $display = $answer ? trim(strip_tags((string) $answer->display())) : '';
+    }
+    else {
+        $raw = is_scalar($value) ? (string) $value : '';
+        $display = $answer ? trim(strip_tags((string) $answer->display())) : $raw;
+        if ($kind === 'memo') $raw = trim(strip_tags(str_replace(array('<br>', '<br/>', '</p>'), "\n", (string) $raw)));
+    }
+    return array(
+        'key' => (string) $key,
+        'label' => (string) ($answer ? $answer->getLocal('label') : $f->getLabel()),
+        'kind' => $kind,
+        'multi' => $multi,
+        'choices' => $choices,
+        'value' => $raw,
+        'display' => $display,
+        'required' => (bool) ($answer && method_exists($f, 'isRequiredForStaff') ? $f->isRequiredForStaff() : $f->get('required')),
+        'editable' => (bool) ($role && $role->hasPerm(Ticket::PERM_EDIT) && (!method_exists($f, 'isEditableToStaff') || $f->isEditableToStaff()) && !in_array($kind, array('file', 'other'), true)),
+    );
+}
+
+if ($route === 'fields') {
+    $ticket = app_find_ticket(isset($_GET['id']) ? $_GET['id'] : 0);
+    $core = array();
+    foreach (array('topic', 'sla', 'source', 'duedate') as $fid)
+        if (($f = $ticket->getField($fid)))
+            $core[] = app_field_info($ticket, $f, $fid);
+    $forms = array();
+    foreach (DynamicFormEntry::forTicket($ticket->getId()) as $form) {
+        $form->addMissingFields();
+        $disabled = Ticket::getMissingRequiredFields($ticket, true);
+        $answers = $form->getAnswers()->exclude(Q::any(array(
+            'field__flags__hasbit' => DynamicFormField::FLAG_EXT_STORED,
+            'field__name__in' => array('subject', 'priority'),
+            'field__id__in' => $disabled,
+        )));
+        $list = array();
+        foreach ($answers as $a) {
+            $f = $a->getField();
+            if (!$f->isVisibleToStaff()) continue;
+            $list[] = app_field_info($ticket, $f, $a->getLocal('id'), $a);
+        }
+        if ($list)
+            $forms[] = array('title' => (string) $form->getTitle(), 'fields' => $list);
+    }
+    // subject and priority are fields of the ticket form too; the page shows them in its header
+    $head = array();
+    foreach (array('subject', 'priority') as $name) {
+        foreach (DynamicFormEntry::forTicket($ticket->getId()) as $form)
+            foreach ($form->getAnswers() as $a)
+                if ($a->getField()->get('name') === $name && $a->getField()->isVisibleToStaff()) {
+                    $head[] = app_field_info($ticket, $a->getField(), $a->getLocal('id'), $a);
+                    break 2;
+                }
+    }
+    app_json(array('head' => $head, 'core' => $core, 'forms' => $forms));
+}
+
+if ($route === 'field') {
+    // change one field, the same way the classic inline editor does
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $ticket = app_find_ticket(isset($in['id']) ? $in['id'] : 0);
+    if (!$ticket->checkStaffPerm($thisstaff, Ticket::PERM_EDIT))
+        app_json(array('error' => 'perm', 'message' => __('Permission denied')), 403);
+    $fid = isset($in['field']) ? (string) $in['field'] : '';
+    if (!($field = $ticket->getField($fid)))
+        app_json(array('error' => 'invalid', 'message' => __('No such field')), 404);
+    $kind = app_field_kind($field);
+    if ($kind === 'file' || $kind === 'other' || ($field->answer && !$field->isEditableToStaff()))
+        app_json(array('error' => 'invalid', 'message' => sprintf(__('%s can not be edited'), __($field->getLabel()))), 422);
+
+    if ($kind === 'choice' && $val_ = (isset($in['value']) ? $in['value'] : '')) {
+        $known = array_map('strval', array_keys((array) $field->getChoices()));
+        foreach ((array) $val_ as $one)
+            if ($one !== '' && !in_array((string) $one, $known, true))
+                app_json(array('error' => 'invalid', 'message' => __('Invalid selection')), 422);
+    }
+    $probe = $field->getEditForm();
+    $name = $probe->getField('field')->getFormName();
+    $cname = $probe->getField('comments')->getFormName();
+    $val = isset($in['value']) ? $in['value'] : '';
+    $src = array($cname => isset($in['comments']) && trim($in['comments']) !== '' ? '<p>' . nl2br(Format::htmlchars(trim($in['comments']))) . '</p>' : '');
+    if ($kind === 'bool')
+        $src[$name] = $val ? array($field->get('id')) : array();
+    elseif ($kind === 'choice' && $field->get('id') && !is_array($val) && $val === '')
+        $src[$name] = '';
+    else
+        $src[$name] = $val;
+    $form = $field->getEditForm($src);
+    $errors = array();
+    if (!$form->isValid() || !$ticket->updateField($form, $errors)) {
+        $form->addErrors($errors);
+        $msg = !empty($errors['field']) ? $errors['field'] : __('Unable to update field');
+        foreach ($form->errors() as $e) { $msg = is_array($e) ? reset($e) : $e; break; }
+        app_json(array('error' => 'invalid', 'message' => (string) $msg), 422);
+    }
+    app_json(array('ok' => true));
+}
+
+// ---- people and relations: requester, collaborators, banned e-mail, overdue flag, merged/linked tickets, tasks
+function app_ticket_row($t, $extra = array()) {
+    $subject = '';
+    if (is_array($t)) { $id = (int) $t[0]; $number = (string) $t[1]; $subject = (string) $t[6]; $user = (string) $t[7]; }
+    else { $id = (int) $t->getId(); $number = (string) $t->getNumber(); $subject = (string) $t->getSubject(); $user = ''; }
+    return array_merge(array('id' => $id, 'number' => $number, 'subject' => $subject, 'user' => $user), $extra);
+}
+
+function app_relations($ticket) {
+    global $thisstaff;
+    $role = $ticket->getRole($thisstaff);
+    $dept = $ticket->getDept();
+    $has = function ($p) use ($role) { return (bool) ($role && $role->hasPerm($p)); };
+
+    $collabs = array();
+    if (($thread = $ticket->getThread()) && $ticket->getId() == $thread->getObjectId())
+        foreach ($thread->getCollaborators() as $c)
+            $collabs[] = array('id' => (int) $c->getId(), 'name' => (string) $c->getName(), 'email' => (string) $c->getEmail(), 'active' => (bool) $c->isActive());
+
+    $family = array('type' => $ticket->isMerged() ? $ticket->getMergeType() : null, 'parent' => null, 'children' => array());
+    if ($ticket->isChild() && ($p = Ticket::lookup($ticket->getPid())))
+        $family['parent'] = app_ticket_row($p, array('type' => $p->getMergeType()));
+    if ($ticket->isParent())
+        foreach ($ticket->getChildren() as $ch)
+            $family['children'][] = app_ticket_row($ch, array('type' => $ticket->getMergeType()));
+
+    $tasks = array();
+    foreach ($ticket->tasks as $tm)
+        if (($task = Task::lookup($tm->getId())))
+            $tasks[] = array('id' => (int) $task->getId(), 'number' => (string) $task->getNumber(), 'title' => (string) $task->getTitle(),
+                'open' => (bool) $task->isOpen(), 'assignee' => ($a = $task->getAssigned()) ? (string) $a : null,
+                'url' => 'tasks.php?id=' . $task->getId());
+
+    $email = $ticket->getEmail();
+    return array(
+        'collaborators' => $collabs,
+        'family' => $family,
+        'tasks' => $tasks,
+        'banned' => (bool) ($email && BanList::includes($email)),
+        'can' => array(
+            'edit' => $has(Ticket::PERM_EDIT),
+            'merge' => $has(Ticket::PERM_MERGE),
+            'link' => $has(Ticket::PERM_LINK),
+            'ban' => (bool) $thisstaff->hasPerm(Email::PERM_BANLIST),
+            'overdue' => (bool) ($dept && $dept->isManager($thisstaff)),
+        ),
+    );
+}
+
+if ($route === 'relations') {
+    $ticket = app_find_ticket(isset($_GET['id']) ? $_GET['id'] : 0);
+    app_json(app_relations($ticket));
+}
+
+if ($route === 'people') {
+    // requester change, collaborators, banlist, overdue flag
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $ticket = app_find_ticket(isset($in['id']) ? $in['id'] : 0);
+    $role = $ticket->getRole($thisstaff);
+    $op = isset($in['op']) ? (string) $in['op'] : '';
+    $denied = function ($msg) { app_json(array('error' => 'perm', 'message' => $msg), 403); };
+    $fail = function ($msg) { app_json(array('error' => 'invalid', 'message' => $msg), 422); };
+    $user = (!empty($in['userId'])) ? User::lookup((int) $in['userId']) : null;
+    $errors = array();
+
+    switch ($op) {
+    case 'owner':
+        if (!$role || !$role->hasPerm(Ticket::PERM_EDIT)) $denied(__('Permission Denied. You are not allowed to edit tickets'));
+        if (!$user) $fail(__('Unknown user selected'));
+        if (!$ticket->changeOwner($user)) $fail(sprintf('%s %s', __('Unable to change ticket ownership.'), __('Please try again!')));
+        break;
+    case 'addcc':
+        if (!$role || !$role->hasPerm(Ticket::PERM_EDIT)) $denied(__('Permission Denied. You are not allowed to add collaborators'));
+        if (!$user) $fail(__('Unknown user selected'));
+        if (!($c = $ticket->addCollaborator($user, array(), $errors))) $fail(!empty($errors['err']) ? $errors['err'] : sprintf('%s %s', __('Unable to add collaborator.'), __('Please try again!')));
+        $c->setFlag(Collaborator::FLAG_CC, true);
+        $c->save();
+        break;
+    case 'delcc':
+        if (!$role || !$role->hasPerm(Ticket::PERM_EDIT)) $denied(__('Permission Denied. You are not allowed to add collaborators'));
+        $ticket->updateCollaborators(array('del' => array((int) (isset($in['collabId']) ? $in['collabId'] : 0))), $errors);
+        break;
+    case 'ban':
+        if (!$thisstaff->hasPerm(Email::PERM_BANLIST)) $denied(__('Permission Denied. You are not allowed to ban emails'));
+        if (BanList::includes($ticket->getEmail())) $fail(__('Email already in banlist'));
+        if (!Banlist::add($ticket->getEmail(), $thisstaff->getName())) $fail(__('Unable to add the email to banlist'));
+        break;
+    case 'unban':
+        if (!$thisstaff->hasPerm(Email::PERM_BANLIST)) $denied(__('Permission Denied. You are not allowed to remove emails from banlist.'));
+        if (!Banlist::remove($ticket->getEmail())) $fail(__('Email is not in the banlist'));
+        break;
+    case 'overdue':
+        $dept = $ticket->getDept();
+        if (!$dept || !$dept->isManager($thisstaff)) $denied(__('Permission Denied. You are not allowed to flag tickets overdue'));
+        if (!$ticket->markOverdue()) $fail(sprintf('%s %s', __('Problems marking the the ticket overdue.'), __('Please try again!')));
+        $ticket->logActivity(__('Ticket Marked Overdue'), sprintf(__('Ticket flagged as overdue by %s'), $thisstaff->getName()));
+        break;
+    default:
+        $fail(__('You must select action to perform'));
+    }
+    $ticket = Ticket::lookup($ticket->getId());
+    app_json(array('ok' => true, 'ticket' => app_ticket_state($ticket)) + app_relations($ticket));
+}
+
+if ($route === 'merge') {
+    // merge or link other tickets (by number) with this one, as the classic dialog does
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $ticket = app_find_ticket(isset($in['id']) ? $in['id'] : 0);
+    $mode = isset($in['mode']) ? (string) $in['mode'] : '';
+    $numbers = array();
+    foreach ((array) (isset($in['numbers']) ? $in['numbers'] : array()) as $n)
+        if (trim((string) $n) !== '') $numbers[] = trim((string) $n);
+
+    if ($mode === 'unlink') {
+        if (!$ticket->checkStaffUnlinkPerm($thisstaff))
+            app_json(array('error' => 'perm', 'message' => __('Permission denied')), 403);
+        if (!Ticket::unlinkAuthorized(array($ticket->getId()), $thisstaff))
+            app_json(array('error' => 'invalid', 'message' => __('Unable to manage ticket')), 422);
+        app_json(array('ok' => true) + app_relations(Ticket::lookup($ticket->getId())));
+    }
+    if (!in_array($mode, array('combine', 'separate', 'link'), true) || !$numbers)
+        app_json(array('error' => 'invalid', 'message' => __('Select at least one ticket')), 422);
+
+    $opts = array(
+        'tids' => array_merge(array($ticket->getNumber()), $numbers),
+        'title' => $mode === 'link' ? 'link' : 'merge',
+        'combine' => $mode === 'link' ? '2' : ($mode === 'combine' ? '1' : '0'),
+        'participants' => !empty($in['participants']) ? 'all' : 'parent',
+    );
+    if (!empty($in['closeChildren'])) {
+        $opts['childStatusId'] = (int) $in['closeChildren'];
+    }
+    if (!Ticket::merge($opts))
+        app_json(array('error' => 'invalid', 'message' => __('Unable to manage ticket')), 422);
+    app_json(array('ok' => true) + app_relations(Ticket::lookup($ticket->getId())));
+}
+
 if ($route === 'createopts') {
     if (!$thisstaff->hasPerm(Ticket::PERM_CREATE, false))
         app_json(array('error' => 'perm', 'message' => __('You do not have permission to create tickets')), 403);

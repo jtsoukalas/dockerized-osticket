@@ -2572,7 +2572,7 @@ class CollaboratorEvent extends ThreadEvent {
                         break;
                     }
                 }
-                $collabs[] = Format::htmlchars($U ? $U->getName() : (@$c['name'] ?: $c));
+                $collabs[] = Format::htmlchars($U ? $U->getName() : ((is_array($c) && !empty($c['name'])) ? $c['name'] : (is_array($c) ? '' : $c)));
             }
             if (isset($data['former_project_head'])) {
                 $project = Format::htmlchars(@$data['project_name'] ?: __('Unknown'));
@@ -2599,7 +2599,7 @@ class CollaboratorEvent extends ThreadEvent {
                         }
                     }
                     $c = sprintf("%s %s",
-                        Format::htmlchars($U ? $U->getName() : (@$c['name'] ?: $c)),
+                        Format::htmlchars($U ? $U->getName() : ((is_array($c) && !empty($c['name'])) ? $c['name'] : (is_array($c) ? '' : $c))),
                         $c['src'] ? sprintf(__('via %s'
                             /* e.g. "Added collab "Me <me@company.me>" via Email (to)" */
                             ), $c['src']) : ''

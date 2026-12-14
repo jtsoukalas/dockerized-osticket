@@ -156,6 +156,16 @@ export type BulkResult = { ok: boolean; done: number; failed: { id: number; numb
 export const bulkChange = (csrf: string, ids: number[], field: 'status' | 'assignee', value: string) =>
   send<BulkResult>('bulk', csrf, { ids, field, value })
 
+export type FieldInfo = {
+  key: string; label: string; kind: 'text' | 'memo' | 'bool' | 'choice' | 'date' | 'file' | 'other'
+  multi: boolean; choices: { key: string; name: string }[]
+  value: string | boolean | string[] | null; display: string; required: boolean; editable: boolean
+}
+export type FieldsData = { head: FieldInfo[]; core: FieldInfo[]; forms: { title: string; fields: FieldInfo[] }[] }
+export const fetchFields = (id: number) => get<FieldsData>({ r: 'fields', id })
+export const saveField = (csrf: string, id: number, field: string, value: unknown, comments = '') =>
+  send<{ ok: boolean }>('field', csrf, { id, field, value, comments })
+
 export const fetchDepts = () => get<{ depts: { id: number; name: string }[] }>({ r: 'depts' }).then((d) => d.depts)
 export type ActPayload = { id: number; action: 'transfer' | 'answered' | 'unanswered' | 'delete'; deptId?: number; comments?: string; refer?: boolean }
 export const actOnTicket = (csrf: string, payload: ActPayload) =>
@@ -175,6 +185,21 @@ export type CreateOptions = {
   csrf: string
 }
 export const fetchCreateOptions = () => get<CreateOptions>({ r: 'createopts' })
+export type TicketRow = { id: number; number: string; subject: string; user: string; type: string }
+export type Relations = {
+  collaborators: { id: number; name: string; email: string; active: boolean }[]
+  family: { type: string | null; parent: TicketRow | null; children: TicketRow[] }
+  tasks: { id: number; number: string; title: string; open: boolean; assignee: string | null; url: string }[]
+  banned: boolean
+  can: { edit: boolean; merge: boolean; link: boolean; ban: boolean; overdue: boolean }
+}
+export const fetchRelations = (id: number) => get<Relations>({ r: 'relations', id })
+export type PeopleOp = 'owner' | 'addcc' | 'delcc' | 'ban' | 'unban' | 'overdue'
+export const changePeople = (csrf: string, id: number, op: PeopleOp, extra: { userId?: number; collabId?: number } = {}) =>
+  send<{ ticket: TicketState } & Relations>('people', csrf, { id, op, ...extra })
+export const mergeTickets = (csrf: string, id: number, mode: 'combine' | 'separate' | 'link' | 'unlink', numbers: string[] = [], participants = false) =>
+  send<Relations>('merge', csrf, { id, mode, numbers, participants })
+
 export const findUsers = (q: string) => get<{ users: { id: number; name: string; email: string }[] }>({ r: 'users', q }).then((d) => d.users)
 export type CreatePayload = {
   uid?: number; email: string; name: string; topicId: number; deptId?: number; priority: number; source: string

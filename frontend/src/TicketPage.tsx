@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { AuthError, announceChange, changeTicket, fetchOptions, fetchTicket, type Entry, type Options, type Ticket } from './api'
+import { AuthError, announceChange, changeTicket, fetchFields, fetchOptions, fetchTicket, saveField, type FieldInfo, type FieldsData, type Entry, type Options, type Ticket } from './api'
 import Actions from './Actions'
+import Relations from './Relations'
 import Composer, { size } from './Composer'
 import { t } from './i18n'
 
-const CLASSIC = '/scp/tickets.php'
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   if (children === null || children === undefined || children === '') return null
@@ -107,10 +107,115 @@ function Controls({ tk, onChange }: { tk: Ticket; onChange: (patch: Partial<Tick
   )
 }
 
+
+// one ticket field: shows the value, and an editor when the agent may change it
+function EditableField({ tk, f, onSaved }: { tk: Ticket; f: FieldInfo; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false)
+  const [val, setVal] = useState<string | boolean | string[]>('')
+  const [why, setWhy] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  function start() {
+    setVal(f.value ?? (f.kind === 'bool' ? false : f.multi ? [] : ''))
+    setWhy('')
+    setError('')
+    setEditing(true)
+  }
+
+  async function save() {
+    setBusy(true)
+    setError('')
+    try {
+      await saveField(tk.csrf, tk.id, f.key, val, why)
+      setEditing(false)
+      announceChange()
+      onSaved()
+    } catch (e) {
+      if (e instanceof AuthError) location.href = '/scp/login.php'
+      else setError(e instanceof Error ? e.message : t('Something went wrong'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const shown = f.display || '—'
+  if (!editing) {
+    return (
+      <div className="field">
+        <dt>{f.label}{f.required && <b className="req" title={t('Required')}> *</b>}</dt>
+        <dd className={f.display ? '' : 'faded'}>
+          {shown}
+          {f.editable && <button className="link-btn" onClick={start} aria-label={`${t('Edit')}: ${f.label}`} title={t('Edit')}>✎</button>}
+        </dd>
+      </div>
+    )
+  }
+  return (
+    <div className="field editing">
+      <dt>{f.label}</dt>
+      <dd>
+        {f.kind === 'memo' && <textarea rows={3} value={String(val)} onChange={(e) => setVal(e.target.value)} />}
+        {f.kind === 'text' && <input type="text" value={String(val)} onChange={(e) => setVal(e.target.value)} />}
+        {f.kind === 'date' && <input type="datetime-local" value={String(val).replace(' ', 'T')} onChange={(e) => setVal(e.target.value.replace('T', ' '))} />}
+        {f.kind === 'bool' && <label className="inline"><input type="checkbox" checked={Boolean(val)} onChange={(e) => setVal(e.target.checked)} /> {t('Yes')}</label>}
+        {f.kind === 'choice' && !f.multi && (
+          <select value={String(val)} onChange={(e) => setVal(e.target.value)}>
+            <option value="">—</option>
+            {f.choices.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+          </select>
+        )}
+        {f.kind === 'choice' && f.multi && (
+          <select multiple value={val as string[]} onChange={(e) => setVal(Array.from(e.target.selectedOptions, (o) => o.value))}>
+            {f.choices.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+          </select>
+        )}
+        <input type="text" className="why" placeholder={t('Optional reason for the update')} value={why} onChange={(e) => setWhy(e.target.value)} />
+        {error && <div className="state err" role="alert">{error}</div>}
+        <div className="row">
+          <button className="send" disabled={busy} onClick={save}>{t('Save')}</button>
+          <button className="btn" disabled={busy} onClick={() => setEditing(false)}>{t('Cancel')}</button>
+        </div>
+      </dd>
+    </div>
+  )
+}
+
+// every field of the ticket: the built-in ones and the custom form fields, with inline editing
+function Fields({ tk, tick, onSaved }: { tk: Ticket; tick: number; onSaved: () => void }) {
+  const [data, setData] = useState<FieldsData | null>(null)
+  useEffect(() => {
+    let live = true
+    fetchFields(tk.id).then((d) => live && setData(d)).catch(() => {})
+    return () => { live = false }
+  }, [tk.id, tick])
+  if (!data) return null
+  const core = data.core.filter((f) => f.editable || f.display)
+  return (
+    <>
+      {data.head.some((f) => f.editable) && (
+        <dl className="fields">
+          {data.head.filter((f) => f.editable).map((f) => <EditableField key={f.key + tick} tk={tk} f={f} onSaved={onSaved} />)}
+        </dl>
+      )}
+      <dl className="fields">
+        {core.map((f) => <EditableField key={f.key + tick} tk={tk} f={f} onSaved={onSaved} />)}
+      </dl>
+      {data.forms.map((form) => (
+        <div key={form.title} className="formblock">
+          <h3>{form.title}</h3>
+          <dl className="fields">{form.fields.map((f) => <EditableField key={f.key + tick} tk={tk} f={f} onSaved={onSaved} />)}</dl>
+        </div>
+      ))}
+    </>
+  )
+}
+
 export default function TicketPage({ id, embedded = false }: { id: number; embedded?: boolean }) {
   const [tk, setT] = useState<Ticket | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<Record<number, boolean>>({})
+  const [tick, setTick] = useState(0)
 
   const entries = (d: Ticket) => d.thread.filter((e) => e.type !== 'event')
 
@@ -172,22 +277,20 @@ export default function TicketPage({ id, embedded = false }: { id: number; embed
               {tk.status && <span className={`badge ${tk.state ?? ''}`}>{tk.status}</span>}
               {tk.overdue && <span className="badge overdue">{t('Overdue')}</span>}
               <Actions tk={tk} onChange={(patch) => setT({ ...tk, ...patch })} />
-              <a className="btn" href={`${CLASSIC}?id=${tk.id}`}>{t('Open in classic view')}</a>
             </div>
           </section>
 
           <aside className="details">
             <Controls tk={tk} onChange={(patch) => setT({ ...tk, ...patch })} />
             <dl>
-              <Field label={t('Priority')}>{tk.priority}</Field>
               <Field label={t('Department')}>{tk.department}</Field>
-              <Field label={t('Help topic')}>{tk.helpTopic}</Field>
-              <Field label={t('Source')}>{tk.source}</Field>
               <Field label={t('Created')}>{tk.created}</Field>
               <Field label={t('Last updated')}>{tk.updated}</Field>
-              <Field label={t('Due')}>{tk.due}</Field>
             </dl>
+            <Fields tk={tk} tick={tick} onSaved={() => { setTick((n) => n + 1); window.dispatchEvent(new Event('st-changed')) }} />
           </aside>
+
+          <Relations tk={tk} tick={tick} onTicket={(patch) => setT((old) => old && ({ ...old, ...patch }))} onChanged={() => setTick((n) => n + 1)} />
 
           <section className="thread">
             <div className="foldbar">
@@ -206,7 +309,6 @@ export default function TicketPage({ id, embedded = false }: { id: number; embed
                 setOpen({ ...open, [e.id]: true })
               }}
             />
-            <div className="replynote"><a href={`${CLASSIC}?id=${tk.id}`}>{t('Other ticket actions are in the classic view')}</a></div>
           </section>
         </>
       )}

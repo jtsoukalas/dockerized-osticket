@@ -299,3 +299,34 @@ button { font: inherit; color: inherit; }
 .pic { flex: none; border-radius: 50%; object-fit: cover; background: var(--border); }
 .pic.ini { display: inline-grid; place-items: center; font-weight: 700; color: var(--muted); }
 .event .pic { margin-left: -2px; }
+
+/* ticket fields: inline editing */
+.fields { margin: 10px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 24px; }
+.formblock h3 { margin: 14px 0 0; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.field .faded { color: var(--muted); }
+.field .req { color: #e5484d; }
+.link-btn { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 6px; font-size: 13px; }
+.link-btn:hover { color: var(--primary); }
+.field.editing { grid-column: 1 / -1; }
+.field.editing dd { display: grid; gap: 8px; max-width: 520px; }
+.field.editing input[type=text], .field.editing input[type=datetime-local], .field.editing select, .field.editing textarea { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px 8px; width: 100%; box-sizing: border-box; }
+.field.editing .row { display: flex; gap: 8px; }
+.field.editing .inline { display: flex; align-items: center; gap: 6px; }
+
+/* people and related items */
+.relations { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); margin: 0 0 16px; }
+.relhead { width: 100%; text-align: left; background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; padding: 12px 16px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.relhead .count { background: var(--line); color: var(--muted); border-radius: 10px; padding: 0 8px; font-size: 12px; }
+.relbody { padding: 0 16px 14px; }
+.relbody h3 { margin: 14px 0 6px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.relbody p { margin: 4px 0; }
+.rellist { list-style: none; margin: 0 0 8px; padding: 0; }
+.rellist li { padding: 5px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.relbody .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.muted { color: var(--muted); }
+.dialog .hits { list-style: none; margin: 0 0 10px; padding: 0; max-height: 220px; overflow: auto; }
+.dialog .hits button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 6px; color: var(--text); font: inherit; cursor: pointer; }
+.dialog .hits button:hover { background: var(--hover); }
+.dialog .hits small { color: var(--muted); margin-left: 6px; }
+.dfield input { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 9px; width: 100%; box-sizing: border-box; }
+.dcheck { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; }

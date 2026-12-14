@@ -4,7 +4,7 @@ import { t } from './i18n'
 
 const CLASSIC = '/scp/tickets.php'
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', key)
@@ -77,7 +77,7 @@ export default function Actions({ tk, onChange }: { tk: Ticket; onChange: (patch
             : <button role="menuitem" onClick={() => { setMenu(false); run({ action: 'answered' }) }}>{t('Mark as answered')}</button>)}
           <a role="menuitem" href={`${CLASSIC}?id=${tk.id}&a=print`} target="_blank" rel="noopener">{t('Print')}</a>
           <a role="menuitem" href={`${CLASSIC}?id=${tk.id}&a=print&notes=1&events=0`} target="_blank" rel="noopener">{t('Print with internal notes')}</a>
-          <a role="menuitem" href={`${CLASSIC}?id=${tk.id}`}>{t('More actions in the classic view')}</a>
+          <a role="menuitem" href={`${CLASSIC}?id=${tk.id}&a=zip&notes=1`} target="_blank" rel="noopener">{t('Download as ZIP')}</a>
           {can.delete && <button role="menuitem" className="danger" onClick={() => { setMenu(false); setError(''); setDialog('delete') }}>{t('Delete Ticket')}…</button>}
         </div>
       )}
