@@ -187,7 +187,7 @@ sudo ./migrate-to-docker.sh --unfreeze                    # rollback: put the ol
 sudo ./migrate-to-docker.sh --cleanup                     # remove the Docker copy (never the backups)
 ```
 
-- **Needs:** this fork at the same version as the repository (otherwise update first with `manual-update.sh`; a move and an upgrade must not happen together), Docker with the Compose plugin (checked, never installed), the `mysql`/`mysqldump` client, and free disk for the backup.
+- **Needs:** this fork at the same version as the repository (otherwise update first with `manual-update.sh`; a move and an upgrade must not happen together), Docker with the Compose plugin (`--start` offers to install it from Docker's official repository on Debian/Ubuntu and RHEL/Fedora, after asking; `--check` only reports), the `mysql`/`mysqldump` client, and free disk for the backup.
 - **Backup first:** database dump, the whole web root and `ost-config.php` go to `~/osticket-migrate-<date>` (mode `0700`). Backups are never deleted.
 - **Keeps** `SECRET_SALT` and the table prefix. New random database passwords go into `migrate.env` (mode `0600`, not shown). Attachments (database-stored ones are counted, folder copies are compared by file count and size), images, extra plugin files and language packs are carried over.
 - **Safe by default:** the copy listens on `127.0.0.1` only (look at it through an SSH tunnel) and starts **without the cron daemon**. It uses its own compose file (`docker-compose.migrate.yml`), so an existing Docker setup is not touched.

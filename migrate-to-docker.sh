@@ -154,6 +154,62 @@ pick_port() {
 }
 rand() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c "${1:-32}"; }
 
+# ------------------------------------------------- installing Docker ----
+docker_ready() { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; }
+
+# Install Docker Engine + Compose + Buildx from Docker's official repository (Debian/Ubuntu and RHEL families).
+install_docker() {
+    [ -r /etc/os-release ] || { bad "Cannot detect the operating system (/etc/os-release)."; return 1; }
+    local ID="" ID_LIKE="" VERSION_CODENAME="" UBUNTU_CODENAME="" fam="" dist=""
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    case " $ID $ID_LIKE " in
+        *" ubuntu "*) fam=apt; dist=ubuntu ;;
+        *" debian "*) fam=apt; dist=debian ;;
+        *" fedora "*) fam=rpm; dist=fedora ;;
+        *" rhel "*|*" centos "*) fam=rpm; dist=centos; [ "$ID" = rhel ] && dist=rhel ;;
+    esac
+    [ -n "$fam" ] || { bad "Automatic Docker install supports Debian/Ubuntu and RHEL/Fedora families only (this is '$ID'). Install it from https://docs.docker.com/engine/install/"; return 1; }
+    local pkgs="docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin"
+    if [ "$fam" = apt ]; then
+        local codename=${VERSION_CODENAME:-}
+        [ "$dist" = ubuntu ] && [ -n "$UBUNTU_CODENAME" ] && codename=$UBUNTU_CODENAME
+        [ -n "$codename" ] || { bad "Cannot detect the distribution codename."; return 1; }
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq && apt-get install -y -qq ca-certificates curl >/dev/null || { bad "apt could not install ca-certificates/curl"; return 1; }
+        install -m 0755 -d /etc/apt/keyrings
+        curl -fsSL "https://download.docker.com/linux/$dist/gpg" -o /etc/apt/keyrings/docker.asc || { bad "Could not download Docker's signing key"; return 1; }
+        chmod a+r /etc/apt/keyrings/docker.asc
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/$dist $codename stable" > /etc/apt/sources.list.d/docker.list
+        apt-get update -qq && apt-get install -y -qq $pkgs >/dev/null || { bad "apt could not install Docker"; return 1; }
+    else
+        local mgr; mgr=$(command -v dnf || command -v yum || true)
+        [ -n "$mgr" ] || { bad "dnf/yum not found"; return 1; }
+        cat > /etc/yum.repos.d/docker-ce.repo <<REPO
+[docker-ce-stable]
+name=Docker CE Stable
+baseurl=https://download.docker.com/linux/$dist/\$releasever/\$basearch/stable
+enabled=1
+gpgcheck=1
+gpgkey=https://download.docker.com/linux/$dist/gpg
+REPO
+        "$mgr" install -y -q $pkgs >/dev/null || { bad "$mgr could not install Docker"; return 1; }
+    fi
+    systemctl enable --now docker >/dev/null 2>&1 || service docker start >/dev/null 2>&1 || true
+    local i; for i in 1 2 3 4 5 6 7 8 9 10; do docker info >/dev/null 2>&1 && break; sleep 2; done
+    docker_ready || { bad "Docker was installed but is not working (check: systemctl status docker)"; return 1; }
+    ok "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null) with Compose $(docker compose version --short 2>/dev/null) installed from Docker's official repository"
+}
+
+ensure_docker() {
+    docker_ready && return 0
+    head1 "Docker is missing or not working"
+    echo "  This can install Docker Engine, Compose and Buildx from Docker's official package repository"
+    echo "  (adds the repository and its signing key, installs packages, starts the docker service)."
+    confirm "Install Docker now?" || { echo "Stopped. Install Docker yourself (https://docs.docker.com/engine/install/) and run this again."; exit 1; }
+    install_docker || exit 1
+}
+
 # ----------------------------------------------------------------- checks ----
 pack_version() {
     command -v php >/dev/null 2>&1 || { echo -1; return; }
@@ -234,9 +290,9 @@ preflight() {
 
     head1 "4. This machine"
     if ! command -v docker >/dev/null 2>&1; then
-        bad "Docker is not installed. This script never installs it. See https://docs.docker.com/engine/install/ (then re-run)."
-    elif ! docker info >/dev/null 2>&1; then bad "The Docker daemon is not running or not reachable for root."
-    elif ! docker compose version >/dev/null 2>&1; then bad "The Docker Compose v2 plugin is missing ('docker compose version' fails)."
+        bad "Docker is not installed. --start can install it for you (after asking), or see https://docs.docker.com/engine/install/"
+    elif ! docker info >/dev/null 2>&1; then bad "The Docker daemon is not running or not reachable for root (--start offers to install/repair it)."
+    elif ! docker compose version >/dev/null 2>&1; then bad "The Docker Compose v2 plugin is missing (--start can install it)."
     else ok "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null), $(docker compose version --short 2>/dev/null)"; fi
     for c in openssl gzip tar curl; do command -v $c >/dev/null 2>&1 || bad "'$c' is required"; done
     local need=$(( (DB_MB + $(du -sm "$WEB_ROOT" 2>/dev/null | cut -f1) ) * 3 + 2048 ))
@@ -461,6 +517,7 @@ do_start() {
     fi
     [ -z "$WEB_ROOT" ] && WEB_ROOT=$(state_get WEB_ROOT)
     choose_web_root
+    ensure_docker
     preflight
     report || exit 1
     echo ""; confirm "Back up the old site and build the Docker copy next to it?" || { echo "Stopped. Nothing was changed."; exit 0; }
