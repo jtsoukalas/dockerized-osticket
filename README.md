@@ -173,6 +173,30 @@ docker compose up -d --build
 - This repository includes osTicket code and is subject to the upstream license. See the top-level `LICENSE` file for repository licensing.
 
 
+### Moving a bare-metal install to Docker
+
+`migrate-to-docker.sh` builds a Docker copy of your running non-Docker site next to it, checks that the copy
+matches, and prints a copy-paste cutover and rollback checklist. The old site keeps running and nothing is
+switched over automatically. Run it as root on the server, from a `git pull`ed clone of this repository:
+
+```bash
+sudo ./migrate-to-docker.sh --check /var/www/osTicket     # read-only report (the default)
+sudo ./migrate-to-docker.sh --start                       # backup, build, import, verify
+sudo ./migrate-to-docker.sh --final-sync                  # freeze the old site, copy the latest data, verify, print the checklist
+sudo ./migrate-to-docker.sh --unfreeze                    # rollback: put the old site back online
+sudo ./migrate-to-docker.sh --cleanup                     # remove the Docker copy (never the backups)
+```
+
+- **Needs:** this fork at the same version as the repository (otherwise update first with `manual-update.sh`; a move and an upgrade must not happen together), Docker with the Compose plugin (checked, never installed), the `mysql`/`mysqldump` client, and free disk for the backup.
+- **Backup first:** database dump, the whole web root and `ost-config.php` go to `~/osticket-migrate-<date>` (mode `0700`). Backups are never deleted.
+- **Keeps** `SECRET_SALT` and the table prefix. New random database passwords go into `migrate.env` (mode `0600`, not shown). Attachments (database-stored ones are counted, folder copies are compared by file count and size), images, extra plugin files and language packs are carried over.
+- **Safe by default:** the copy listens on `127.0.0.1` only (look at it through an SSH tunnel) and starts **without the cron daemon**. It uses its own compose file (`docker-compose.migrate.yml`), so an existing Docker setup is not touched.
+- **Verification:** version, row counts (tickets, threads, entries, users, staff, organizations, files, attachments, tasks, config), schema signature, attachment files, login page, security headers, PHP errors, published ports. Any difference means "do not cut over" and a non-zero exit code.
+- **`--final-sync`** puts the old site offline for end users (`isonline=0`), dumps again, re-imports, re-copies attachments and verifies again. `--unfreeze` restores the previous setting.
+- If a run stops half-way, `--cleanup` and start again; the old install is only ever changed by `--final-sync`.
+
+**Known limitations: you move these yourself** (the check lists what it finds): the reverse proxy / virtual host and TLS, cron jobs and mail piping (the old ones keep running on the old site), the SSO provider's redirect URIs (the Keycloak/OAuth2 plugin settings are in the database and are copied), the server's own `php.ini`, monitoring and backups. Mail fetching and alerts are still switched on inside the copy (it has the same settings as the old site), so look at it but do not work in it. Not supported (the check refuses): stock osTicket without this fork, an active storage plugin other than the file-system one, MariaDB-only collations (`uca1400`).
+
 ## Update notice
 
 Administrators see a "new version available" pop-up when GitHub has a newer release of this build than `osTicket/upload/include/fork-version.txt` (notify only; nothing is installed). Switch it off under Settings → System → Updates. **To ship a release:** change the number in `fork-version.txt` (e.g. `2.1.0`), commit and push to `v2`. The `Release` GitHub Action then publishes release `v2.1.0` with notes generated from the commits and a zip of `osTicket/upload` attached (see `.github/workflows/release.yml`). Use a version like `2.1.0-beta.1` for a pre-release, which the update notice ignores.
