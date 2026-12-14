@@ -7,7 +7,7 @@
 # time; the Docker copy runs next to it on 127.0.0.1 only. Nothing is switched
 # over automatically.
 #
-#   ./migrate-to-docker.sh [--check] [WEB_ROOT]      read-only report (default)
+#   ./migrate-to-docker.sh [--check] [WEB_ROOT]      report (default); read-only, except it asks first whether to install a missing Docker
 #   ./migrate-to-docker.sh --start [WEB_ROOT]        backup, build, import, verify
 #   ./migrate-to-docker.sh --final-sync              freeze the old site, copy the latest data, verify
 #   ./migrate-to-docker.sh --unfreeze                put the old site back online (rollback)
@@ -290,9 +290,9 @@ preflight() {
 
     head1 "4. This machine"
     if ! command -v docker >/dev/null 2>&1; then
-        bad "Docker is not installed. --start can install it for you (after asking), or see https://docs.docker.com/engine/install/"
-    elif ! docker info >/dev/null 2>&1; then bad "The Docker daemon is not running or not reachable for root (--start offers to install/repair it)."
-    elif ! docker compose version >/dev/null 2>&1; then bad "The Docker Compose v2 plugin is missing (--start can install it)."
+        bad "Docker is not installed. it can be installed for you (you are asked first), or see https://docs.docker.com/engine/install/"
+    elif ! docker info >/dev/null 2>&1; then bad "The Docker daemon is not running or not reachable for root (you are asked first when running --check or --start)."
+    elif ! docker compose version >/dev/null 2>&1; then bad "The Docker Compose v2 plugin is missing (you are asked first when running --check or --start)."
     else ok "Docker $(docker version --format '{{.Server.Version}}' 2>/dev/null), $(docker compose version --short 2>/dev/null)"; fi
     for c in openssl gzip tar curl; do command -v $c >/dev/null 2>&1 || bad "'$c' is required"; done
     local need=$(( (DB_MB + $(du -sm "$WEB_ROOT" 2>/dev/null | cut -f1) ) * 3 + 2048 ))
@@ -632,7 +632,7 @@ do_cleanup() {
 }
 
 case "$MODE" in
-    check)    choose_web_root; preflight; report; exit $? ;;
+    check)    choose_web_root; ensure_docker; preflight; report; exit $? ;;
     start)    do_start ;;
     final)    do_final ;;
     unfreeze) do_unfreeze ;;

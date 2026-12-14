@@ -180,14 +180,14 @@ matches, and prints a copy-paste cutover and rollback checklist. The old site ke
 switched over automatically. Run it as root on the server, from a `git pull`ed clone of this repository:
 
 ```bash
-sudo ./migrate-to-docker.sh --check /var/www/osTicket     # read-only report (the default)
+sudo ./migrate-to-docker.sh --check /var/www/osTicket     # report (the default); read-only apart from asking whether to install a missing Docker
 sudo ./migrate-to-docker.sh --start                       # backup, build, import, verify
 sudo ./migrate-to-docker.sh --final-sync                  # freeze the old site, copy the latest data, verify, print the checklist
 sudo ./migrate-to-docker.sh --unfreeze                    # rollback: put the old site back online
 sudo ./migrate-to-docker.sh --cleanup                     # remove the Docker copy (never the backups)
 ```
 
-- **Needs:** this fork at the same version as the repository (otherwise update first with `manual-update.sh`; a move and an upgrade must not happen together), Docker with the Compose plugin (`--start` offers to install it from Docker's official repository on Debian/Ubuntu and RHEL/Fedora, after asking; `--check` only reports), the `mysql`/`mysqldump` client, and free disk for the backup.
+- **Needs:** this fork at the same version as the repository (otherwise update first with `manual-update.sh`; a move and an upgrade must not happen together), Docker with the Compose plugin (if it is missing, `--check` and `--start` ask whether to install it from Docker's official repository on Debian/Ubuntu and RHEL/Fedora), the `mysql`/`mysqldump` client, and free disk for the backup.
 - **Backup first:** database dump, the whole web root and `ost-config.php` go to `~/osticket-migrate-<date>` (mode `0700`). Backups are never deleted.
 - **Keeps** `SECRET_SALT` and the table prefix. New random database passwords go into `migrate.env` (mode `0600`, not shown). Attachments (database-stored ones are counted, folder copies are compared by file count and size), images, extra plugin files and language packs are carried over.
 - **Safe by default:** the copy listens on `127.0.0.1` only (look at it through an SSH tunnel) and starts **without the cron daemon**. It uses its own compose file (`docker-compose.migrate.yml`), so an existing Docker setup is not touched.
