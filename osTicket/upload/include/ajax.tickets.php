@@ -1856,26 +1856,6 @@ class TicketsAjaxAPI extends AjaxController {
         include(STAFFINC_DIR . 'templates/ticket-status.tmpl.php');
     }
 
-    function tasks($tid) {
-        global $thisstaff;
-
-        if (!($ticket=Ticket::lookup($tid))
-                || !$ticket->checkStaffPerm($thisstaff))
-            Http::response(404, 'Unknown ticket');
-
-         include STAFFINC_DIR . 'ticket-tasks.inc.php';
-    }
-
-    function relations($tid) {
-        global $thisstaff;
-
-        if (!($ticket=Ticket::lookup($tid))
-                || !$ticket->checkStaffPerm($thisstaff))
-            Http::response(404, 'Unknown ticket');
-
-         include STAFFINC_DIR . 'ticket-relations.inc.php';
-    }
-
     function addTask($tid, $vars=array()) {
         global $thisstaff;
 

@@ -53,6 +53,15 @@ if(isset($_REQUEST['id']) || isset($_REQUEST['number'])) {
      }
 }
 
+// A ticket (or the new-ticket form) is a React screen. Printing and the ZIP/audit exports stay here.
+if (!$_POST && is_file(ROOT_DIR.'scp/app/index.html')) {
+    $act = isset($_GET['a']) ? $_GET['a'] : '';
+    if ($ticket && !in_array($act, array('print', 'zip', 'export'), true))
+        Http::redirect(ROOT_PATH.'scp/app/#/ticket/'.$ticket->getId());
+    if (!$ticket && $act === 'open' && $thisstaff->hasPerm(Ticket::PERM_CREATE, false))
+        Http::redirect(ROOT_PATH.'scp/app/#/new');
+}
+
 if (!$ticket) {
     // Display a ticket queue. Decide the contents
     $queue_id = null;
@@ -179,257 +188,8 @@ $canGenerateTestTickets = ($enableTestTicketGeneration
 if($_POST && !$errors):
 
     if($ticket && $ticket->getId()) {
-        //More coffee please.
-        $errors=array();
-        $lock = $ticket->getLock(); //Ticket lock if any
-        $role = $ticket->getRole($thisstaff);
-        $dept = $ticket->getDept();
-        $isManager = $dept->isManager($thisstaff); //Check if Agent is Manager
-        switch(strtolower($_POST['a'])):
-        case 'reply':
-            if (!$role || !$role->hasPerm(Ticket::PERM_REPLY)) {
-                $errors['err'] = __('Action denied. Contact admin for access');
-            } else {
-                $vars = $_POST;
-                unset($vars['attachments'], $vars['files']);
-                $vars['files'] = $response_form->getField('attachments')->getFiles();
-                $vars['response'] = ThreadEntryBody::clean($vars['response']);
-                $response_text = trim(Format::striptags($vars['response']));
-                $min_reply_chars = $cfg->getMinStaffReplyChars();
-                if(!$vars['response'])
-                    $errors['response']=__('Response required');
-                elseif ($min_reply_chars && mb_strlen($response_text) < $min_reply_chars)
-                    $errors['response']=sprintf(__('Response must be at least %d characters'), $min_reply_chars);
-
-                if ($cfg->isTicketLockEnabled()) {
-                    if (!$lock) {
-                        $errors['err'] = sprintf('%s %s', __('This action requires a lock.'), __('Please try again!'));
-                    }
-                    // Use locks to avoid double replies
-                    elseif ($lock->getStaffId()!=$thisstaff->getId()) {
-                        $errors['err'] = __('Action Denied. Ticket is locked by someone else!');
-                    }
-                    // Attempt to renew the lock if possible
-                    elseif (($lock->isExpired() && !$lock->renew())
-                        ||($lock->getCode() != $_POST['lockCode'])
-                    ) {
-                        $errors['err'] = sprintf('%s %s', __('Your lock has expired.'), __('Please try again!'));
-                    }
-                }
-
-                //Make sure the email is not banned
-                if(!$errors['err'] && Banlist::isBanned($ticket->getEmail()))
-                    $errors['err']=__('Email is in banlist. Must be removed to reply.');
-            }
-
-            $alert =  strcasecmp('none', $_POST['reply-to']);
-            if (!$errors) {
-                // Add new collaborators (if any)
-                $_errors = array();
-                if (isset($vars['ccs']) && count($vars['ccs']))
-                    $ticket->addCollaborators($vars['ccs'], array(), $_errors);
-                // set status of collaborators
-                if ($collabs = $ticket->getCollaborators()) {
-                    foreach ($collabs as $collaborator) {
-                        $cid = $collaborator->getUserId();
-                        // Enable collaborators if they were reselected
-                        if (!$collaborator->isActive() && ($vars['ccs'] && in_array($cid, $vars['ccs'])))
-                            $collaborator->setFlag(Collaborator::FLAG_ACTIVE, true);
-                        // Disable collaborators if they were unchecked
-                        elseif ($collaborator->isActive() && (!$vars['ccs'] || !in_array($cid, $vars['ccs'])))
-                            $collaborator->setFlag(Collaborator::FLAG_ACTIVE, false);
-                        $collaborator->save();
-                    }
-                }
-            }
-            if (!$errors && ($response=$ticket->postReply($vars, $errors,
-                            $alert))) {
-                $msg = sprintf(__('%s: Reply posted successfully'),
-                        sprintf(__('Ticket #%s'),
-                            sprintf('<a href="tickets.php?id=%d"><b>%s</b></a>',
-                                $ticket->getId(), $ticket->getNumber()))
-                        );
-
-                // Clear attachment list
-                $response_form->setSource(array());
-                $response_form->getField('attachments')->reset();
-
-                // Remove staff's locks
-                $ticket->releaseLock($thisstaff->getId());
-
-                // Cleanup response draft for this user
-                Draft::deleteForNamespace(
-                    'ticket.response.' . $ticket->getId(),
-                    $thisstaff->getId());
-
-                if ($ticket->isClosed())
-                    $ticket = null;
-
-                $redirect = 'tickets.php';
-                if ($ticket && $thisstaff->getReplyRedirect() == 'Ticket')
-                    $redirect = 'tickets.php?id='.$ticket->getId();
-
-            } elseif (!$errors['err']) {
-                $errors['err']=sprintf('%s %s',
-                    __('Unable to post the reply.'),
-                    __('Correct any errors below and try again.'));
-            }
-            break;
-        case 'postnote': /* Post Internal Note */
-            $vars = $_POST;
-            unset($vars['attachments'], $vars['files']);
-            $vars['files'] = $note_form->getField('attachments')->getFiles();
-            $vars['note'] = ThreadEntryBody::clean($vars['note']);
-
-            if ($cfg->isTicketLockEnabled()) {
-                if (!$lock) {
-                    $errors['err'] = sprintf('%s %s', __('This action requires a lock.'), __('Please try again!'));
-                }
-                // Use locks to avoid double replies
-                elseif ($lock->getStaffId()!=$thisstaff->getId()) {
-                    $errors['err'] = __('Action Denied. Ticket is locked by someone else!');
-                }
-                elseif ($lock->getCode() != $_POST['lockCode']) {
-                    $errors['err'] = sprintf('%s %s', __('Your lock has expired.'), __('Please try again!'));
-                }
-            }
-
-            $wasOpen = ($ticket->isOpen());
-            if(($note=$ticket->postNote($vars, $errors, $thisstaff))) {
-
-                $msg = sprintf(__('%s: %s posted successfully'),
-                        sprintf(__('Ticket #%s'),
-                            sprintf('<a href="tickets.php?id=%d"><b>%s</b></a>',
-                                $ticket->getId(), $ticket->getNumber())),
-                        __('Internal note')
-                        );
-                // Clear attachment list
-                $note_form->setSource(array());
-                $note_form->getField('attachments')->reset();
-
-                // Remove staff's locks
-                $ticket->releaseLock($thisstaff->getId());
-
-                if($wasOpen && $ticket->isClosed())
-                    $ticket = null; //Going back to main listing.
-                else
-                    // Ticket is still open -- clear draft for the note
-                    Draft::deleteForNamespace('ticket.note.'.$ticket->getId(),
-                        $thisstaff->getId());
-
-                 $redirect = 'tickets.php';
-                 if ($ticket)
-                     $redirect ='tickets.php?id='.$ticket->getId();
-
-            } else {
-
-                if(!$errors['err'])
-                    $errors['err'] = __('Unable to post internal note - missing or invalid data.');
-
-                $errors['postnote'] = sprintf('%s %s',
-                    __('Unable to post the note.'),
-                    __('Correct any errors below and try again.'));
-            }
-            break;
-        case 'edit':
-        case 'update':
-            if(!$ticket || !$role->hasPerm(Ticket::PERM_EDIT))
-                $errors['err']=__('Permission Denied. You are not allowed to edit tickets');
-            elseif($ticket->update($_POST,$errors)) {
-                $msg=__('Ticket updated successfully');
-                $redirect = 'tickets.php?id='.$ticket->getId();
-                $_REQUEST['a'] = null; //Clear edit action - going back to view.
-                //Check to make sure the staff STILL has access post-update (e.g dept change).
-                if(!$ticket->checkStaffPerm($thisstaff))
-                    $ticket=null;
-            } elseif(!$errors['err']) {
-                $errors['err']=sprintf('%s %s',
-                    sprintf(__('Unable to update %s.'), __('this ticket')),
-                    __('Correct any errors below and try again.')
-                );
-            }
-            break;
-        case 'process':
-            switch(strtolower($_POST['do'])):
-                case 'claim':
-                    if(!$role->hasPerm(Ticket::PERM_EDIT)) {
-                        $errors['err'] = __('Permission Denied. You are not allowed to assign/claim tickets.');
-                    } elseif(!$ticket->isOpen()) {
-                        $errors['err'] = __('Only open tickets can be assigned');
-                    } elseif($ticket->isAssigned()) {
-                        $errors['err'] = sprintf(__('Ticket is already assigned to %s'),$ticket->getAssigned());
-                    } elseif ($ticket->claim()) {
-                        $msg = __('Ticket is now assigned to you!');
-                    } else {
-                        $errors['err'] = sprintf('%s %s', __('Problems assigning the ticket.'), __('Please try again!'));
-                    }
-                    break;
-                case 'overdue':
-                    if(!$dept || !$isManager) {
-                        $errors['err']=__('Permission Denied. You are not allowed to flag tickets overdue');
-                    } elseif($ticket->markOverdue()) {
-                        $msg=sprintf(__('Ticket flagged as overdue by %s'),$thisstaff->getName());
-                        $ticket->logActivity(__('Ticket Marked Overdue'),$msg);
-                    } else {
-                        $errors['err']=sprintf('%s %s', __('Problems marking the the ticket overdue.'), __('Please try again!'));
-                    }
-                    break;
-                case 'banemail':
-                    if (!$thisstaff->hasPerm(Email::PERM_BANLIST)) {
-                        $errors['err']=__('Permission Denied. You are not allowed to ban emails');
-                    } elseif(BanList::includes($ticket->getEmail())) {
-                        $errors['err']=__('Email already in banlist');
-                    } elseif(Banlist::add($ticket->getEmail(),$thisstaff->getName())) {
-                        $msg=sprintf(__('Email %s added to banlist'),Format::htmlchars($ticket->getEmail()));
-                    } else {
-                        $errors['err']=__('Unable to add the email to banlist');
-                    }
-                    break;
-                case 'unbanemail':
-                    if (!$thisstaff->hasPerm(Email::PERM_BANLIST)) {
-                        $errors['err'] = __('Permission Denied. You are not allowed to remove emails from banlist.');
-                    } elseif(Banlist::remove($ticket->getEmail())) {
-                        $msg = __('Email removed from banlist');
-                    } elseif(!BanList::includes($ticket->getEmail())) {
-                        $warn = __('Email is not in the banlist');
-                    } else {
-                        $errors['err']=sprintf('%s %s', __('Unable to remove the email from banlist.'), __('Please try again!'));
-                    }
-                    break;
-                case 'changeuser':
-                    if (!$role->hasPerm(Ticket::PERM_EDIT)) {
-                        $errors['err']=__('Permission Denied. You are not allowed to edit tickets');
-                    } elseif (!$_POST['user_id'] || !($user=User::lookup($_POST['user_id']))) {
-                        $errors['err'] = __('Unknown user selected');
-                    } elseif ($ticket->changeOwner($user)) {
-                        $msg = sprintf(__('Ticket ownership changed to %s'),
-                            Format::htmlchars($user->getName()));
-                    } else {
-                        $errors['err'] = sprintf('%s %s', __('Unable to change ticket ownership.'), __('Please try again!'));
-                    }
-                    break;
-                case 'addcc':
-                    if (!$role->hasPerm(Ticket::PERM_EDIT)) {
-                        $errors['err']=__('Permission Denied. You are not allowed to add collaborators');
-                    } elseif (!$_POST['user_id'] || !($user=User::lookup($_POST['user_id']))) {
-                        $errors['err'] = __('Unknown user selected');
-                  } elseif ($c2 = $ticket->addCollaborator($user, array(), $errors)) {
-                        $c2->setFlag(Collaborator::FLAG_CC, true);
-                        $c2->save();
-                        $msg = sprintf(__('Collaborator %s added'),
-                            Format::htmlchars($user->getName()));
-                    }
-                    else {
-                      $errors['err'] = sprintf('%s %s', __('Unable to add collaborator.'), __('Please try again!'));
-                    }
-                    break;
-                default:
-                    $errors['err']=__('You must select action to perform');
-            endswitch;
-            break;
-        default:
-            $errors['err']=__('Unknown action');
-        endswitch;
+        // tickets are changed through scp/app-api.php (the React screens)
+        $errors['err']=__('Unknown action');
     }elseif($_POST['a']) {
 
         switch($_POST['a']) {
@@ -574,47 +334,6 @@ if($_POST && !$errors):
                     $redirect .= '?queue=' . urlencode($_REQUEST['queue']);
                 }
                 break;
-            case 'open':
-                $ticket=null;
-                if (!$thisstaff ||
-                        !$thisstaff->hasPerm(Ticket::PERM_CREATE, false)) {
-                     $errors['err'] = sprintf('%s %s',
-                             sprintf(__('You do not have permission %s'),
-                                 __('to create tickets')),
-                             __('Contact admin for such access'));
-                } else {
-                    $vars = $_POST;
-                    unset($vars['attachments'], $vars['files']);
-
-                    if ($vars['uid'] && !($user=User::lookup($vars['uid'])))
-                        $vars['uid'] = 0;
-
-                    $vars['files'] = $response_form->getField('attachments')->getFiles();
-
-                    if(($ticket=Ticket::open($vars, $errors))) {
-                        $msg=__('Ticket created successfully');
-                        $redirect = 'tickets.php?id='.$ticket->getId();
-                        $_REQUEST['a']=null;
-                        if (!$ticket->checkStaffPerm($thisstaff) || $ticket->isClosed())
-                            $ticket=null;
-                        Draft::deleteForNamespace('ticket.staff%', $thisstaff->getId());
-                        // Drop files from the response attachments widget
-                        $response_form->setSource(array());
-                        $response_form->getField('attachments')->reset();
-                        $_SESSION[':form-data'] = null;
-                        // Regenerate Session ID
-                        $thisstaff->regenerateSession();
-                    } elseif(!$errors['err']) {
-                        // ensure that we retain the tid if ticket is created from thread
-                        if ($_SESSION[':form-data']['ticketId'] || $_SESSION[':form-data']['taskId'])
-                            $_GET['tid'] = $_SESSION[':form-data']['ticketId'] ?: $_SESSION[':form-data']['taskId'];
-
-                        $errors['err']=sprintf('%s %s',
-                            __('Unable to create the ticket.'),
-                            __('Correct any errors below and try again.'));
-                    }
-                }
-                break;
         }
     }
     if(!$errors)
@@ -683,17 +402,7 @@ $ost->addExtraHeader('<meta name="tip-namespace" content="tickets.queue" />',
 if($ticket) {
     $ost->setPageTitle(sprintf(__('Ticket #%s'),$ticket->getNumber()));
     $nav->setActiveSubMenu(-1);
-    $inc = 'ticket-view.inc.php';
-    if ($_REQUEST['a']=='edit'
-            && $ticket->checkStaffPerm($thisstaff, Ticket::PERM_EDIT)) {
-        $inc = 'ticket-edit.inc.php';
-        if (!$forms) $forms=DynamicFormEntry::forTicket($ticket->getId());
-        // Auto add new fields to the entries
-        foreach ($forms as $f) {
-            $f->filterFields(function($f) { return !$f->isStorable(); });
-            $f->addMissingFields();
-        }
-    } elseif($_REQUEST['a'] == 'print') {
+    if ($_REQUEST['a'] == 'print') {
         if (!extension_loaded('mbstring'))
             $errors['err'] = sprintf('%s %s',
                 'mbstring',
@@ -714,12 +423,13 @@ if($ticket) {
           $errors['err'] = __('Unable to dump query results.')
               .' '.__('Internal error occurred');
     }
+    // the export did not produce a file (a successful one has ended the request by now): back to the ticket
+    if ($errors['err'])
+        Messages::error($errors['err']);
+    Http::redirect(ROOT_PATH.'scp/app/#/ticket/'.$ticket->getId());
 } else {
     $inc = 'templates/queue-tickets.tmpl.php';
-    if ((isset($_REQUEST['a']) && $_REQUEST['a']=='open') &&
-            $thisstaff->hasPerm(Ticket::PERM_CREATE, false)) {
-        $inc = 'ticket-open.inc.php';
-    } elseif ($queue) {
+    if ($queue) {
         // XXX: Check staff access?
         $quick_filter = @$_REQUEST['filter'];
         $tickets = $queue->getQuery(false, $quick_filter);
