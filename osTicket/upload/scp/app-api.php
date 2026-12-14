@@ -40,6 +40,9 @@ require_once(INCLUDE_DIR.'class.filter.php');
 require_once(INCLUDE_DIR.'class.dynamic_forms.php');
 require_once(INCLUDE_DIR.'class.note.php');
 require_once(INCLUDE_DIR.'class.task.php');
+require_once(INCLUDE_DIR.'class.faq.php');
+require_once(INCLUDE_DIR.'class.category.php');
+require_once(INCLUDE_DIR.'class.canned.php');
 
 function app_json($data, $status = 200) {
     header('Content-Type: application/json; charset=utf-8');
@@ -349,6 +352,8 @@ if ($route === 'shell') {
         'admin' => (bool) $thisstaff->isAdmin(),
         'logout' => ROOT_PATH . 'scp/logout.php?auth=' . $ost->getLinkToken(),
         'canCreate' => (bool) $thisstaff->hasPerm(Ticket::PERM_CREATE, false),
+        'kbManage' => app_kb_manage(),
+        'kbCanned' => app_canned_allowed(),
         'csrf' => $ost->getCSRFToken(),
     ));
 }
@@ -1233,6 +1238,438 @@ if ($route === 'taskact') {
         app_json(array('error' => 'invalid', 'message' => strip_tags((string) reset($errors))), 422);
     $thisstaff->resetStats();
     app_json(array('ok' => true, 'task' => app_task_page(Task::lookup($task->getId()))));
+}
+
+// ---- knowledge base: browse and search FAQs, read and manage articles, categories and canned responses
+function app_kb_manage() {
+    global $thisstaff;
+    return (bool) $thisstaff->hasPerm(FAQ::PERM_MANAGE);
+}
+
+function app_kb_need_manage() {
+    if (!app_kb_manage())
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+}
+
+function app_kb_post() {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+}
+
+function app_kb_category_row($C) {
+    return array('id' => (int) $C->getId(), 'name' => (string) $C->getLocalName(), 'fullName' => (string) $C->getFullName(),
+        'type' => (string) $C->getVisibilityDescription(), 'public' => (int) $C->ispublic, 'faqs' => (int) $C->getNumFAQs(),
+        'updated' => Format::datetime($C->getUpdateDate()), 'parent' => $C->category_pid ? (int) $C->category_pid : 0);
+}
+
+function app_kb_faq_row($F) {
+    return array('id' => (int) $F->getId(), 'question' => (string) $F->getLocalQuestion(), 'visibility' => (string) $F->getVisibilityDescription(),
+        'published' => (bool) $F->isPublished(), 'attachments' => $F->getLocalAttachments()->count() > 0,
+        'category' => $F->getCategory() ? array('id' => (int) $F->getCategoryId(), 'name' => (string) $F->getCategory()->getFullName()) : null);
+}
+
+// the help topics this agent may filter by (all of them for agents with department-wide access)
+function app_kb_topics() {
+    global $thisstaff;
+    return $thisstaff->hasPerm(Dept::PERM_DEPT) ? null : $thisstaff->getTopicNames(false);
+}
+
+if ($route === 'kb') {
+    $cid = isset($_GET['cid']) ? (int) $_GET['cid'] : 0;
+    $q = trim((string) (isset($_GET['q']) ? $_GET['q'] : ''));
+    $topic = isset($_GET['topic']) ? (int) $_GET['topic'] : 0;
+    $out = array('can' => array('manage' => app_kb_manage()), 'csrf' => $ost->getCSRFToken());
+
+    // the choices for the search filters
+    $total = FAQ::objects()->count();
+    $cats = Category::objects()->annotate(array('faq_count' => SqlAggregate::COUNT('faqs')))->filter(array('faq_count__gt' => 0))->order_by('name');
+    $out['filters'] = array('total' => (int) $total, 'categories' => array(), 'topics' => array());
+    foreach ($cats as $C)
+        $out['filters']['categories'][] = array('id' => (int) $C->getId(), 'name' => (string) $C->getFullName(), 'count' => (int) $C->faq_count);
+    $staffTopics = app_kb_topics();
+    $topics = Topic::objects()->annotate(array('faq_count' => SqlAggregate::COUNT('faqs')))->filter(array('faq_count__gt' => 0))->all();
+    usort($topics, function ($a, $b) { return strcmp($a->getFullName(), $b->getFullName()); });
+    foreach ($topics as $T)
+        if (!$staffTopics || array_key_exists($T->getId(), $staffTopics))
+            $out['filters']['topics'][] = array('id' => (int) $T->getId(), 'name' => (string) $T->getFullName(), 'count' => (int) $T->faq_count);
+
+    if ($q !== '' || $topic) {
+        $faqs = FAQ::objects()->annotate(array('attachment_count' => SqlAggregate::COUNT('attachments'), 'topic_count' => SqlAggregate::COUNT('topics')))->order_by('question');
+        if ($cid) $faqs->filter(array('category_id' => $cid));
+        if ($topic) $faqs->filter(array('topics__topic_id' => $topic));
+        if ($q !== '')
+            $faqs->filter(Q::ANY(array('question__contains' => $q, 'answer__contains' => $q, 'keywords__contains' => $q,
+                'category__name__contains' => $q, 'category__description__contains' => $q)));
+        $rows = array();
+        foreach ($faqs as $F) $rows[] = app_kb_faq_row($F);
+        $out['mode'] = 'search';
+        $out['faqs'] = $rows;
+        app_json($out);
+    }
+
+    if ($cid) {
+        $C = Category::lookup($cid);
+        if (!$C)
+            app_json(array('error' => 'category', 'message' => __('Unknown or invalid FAQ category')), 404);
+        $children = array();
+        foreach ($C->children as $c) $children[] = app_kb_category_row($c);
+        $rows = array();
+        $filter = $staffTopics !== null;
+        foreach ($C->faqs as $F) {
+            if ($filter && ($ids = $F->getHelpTopicsIds())) {
+                $show = false;
+                foreach ($ids as $v) if (array_key_exists($v, $staffTopics)) $show = true;
+                if (!$show) continue;
+            }
+            $rows[] = app_kb_faq_row($F);
+        }
+        $out['mode'] = 'category';
+        $out['category'] = app_kb_category_row($C) + array('description' => (string) Format::safe_html($C->getLocalDescriptionWithImages()), 'children' => $children);
+        $out['faqs'] = $rows;
+        app_json($out);
+    }
+
+    $cats = Category::objects()->annotate(array('faq_count' => SqlAggregate::COUNT('faqs')))->filter(array('category_pid__isnull' => true));
+    $cats->sort(function ($a) { return $a->getLocalName(); });
+    $rows = array();
+    foreach ($cats as $C) {
+        $children = array();
+        foreach ($C->children as $c) $children[] = app_kb_category_row($c);
+        $rows[] = app_kb_category_row($C) + array('description' => (string) Format::safe_html($C->getLocalDescriptionWithImages()), 'children' => $children);
+    }
+    $out['mode'] = 'home';
+    $out['categories'] = $rows;
+    app_json($out);
+}
+
+function app_kb_find_faq($id) {
+    $faq = $id ? FAQ::lookup((int) $id) : null;
+    if (!$faq)
+        app_json(array('error' => 'faq', 'message' => sprintf(__('%s: Unknown or invalid'), __('FAQ article'))), 404);
+    return $faq;
+}
+
+function app_kb_faq_page($faq) {
+    global $cfg;
+    $cat = $faq->getCategory();
+    $files = array();
+    foreach ($faq->getLocalAttachments()->all() as $att)
+        $files[] = array('id' => (int) $att->getId(), 'fileId' => (int) $att->file_id, 'name' => (string) $att->getFilename(), 'size' => (int) $att->file->size,
+            'url' => (string) $att->file->getDownloadUrl(array('id' => $att->getId())));
+    $manage = app_kb_manage();
+    $topics = array();
+    foreach ($faq->getHelpTopics() as $T) $topics[] = array('id' => (int) $T->topic->getId(), 'name' => (string) $T->topic->getFullName());
+    return array(
+        'id' => (int) $faq->getId(),
+        'question' => (string) $faq->getLocalQuestion(),
+        'html' => (string) $faq->getLocalAnswerWithImages(),
+        'category' => $cat ? array('id' => (int) $cat->getId(), 'name' => (string) $cat->getFullName(), 'public' => (bool) $cat->isPublic()) : null,
+        'visibility' => (string) $faq->getVisibilityDescription(),
+        'ispublished' => (int) $faq->ispublished,
+        'published' => (bool) $faq->isPublished(),
+        'updated' => Format::datetime($faq->getUpdateDate()),
+        'attachments' => $files,
+        'topics' => $topics,
+        'can' => array('manage' => $manage),
+        'csrf' => $GLOBALS['ost']->getCSRFToken(),
+    );
+}
+
+if ($route === 'faq') {
+    app_json(app_kb_faq_page(app_kb_find_faq(isset($_GET['id']) ? $_GET['id'] : 0)));
+}
+
+if ($route === 'faqprint') {
+    $faq = app_kb_find_faq(isset($_GET['id']) ? $_GET['id'] : 0);
+    $faq->printPdf();
+    exit;
+}
+
+// languages the knowledgebase is translated into (besides the main one)
+function app_kb_langs() {
+    global $cfg;
+    $out = array();
+    $pri = $cfg->getPrimaryLanguage();
+    foreach ($cfg->getSecondaryLanguages() as $l)
+        if (strcasecmp($l, $pri))
+            $out[] = array('code' => $l, 'name' => (string) Internationalization::getLanguageDescription($l));
+    return array('primary' => (string) Internationalization::getLanguageDescription($pri), 'others' => $out);
+}
+
+// translations sent by the form: only the configured languages, with their texts
+function app_kb_trans($in, $fields) {
+    $trans = array();
+    foreach (app_kb_langs()['others'] as $l) {
+        $t = isset($in['trans'][$l['code']]) && is_array($in['trans'][$l['code']]) ? $in['trans'][$l['code']] : array();
+        foreach ($fields as $f) $trans[$l['code']][$f] = isset($t[$f]) ? (string) $t[$f] : '';
+    }
+    return $trans;
+}
+
+// what the article form needs: categories, topics and, when editing, the stored values
+if ($route === 'faqform') {
+    app_kb_need_manage();
+    $faq = !empty($_GET['id']) ? app_kb_find_faq($_GET['id']) : null;
+    $cats = array();
+    foreach (Category::objects() as $C)
+        $cats[] = array('id' => (int) $C->getId(), 'name' => sprintf('%s (%s)', Category::getNameById($C->getId()), $C->isPublic() ? __('Public') : __('Private')));
+    $tops = array();
+    foreach ((array) $thisstaff->getTopicNames() as $id => $name) $tops[] = array('id' => (int) $id, 'name' => (string) $name);
+    $files = array();
+    if ($faq)
+        foreach ($faq->getAttachments()->getSeparates('') as $att)
+            $files[] = array('fileId' => (int) $att->file_id, 'name' => (string) $att->getFilename(), 'size' => (int) $att->file->size);
+    $trans = array();
+    if ($faq)
+        foreach ($faq->getAllTranslations() as $T) {
+            $d = $T->getComplex();
+            $trans[$T->lang] = array('question' => (string) ($d['question'] ?? ''), 'answer' => Format::viewableImages((string) ($d['answer'] ?? ''), array('type' => 'F', 'object_id' => $faq->getId())));
+        }
+    app_json(array(
+        'categories' => $cats, 'topics' => $tops, 'langs' => app_kb_langs(),
+        'values' => $faq ? array('id' => (int) $faq->getId(), 'question' => (string) $faq->getQuestion(), 'answer' => Format::viewableImages((string) $faq->getAnswer(), array('type' => 'F', 'object_id' => $faq->getId())), 'notes' => Format::viewableImages((string) $faq->getNotes()), 'trans' => $trans,
+            'category_id' => (int) $faq->getCategoryId(), 'ispublished' => (int) $faq->ispublished, 'topics' => array_map('intval', $faq->getHelpTopicsIds()), 'files' => $files) : null,
+    ));
+}
+
+if ($route === 'faqsave') {
+    app_kb_post();
+    app_kb_need_manage();
+    $in = app_body();
+    $faq = !empty($in['id']) ? app_kb_find_faq($in['id']) : null;
+    $errors = array();
+    $new = app_uploads($errors);
+    if ($errors)
+        app_json(array('error' => 'invalid', 'message' => reset($errors), 'errors' => $errors), 422);
+    $vars = array(
+        'id' => $faq ? $faq->getId() : 0,
+        'question' => (string) (isset($in['question']) ? $in['question'] : ''),
+        'answer' => (string) (isset($in['answer']) ? $in['answer'] : ''),
+        'notes' => (string) (isset($in['notes']) ? $in['notes'] : ''),
+        'category_id' => isset($in['category_id']) ? (int) $in['category_id'] : 0,
+        'ispublished' => isset($in['ispublished']) ? max(0, min(2, (int) $in['ispublished'])) : 0,
+        'topics' => array_map('intval', (array) (isset($in['topics']) ? $in['topics'] : array())),
+        'trans' => app_kb_trans($in, array('question', 'answer')),
+    );
+    // the files the article keeps; new ones are added after the article is saved
+    $keep = array();
+    foreach ((array) (isset($in['keep']) ? $in['keep'] : array()) as $fid) $keep[(int) $fid] = true;
+    if ($faq) $vars['files'] = $keep;
+    $isNew = !$faq;
+    if ($isNew) $faq = FAQ::create();
+    if (!$faq->update($vars, $errors))
+        app_json(array('error' => 'invalid', 'message' => app_org_error($errors, sprintf('%s %s', sprintf($isNew ? __('Unable to add %s.') : __('Unable to update %s.'), __('this FAQ article')), __('Correct any errors below and try again.'))), 'errors' => $errors), 422);
+    if ($new) $faq->getAttachments()->upload($new);
+    $type = array('type' => $isNew ? 'created' : 'edited');
+    Signal::send($isNew ? 'object.created' : 'object.edited', $faq, $type);
+    Draft::deleteForNamespace($isNew ? 'faq' : 'faq.' . $faq->getId(), $isNew ? $thisstaff->getId() : null);
+    app_json(array('ok' => true, 'id' => (int) $faq->getId()));
+}
+
+if ($route === 'faqact') {
+    app_kb_post();
+    app_kb_need_manage();
+    $in = app_body();
+    $faq = app_kb_find_faq(isset($in['id']) ? $in['id'] : 0);
+    $act = isset($in['action']) ? $in['action'] : '';
+    if ($act === 'publish') {
+        if (!$faq->publish()) app_json(array('error' => 'invalid', 'message' => sprintf(__('Unable to publish %s. Try editing it.'), __('this FAQ article'))), 422);
+    } elseif ($act === 'unpublish') {
+        if (!$faq->unpublish()) app_json(array('error' => 'invalid', 'message' => sprintf(__('Unable to unpublish %s. Try editing it.'), __('this FAQ article'))), 422);
+    } elseif ($act === 'delete') {
+        $cid = (int) $faq->getCategoryId();
+        if (!$faq->delete()) app_json(array('error' => 'invalid', 'message' => sprintf(__('Unable to delete %s.'), __('this FAQ article'))), 422);
+        app_json(array('ok' => true, 'deleted' => true, 'category' => $cid));
+    } else
+        app_json(array('error' => 'action', 'message' => 'Unknown action'), 400);
+    app_json(array('ok' => true, 'faq' => app_kb_faq_page(FAQ::lookup($faq->getId()))));
+}
+
+// ---- categories (manage FAQs permission)
+if ($route === 'catlist') {
+    app_kb_need_manage();
+    $cats = Category::objects()->annotate(array('faq_count' => SqlAggregate::COUNT('faqs')));
+    $sorts = array('name' => 'name', 'type' => 'ispublic', 'faqs' => 'faq_count', 'updated' => 'updated');
+    $sort = isset($_GET['sort'], $sorts[$_GET['sort']]) ? $_GET['sort'] : 'name';
+    $desc = isset($_GET['dir']) && strtolower($_GET['dir']) === 'desc';
+    $cats->order_by(($desc ? '-' : '') . $sorts[$sort]);
+    $rows = array();
+    foreach ($cats as $C) $rows[] = app_kb_category_row($C) + array('faqs' => (int) $C->faq_count);
+    app_json(array('rows' => $rows, 'sort' => $sort, 'dir' => $desc ? 'desc' : 'asc', 'csrf' => $ost->getCSRFToken()));
+}
+
+if ($route === 'cat') {
+    app_kb_need_manage();
+    $C = !empty($_GET['id']) ? Category::lookup((int) $_GET['id']) : null;
+    if (!empty($_GET['id']) && !$C)
+        app_json(array('error' => 'category', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('Category'))), 404);
+    $parents = array();
+    foreach (Category::objects()->filter(array('category_pid__isnull' => true))->order_by('name') as $P)
+        if (!$C || $P->getId() != $C->getId()) $parents[] = array('id' => (int) $P->getId(), 'name' => (string) $P->getFullName());
+    $trans = array();
+    if ($C)
+        foreach ($C->getAllTranslations() as $T) {
+            $d = $T->getComplex();
+            $trans[$T->lang] = array('name' => (string) ($d['name'] ?? ''), 'description' => Format::viewableImages((string) ($d['description'] ?? '')));
+        }
+    app_json(array('parents' => $parents, 'langs' => app_kb_langs(), 'values' => $C ? array('id' => (int) $C->getId(), 'name' => (string) $C->getName(), 'ispublic' => (int) $C->ispublic,
+        'pid' => (int) $C->category_pid, 'description' => Format::viewableImages((string) $C->getDescription()), 'notes' => Format::viewableImages((string) $C->getNotes()), 'trans' => $trans) : null));
+}
+
+if ($route === 'catsave') {
+    app_kb_post();
+    app_kb_need_manage();
+    $in = app_body();
+    $C = !empty($in['id']) ? Category::lookup((int) $in['id']) : null;
+    if (!empty($in['id']) && !$C)
+        app_json(array('error' => 'category', 'message' => sprintf(__('%s: Unknown or invalid'), __('Category'))), 404);
+    $isNew = !$C;
+    if ($isNew) $C = Category::create();
+    $vars = array('id' => $C->category_id ? $C->getId() : 0, 'name' => (string) (isset($in['name']) ? $in['name'] : ''), 'description' => (string) (isset($in['description']) ? $in['description'] : ''),
+        'notes' => (string) (isset($in['notes']) ? $in['notes'] : ''), 'pid' => isset($in['pid']) ? (int) $in['pid'] : 0, 'ispublic' => isset($in['ispublic']) ? max(0, min(2, (int) $in['ispublic'])) : 0,
+        'trans' => app_kb_trans($in, array('name', 'description')));
+    if ($vars['pid'] && $C->category_id && $vars['pid'] == $C->getId()) $vars['pid'] = 0;
+    $errors = array();
+    if (!$C->update($vars, $errors))
+        app_json(array('error' => 'invalid', 'message' => app_org_error($errors, sprintf('%s %s', sprintf($isNew ? __('Unable to add %s.') : __('Unable to update %s.'), __('this category')), __('Correct any errors below and try again.'))), 'errors' => $errors), 422);
+    $type = array('type' => $isNew ? 'created' : 'edited');
+    Signal::send($isNew ? 'object.created' : 'object.edited', $C, $type);
+    app_json(array('ok' => true, 'id' => (int) $C->getId()));
+}
+
+if ($route === 'catact') {
+    app_kb_post();
+    app_kb_need_manage();
+    $in = app_body();
+    $ids = array_slice(array_unique(array_map('intval', (array) (isset($in['ids']) ? $in['ids'] : array()))), 0, 200);
+    $act = isset($in['action']) ? $in['action'] : '';
+    if (!$ids || !in_array($act, array('public', 'private', 'delete'), true))
+        app_json(array('error' => 'invalid', 'message' => 'ids and action (public, private, delete) required'), 400);
+    $done = 0;
+    if ($act === 'delete') {
+        foreach (Category::objects()->filter(array('category_id__in' => $ids)) as $c) {
+            foreach (FAQ::objects()->filter(array('category_id' => $c->getId())) as $faq) $faq->delete();
+            if ($c->delete()) $done++;
+        }
+    } else
+        $done = (int) Category::objects()->filter(array('category_id__in' => $ids))->update(array('ispublic' => $act === 'public' ? 1 : 0));
+    app_json(array('ok' => true, 'done' => $done, 'failed' => max(0, count($ids) - $done)));
+}
+
+// ---- canned responses (premade replies) managed here; the reply box uses the "canned" route
+// older responses are plain text: show their line breaks in the editor
+function app_html($s) {
+    return $s === strip_tags($s) ? nl2br(Format::htmlchars($s)) : $s;
+}
+
+function app_canned_allowed() {
+    global $thisstaff, $cfg;
+    if (!$cfg->isCannedResponseEnabled()) return false;
+    foreach ((array) $thisstaff->getRoles() as $r)
+        if ($r->hasPerm(Canned::PERM_MANAGE, false)) return true;
+    return false;
+}
+
+function app_canned_need() {
+    if (!app_canned_allowed())
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+}
+
+function app_canned_find($id) {
+    global $thisstaff;
+    $c = $id ? Canned::lookup((int) $id) : null;
+    if (!$c)
+        app_json(array('error' => 'canned', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('Canned Response'))), 404);
+    if (!$c->staffCanAccess($thisstaff))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    return $c;
+}
+
+if ($route === 'cannedlist') {
+    app_canned_need();
+    $depts = array();
+    if ($thisstaff->getRole()->hasPerm(Canned::PERM_MANAGE, false)) $depts[] = (int) $thisstaff->getDeptId();
+    foreach ($thisstaff->dept_access as $da)
+        if ($da->role->hasPerm(Canned::PERM_MANAGE, false)) $depts[] = (int) $da->dept->getId();
+    $sorts = array('title' => 'canned.title', 'status' => 'canned.isenabled', 'dept' => 'department', 'updated' => 'canned.updated');
+    $sort = isset($_GET['sort'], $sorts[$_GET['sort']]) ? $_GET['sort'] : 'title';
+    $dir = isset($_GET['dir']) && strtolower($_GET['dir']) === 'desc' ? 'DESC' : 'ASC';
+    $sql = 'SELECT canned.*, count(attach.file_id) as files, dept.name as department FROM ' . CANNED_TABLE . ' canned '
+        . ' LEFT JOIN ' . DEPT_TABLE . ' dept ON (dept.id=canned.dept_id) '
+        . ' LEFT JOIN ' . ATTACHMENT_TABLE . ' attach ON (attach.object_id=canned.canned_id AND attach.`type`=\'C\' AND NOT attach.inline)'
+        . sprintf(' WHERE canned.dept_id = 0%s', $depts ? ' OR dept.id IN (' . implode(',', $depts) . ')' : '')
+        . ' GROUP BY canned.canned_id ORDER BY ' . $sorts[$sort] . ' ' . $dir;
+    $rows = array();
+    if (($res = db_query($sql)))
+        while ($r = db_fetch_array($res))
+            $rows[] = array('id' => (int) $r['canned_id'], 'title' => (string) $r['title'], 'enabled' => (bool) $r['isenabled'],
+                'department' => $r['dept_id'] ? (string) $r['department'] : __('All Departments'), 'files' => (int) $r['files'], 'updated' => Format::datetime($r['updated']));
+    app_json(array('rows' => $rows, 'sort' => $sort, 'dir' => strtolower($dir), 'csrf' => $ost->getCSRFToken()));
+}
+
+if ($route === 'cannedget') {
+    app_canned_need();
+    $c = !empty($_GET['id']) ? app_canned_find($_GET['id']) : null;
+    $depts = array();
+    foreach ((array) $thisstaff->getDepartmentNames() as $id => $name)
+        if (Canned::staffCanManageDept($thisstaff, $id)) $depts[] = array('id' => (int) $id, 'name' => (string) $name);
+    $files = array();
+    if ($c)
+        foreach ($c->attachments->getSeparates() as $att)
+            $files[] = array('fileId' => (int) $att->file_id, 'name' => (string) $att->getFilename(), 'size' => (int) $att->file->size);
+    app_json(array('depts' => $depts, 'values' => $c ? array('id' => (int) $c->getId(), 'title' => (string) $c->getTitle(), 'response' => Format::viewableImages(app_html((string) $c->getResponse()), array('type' => 'C', 'object_id' => $c->getId())), 'notes' => (string) $c->getNotes(),
+        'isenabled' => (int) $c->isEnabled(), 'dept_id' => (int) $c->getDeptId(), 'files' => $files) : null));
+}
+
+if ($route === 'cannedsave') {
+    app_kb_post();
+    app_canned_need();
+    $in = app_body();
+    $c = !empty($in['id']) ? app_canned_find($in['id']) : null;
+    $deptId = isset($in['dept_id']) ? (int) $in['dept_id'] : 0;
+    if (!Canned::staffCanManageDept($thisstaff, $deptId))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access'), 'errors' => array('dept_id' => __('Action denied. Contact admin for access'))), 403);
+    $errors = array();
+    $new = app_uploads($errors);
+    if ($errors)
+        app_json(array('error' => 'invalid', 'message' => reset($errors), 'errors' => $errors), 422);
+    $isNew = !$c;
+    if ($isNew) $c = Canned::create();
+    $vars = array('id' => $isNew ? null : $c->getId(), 'title' => (string) (isset($in['title']) ? $in['title'] : ''), 'response' => (string) (isset($in['response']) ? $in['response'] : ''),
+        'notes' => (string) (isset($in['notes']) ? $in['notes'] : ''), 'dept_id' => $deptId, 'isenabled' => !empty($in['isenabled']) ? 1 : 0);
+    if (!$c->update($vars, $errors) || $errors)
+        app_json(array('error' => 'invalid', 'message' => app_org_error($errors, sprintf('%s %s', sprintf($isNew ? __('Unable to add %s.') : __('Unable to update %s.'), __('this canned response')), __('Correct any errors below and try again.'))), 'errors' => $errors), 422);
+    $keep = array();
+    foreach ((array) (isset($in['keep']) ? $in['keep'] : array()) as $fid) $keep[(int) $fid] = true;
+    if ($isNew) {
+        if ($new) $c->attachments->upload($new);
+    } else {
+        $c->attachments->keepOnlyFileIds($keep, false);
+        if ($new) $c->attachments->upload($new);
+    }
+    $type = array('type' => $isNew ? 'created' : 'edited');
+    Signal::send($isNew ? 'object.created' : 'object.edited', $c, $type);
+    Draft::deleteForNamespace($isNew ? 'canned' : 'canned.' . $c->getId(), $isNew ? $thisstaff->getId() : null);
+    app_json(array('ok' => true, 'id' => (int) $c->getId()));
+}
+
+if ($route === 'cannedact') {
+    app_kb_post();
+    app_canned_need();
+    $in = app_body();
+    $act = isset($in['action']) ? $in['action'] : '';
+    $ids = array();
+    foreach (array_slice(array_unique(array_map('intval', (array) (isset($in['ids']) ? $in['ids'] : array()))), 0, 200) as $id)
+        $ids[] = app_canned_find($id)->getId();
+    if (!$ids || !in_array($act, array('enable', 'disable', 'delete'), true))
+        app_json(array('error' => 'invalid', 'message' => 'ids and action (enable, disable, delete) required'), 400);
+    $done = 0;
+    foreach ($ids as $id) {
+        $c = Canned::lookup($id);
+        if ($act === 'delete') { if ($c && $c->delete()) $done++; }
+        else { $c->isenabled = $act === 'enable' ? 1 : 0; if ($c->save()) $done++; }
+    }
+    app_json(array('ok' => true, 'done' => $done, 'failed' => count($ids) - $done));
 }
 
 if ($route === 'relations') {

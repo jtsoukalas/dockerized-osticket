@@ -188,32 +188,6 @@ jQuery(function() {
         });
     });
 
-    //faq preview tip
-    $(document)
-    .on('mouseover', '.previewfaq', function(e) {
-        e.preventDefault();
-        var elem = $(this);
-
-        var vars = elem.attr('href').split('=');
-        var url = 'ajax.php/kb/faq/'+vars[1];
-        var id='faq'+vars[1];
-        var xoffset = 100;
-
-        elem.data('id',id);
-        elem.data('timer',0);
-        if($('.' + id).length == 0) {
-            if(e.type=='mouseover') {
-                 /* wait about 1 sec - before showing the tip - mouseout kills the timeout*/
-                 elem.data('timer',setTimeout(function() { showtip(url,elem,xoffset);},750))
-            }else{
-                showtip(url,elem,xoffset);
-            }
-        }
-    }).on('mouseout', '.previewfaq', function(e) {
-        clearTimeout($(this).data('timer'));
-    });
-
-
     $(document).on('mouseover', 'a.collaborators.preview', function(e) {
         e.preventDefault();
         var elem = $(this);

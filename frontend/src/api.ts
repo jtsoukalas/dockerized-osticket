@@ -11,6 +11,8 @@ export type Shell = {
   admin: boolean
   logout: string
   canCreate: boolean
+  kbManage: boolean
+  kbCanned: boolean
   csrf: string
 }
 export type Column = { id: number; heading: string; kind: string }
@@ -335,3 +337,54 @@ export const taskListExportUrl = (queue: string, q: string, sort: string, dir: s
   `${API}?` + new URLSearchParams({ r: 'tasklist', export: '1', queue, sort, dir, ...(q ? { q } : {}) }).toString()
 export const actTaskBulk = (csrf: string, p: { action: 'assign' | 'delete' | 'transfer'; ids: number[]; assignee?: string; deptId?: number }) =>
   send<{ ok: boolean; done: number; failed: number }>('taskbulk', csrf, p)
+
+/* ---- knowledge base ---- */
+export type KbCategory = { id: number; name: string; fullName: string; type: string; public: number; faqs: number; updated: string; parent: number; description?: string; children?: KbCategory[] }
+export type KbFaqRow = { id: number; question: string; visibility: string; published: boolean; attachments: boolean; category: { id: number; name: string } | null }
+export type KbData = {
+  mode: 'home' | 'category' | 'search'; can: { manage: boolean }; csrf: string
+  filters: { total: number; categories: { id: number; name: string; count: number }[]; topics: { id: number; name: string; count: number }[] }
+  categories?: KbCategory[]; category?: KbCategory; faqs?: KbFaqRow[]
+}
+export const fetchKb = (p: { cid?: number; q?: string; topic?: number }) => get<KbData>({ r: 'kb', cid: p.cid, q: p.q, topic: p.topic })
+export type FaqPage = {
+  id: number; question: string; html: string; category: { id: number; name: string; public: boolean } | null; visibility: string; ispublished: number; published: boolean
+  updated: string; attachments: { id: number; fileId: number; name: string; size: number; url: string }[]; topics: { id: number; name: string }[]; can: { manage: boolean }; csrf: string
+}
+export const fetchFaq = (id: number) => get<FaqPage>({ r: 'faq', id })
+export const faqPrintUrl = (id: number) => `${API}?r=faqprint&id=${id}`
+export type Langs = { primary: string; others: { code: string; name: string }[] }
+export type FileKeep = { fileId: number; name: string; size: number }
+export type FaqForm = {
+  categories: { id: number; name: string }[]; topics: { id: number; name: string }[]; langs: Langs
+  values: { trans: Record<string, { question: string; answer: string }>; id: number; question: string; answer: string; notes: string; category_id: number; ispublished: number; topics: number[]; files: FileKeep[] } | null
+}
+export const fetchFaqForm = (id?: number) => get<FaqForm>({ r: 'faqform', id })
+// a form with files: the fields travel as one JSON string, the files as files[]
+async function sendForm<T>(route: string, csrf: string, payload: unknown, files: File[]): Promise<T> {
+  const form = new FormData()
+  form.set('payload', JSON.stringify(payload))
+  files.forEach((f) => form.append('files[]', f))
+  const res = await fetch(`${API}?r=${route}`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf }, body: form })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as (T & { message?: string }) | null
+  if (!res.ok || !body) throw new Error(body?.message || t('Request failed (%s)', res.status))
+  return body
+}
+export const saveFaq = (csrf: string, p: { id?: number; question: string; answer: string; notes: string; category_id: number; ispublished: number; topics: number[]; keep: number[]; trans: Record<string, { question: string; answer: string }> }, files: File[]) =>
+  sendForm<{ ok: boolean; id: number }>('faqsave', csrf, p, files)
+export const faqAct = (csrf: string, id: number, action: 'publish' | 'unpublish' | 'delete') =>
+  send<{ ok: boolean; deleted?: boolean; category?: number; faq?: FaqPage }>('faqact', csrf, { id, action })
+export type CatRow = KbCategory
+export const fetchCats = (p: { sort?: string; dir?: string }) => get<{ rows: CatRow[]; sort: string; dir: 'asc' | 'desc'; csrf: string }>({ r: 'catlist', sort: p.sort, dir: p.dir })
+export type CatForm = { parents: { id: number; name: string }[]; langs: Langs; values: { trans: Record<string, { name: string; description: string }>; id: number; name: string; ispublic: number; pid: number; description: string; notes: string } | null }
+export const fetchCat = (id?: number) => get<CatForm>({ r: 'cat', id })
+export const saveCat = (csrf: string, p: { id?: number; name: string; ispublic: number; pid: number; description: string; notes: string; trans: Record<string, { name: string; description: string }> }) => send<{ ok: boolean; id: number }>('catsave', csrf, p)
+export const catAct = (csrf: string, action: 'public' | 'private' | 'delete', ids: number[]) => send<{ ok: boolean; done: number; failed: number }>('catact', csrf, { action, ids })
+export type CannedRow = { id: number; title: string; enabled: boolean; department: string; files: number; updated: string }
+export const fetchCannedList = (p: { sort?: string; dir?: string }) => get<{ rows: CannedRow[]; sort: string; dir: 'asc' | 'desc'; csrf: string }>({ r: 'cannedlist', sort: p.sort, dir: p.dir })
+export type CannedForm = { depts: { id: number; name: string }[]; values: { id: number; title: string; response: string; notes: string; isenabled: number; dept_id: number; files: FileKeep[] } | null }
+export const fetchCannedForm = (id?: number) => get<CannedForm>({ r: 'cannedget', id })
+export const saveCanned = (csrf: string, p: { id?: number; title: string; response: string; notes: string; isenabled: number; dept_id: number; keep: number[] }, files: File[]) =>
+  sendForm<{ ok: boolean; id: number }>('cannedsave', csrf, p, files)
+export const cannedAct = (csrf: string, action: 'enable' | 'disable' | 'delete', ids: number[]) => send<{ ok: boolean; done: number; failed: number }>('cannedact', csrf, { action, ids })

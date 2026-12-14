@@ -271,49 +271,6 @@ var scp_prep = function() {
         }
     });
 
-    $('form select#cannedResp').change(function() {
-
-        var fObj = $(this).closest('form');
-        var cid = $(this).val();
-        var tid = $(':input[name=id]',fObj).val();
-        $(this).find('option:first').attr('selected', 'selected').parent('select');
-
-        var $url = 'ajax.php/kb/canned-response/'+cid+'.json';
-        if (tid)
-            $url =  'ajax.php/tickets/'+tid+'/canned-resp/'+cid+'.json';
-
-        $.ajax({
-                type: "GET",
-                url: $url,
-                dataType: 'json',
-                cache: false,
-                success: function(canned){
-                    //Canned response.
-                    var box = $('#response', fObj),
-                        quill = box.data('quillInstance');
-                    if (canned.response) {
-                        if (quill) {
-                            var selection = box.data('savedSelection') || quill.getSelection() || { index: quill.getLength(), length: 0 };
-                            quill.clipboard.dangerouslyPasteHTML(selection.index, canned.response);
-                            box.val(quill.root.innerHTML);
-                        } else
-                            box.val(box.val() + canned.response);
-                    }
-                    //Canned attachments.
-                    var ca = $('.attachments', fObj);
-                    if(canned.files && ca.length) {
-                        var fdb = ca.find('.dropzone').data('dropbox');
-                        $.each(canned.files,function(i, j) {
-                          fdb.addNode(j);
-                        });
-                    }
-                }
-            })
-            .done(function() { })
-            .fail(function() { });
-    });
-
-
     /* Get config settings from the backend */
     getConfig().then(function(c) {
         // Datepicker

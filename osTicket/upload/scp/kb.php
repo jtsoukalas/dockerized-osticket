@@ -2,32 +2,13 @@
 /*********************************************************************
     kb.php
 
-    Knowlegebase
-
-    Peter Rotich <peter@osticket.com>
-    Copyright (c)  2006-2013 osTicket
-    http://www.osticket.com
-
-    Released under the GNU General Public License WITHOUT ANY WARRANTY.
-    See LICENSE.TXT for details.
-
-    vim: expandtab sw=4 ts=4 sts=4:
+    The knowledgebase is a React screen (scp/app); the classic page was removed.
+    Old links, e-mails and bookmarks land here and are sent on.
 **********************************************************************/
 require('staff.inc.php');
-require_once(INCLUDE_DIR.'class.faq.php');
-
-$category=null;
-if($_REQUEST['cid'] && !($category=Category::lookup($_REQUEST['cid'])))
-    $errors['err']=__('Unknown or invalid FAQ category');
-
-$inc='faq-categories.inc.php'; //KB landing page.
-if($category && $_REQUEST['a']!='search') {
-    $inc='faq-category.inc.php';
-}
-$nav->setTabActive('kbase');
-$ost->addExtraHeader('<meta name="tip-namespace" content="knowledgebase.faqs" />',
-    "$('#content').data('tipNamespace', 'knowledgebase.faqs');");
-require_once(STAFFINC_DIR.'header.inc.php');
-require_once(STAFFINC_DIR.$inc);
-require_once(STAFFINC_DIR.'footer.inc.php');
-?>
+$app = ROOT_PATH.'scp/app/';
+$api = ROOT_PATH.'scp/app-api.php';
+$id = isset($_REQUEST['id']) ? (int) $_REQUEST['id'] : 0;
+$cid = isset($_REQUEST['cid']) ? (int) $_REQUEST['cid'] : 0;
+$a = isset($_REQUEST['a']) ? $_REQUEST['a'] : '';
+Http::redirect($app.'#/kb'.($cid ? '/cat/'.$cid : ''));
