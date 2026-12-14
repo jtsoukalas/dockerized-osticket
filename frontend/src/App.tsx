@@ -6,29 +6,28 @@ import { OrgList, OrgPage } from './Orgs'
 import TaskList from './TaskList'
 import { CannedList, Categories, FaqEdit, FaqView, KbBrowse } from './Kb'
 import { Dashboard } from './Dashboard'
+import { setPref } from './theme'
+import { Directory, MyProfile } from './Profile'
 import AdvSearch from './AdvSearch'
 import { Dialog } from './Actions'
 import { AuthError, bulkChange, fetchCounts, fetchOptions, fetchQueueData, deleteSearch, saveSearch, type Adv, type SavedSearch, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
 import { t } from './i18n'
 import TicketPage from './TicketPage'
 
-// same theme choice as the classic panel (localStorage "st-theme": light | dark | system)
 export function applyTheme(set?: string) {
-  if (set) localStorage.setItem('st-theme', set)
-  const pref = localStorage.getItem('st-theme') || 'system'
-  const dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  if (set) setPref('st-theme', set)
 }
-applyTheme()
 
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; profile?: boolean; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
 function parse(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/')
   const r: Route = {}
   if (p[0] === 'new') return { create: true }
   if (p[0] === 'dashboard') return { dash: true }
+  if (p[0] === 'directory') return { dir: true }
+  if (p[0] === 'profile') return { profile: true }
   if (p[0] === 'kb') {
     const n = Number(p[2]) || undefined
     if (p[1] === 'cat') return { kb: { view: 'browse', id: n } }
@@ -105,7 +104,7 @@ const USER = 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 
 const LOGOUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
 
 // the same navy sidebar as the classic panel; "st-rail" (wide | narrow) is shared with it
-function Rail({ shell, onTheme, section, sub }: { shell: Shell | null; onTheme: (v: string) => void; section: 'tickets' | 'users' | 'tasks' | 'kbase' | 'dashboard'; sub?: 'users' | 'orgs' | 'faqs' | 'cats' | 'canned' }) {
+function Rail({ shell, onTheme, section, sub }: { shell: Shell | null; onTheme: (v: string) => void; section: 'tickets' | 'users' | 'tasks' | 'kbase' | 'dashboard'; sub?: 'users' | 'orgs' | 'faqs' | 'cats' | 'canned' | 'dash' | 'dir' | 'profile' }) {
   const [wide, setWide] = useState(() => (localStorage.getItem('st-rail') || (innerWidth >= 1181 ? 'wide' : 'narrow')) === 'wide')
   const [menu, setMenu] = useState(false)
   useEffect(() => { document.documentElement.dataset.rail = wide ? 'wide' : 'narrow' }, [wide])
@@ -139,9 +138,9 @@ function Rail({ shell, onTheme, section, sub }: { shell: Shell | null; onTheme: 
             )}
             {n.id === 'dashboard' && n.id === section && (
               <ul className="sub">
-                <li className="on"><a href="#/dashboard" aria-current="page"><span>{t('Dashboard')}</span></a></li>
-                <li><a href="/scp/directory.php"><span>{t('Agent Directory')}</span></a></li>
-                <li><a href="/scp/profile.php"><span>{t('My Profile')}</span></a></li>
+                <li className={sub === 'dash' ? 'on' : ''}><a href="#/dashboard" aria-current={sub === 'dash' ? 'page' : undefined}><span>{t('Dashboard')}</span></a></li>
+                <li className={sub === 'dir' ? 'on' : ''}><a href="#/directory" aria-current={sub === 'dir' ? 'page' : undefined}><span>{t('Agent Directory')}</span></a></li>
+                <li className={sub === 'profile' ? 'on' : ''}><a href="#/profile" aria-current={sub === 'profile' ? 'page' : undefined}><span>{t('My Profile')}</span></a></li>
               </ul>
             )}
             {n.id === 'users' && n.id === section && (
@@ -172,7 +171,7 @@ function Rail({ shell, onTheme, section, sub }: { shell: Shell | null; onTheme: 
                   <button type="button" onClick={() => onTheme('dark')} title={t('Dark')} aria-label={t('Dark')}><Icon d={MOON} /></button>
                   <button type="button" onClick={() => onTheme('system')} title={t('System')} aria-label={t('System')}><Icon d={DESKTOP} /></button>
                 </div>
-                <a role="menuitem" href="/scp/profile.php"><Icon d={USER} /> {t('Profile')}</a>
+                <a role="menuitem" href="#/profile"><Icon d={USER} /> {t('Profile')}</a>
                 <a role="menuitem" href={shell.logout}><Icon d={LOGOUT} /> {t('Log Out')}</a>
               </div>
             )}
@@ -425,11 +424,11 @@ export default function App() {
 
   return (
     <div className={'shell' + (open ? ' reading' : '')}>
-      <Rail sub={route.kb ? (route.kb.view === 'cats' ? 'cats' : route.kb.view === 'canned' ? 'canned' : 'faqs') : route.orgs ? 'orgs' : 'users'} section={route.dash ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
+      <Rail sub={route.dash ? 'dash' : route.dir ? 'dir' : route.profile ? 'profile' : route.kb ? (route.kb.view === 'cats' ? 'cats' : route.kb.view === 'canned' ? 'canned' : 'faqs') : route.orgs ? 'orgs' : 'users'} section={route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
       <div className="content">
       <Header shell={shell} />
-      <SubBar shell={shell} search={route.search} section={route.dash ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} />
-      {route.dash ? <div className="body usersbody"><div className="dirmain"><Dashboard /></div></div> : route.kb ? <div className="body usersbody"><div className="dirmain">{
+      <SubBar shell={shell} search={route.search} section={route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} />
+      {route.dash ? <div className="body usersbody"><div className="dirmain"><Dashboard /></div></div> : route.dir ? <div className="body usersbody"><div className="dirmain"><Directory /></div></div> : route.profile ? <div className="body usersbody"><div className="dirmain"><MyProfile onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} /></div></div> : route.kb ? <div className="body usersbody"><div className="dirmain">{
         route.kb.view === 'faq' && route.kb.id ? <FaqView id={route.kb.id} key={route.kb.id} /> :
         route.kb.view === 'faqedit' && route.kb.id ? <FaqEdit id={route.kb.id} key={'e' + route.kb.id} /> :
         route.kb.view === 'faqnew' ? <FaqEdit cid={route.kb.id} key={'n' + (route.kb.id ?? 0)} /> :

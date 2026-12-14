@@ -1675,6 +1675,141 @@ if ($route === 'cannedact') {
     app_json(array('ok' => true, 'done' => $done, 'failed' => count($ids) - $done));
 }
 
+// ---- agent directory: the agents of the departments this agent can see
+if ($route === 'directory') {
+    $agents = $thisstaff->getDeptAgents();
+    $q = isset($_GET['q']) ? trim((string) $_GET['q']) : '';
+    if ($q !== '') {
+        if (is_numeric($q))
+            $agents->filter(Q::any(array('phone__contains' => $q, 'phone_ext__contains' => $q, 'mobile__contains' => $q)));
+        elseif (strpos($q, '@') && Validator::is_email($q))
+            $agents->filter(array('email' => $q));
+        else
+            $agents->filter(Q::any(array('email__contains' => $q, 'lastname__contains' => $q, 'firstname__contains' => $q)));
+    }
+    $did = isset($_GET['did']) ? (int) $_GET['did'] : 0;
+    if ($did) $agents->filter(array('dept' => $did));
+    $sorts = array('name' => array('firstname', 'lastname'), 'email' => 'email', 'dept' => 'dept__name', 'phone' => 'phone', 'mobile' => 'mobile', 'ext' => 'phone_ext');
+    if (in_array($cfg->getAgentNameFormat(), array('last', 'lastfirst', 'legal'), true)) $sorts['name'] = array('lastname', 'firstname');
+    $sort = isset($_GET['sort'], $sorts[$_GET['sort']]) ? $_GET['sort'] : 'name';
+    $desc = isset($_GET['dir']) && strtolower($_GET['dir']) === 'desc';
+    foreach ((array) $sorts[$sort] as $col) $agents->order_by(($desc ? '-' : '') . $col);
+    $total = $agents->count();
+    $page = isset($_GET['p']) && is_numeric($_GET['p']) ? max(1, (int) $_GET['p']) : 1;
+    $pageNav = new Pagenate($total, $page, PAGE_LIMIT);
+    $pageNav->paginate($agents);
+    $rows = array();
+    foreach ($agents as $A)
+        $rows[] = array('id' => (int) $A->staff_id, 'name' => (string) $A->getName(), 'dept' => (string) $A->dept, 'email' => (string) $A->email,
+            'phone' => (string) Format::phone($A->phone), 'ext' => (string) $A->phone_ext, 'mobile' => (string) Format::phone($A->mobile));
+    $depts = array();
+    foreach ((array) $thisstaff->getDepartmentNames() as $id => $name) $depts[] = array('id' => (int) $id, 'name' => (string) $name);
+    app_json(array('rows' => $rows, 'total' => (int) $total, 'page' => (int) $page, 'pageSize' => (int) PAGE_LIMIT, 'q' => $q, 'did' => $did,
+        'sort' => $sort, 'dir' => $desc ? 'desc' : 'asc', 'depts' => $depts));
+}
+
+// ---- my profile
+function app_profile_values($staff) {
+    global $cfg;
+    $avatar = $staff->getAvatar();
+    $img = (string) $avatar;
+    $bk = $staff->getAuthBackend();
+    return array(
+        'id' => (int) $staff->getId(), 'firstname' => (string) $staff->firstname, 'lastname' => (string) $staff->lastname, 'email' => (string) $staff->email,
+        'phone' => (string) $staff->phone, 'phone_ext' => (string) $staff->phone_ext, 'mobile' => (string) $staff->mobile,
+        'username' => (string) $staff->username, 'backend' => $bk ? (string) $bk->getName() : '', 'passwd' => !$bk || $bk->supportsPasswordChange(),
+        'onvacation' => (bool) $staff->onvacation, 'signature' => Format::viewableImages((string) $staff->signature),
+        'avatar' => preg_match('/src="([^"]+)"/', $img, $m) ? html_entity_decode($m[1]) : '', 'avatarChangeable' => (bool) $avatar->isChangeable(),
+        'max_page_size' => (int) ($staff->max_page_size ?: $cfg->getPageSize()), 'auto_refresh_rate' => (int) $staff->auto_refresh_rate,
+        'default_from_name' => (string) $staff->default_from_name, 'default_ticket_queue_id' => (int) $staff->default_ticket_queue_id,
+        'thread_view_order' => (string) $staff->thread_view_order, 'default_signature_type' => (string) ($staff->default_signature_type ?: 'none'),
+        'default_paper_size' => (string) ($staff->default_paper_size ?: 'none'), 'reply_redirect' => (string) $staff->reply_redirect,
+        'img_att_view' => (string) $staff->img_att_view, 'editor_spacing' => (string) $staff->editor_spacing,
+        'timezone' => (string) $staff->timezone, 'datetime_format' => (string) $staff->datetime_format, 'lang' => (string) $staff->lang, 'locale' => (string) $staff->locale,
+    );
+}
+
+if ($route === 'profile') {
+    $staff = Staff::lookup($thisstaff->getId());
+    $queues = array();
+    foreach (CustomQueue::queues()->filter(Q::any(array('flags__hasbit' => CustomQueue::FLAG_PUBLIC, 'staff_id' => $thisstaff->getId()))) as $qu)
+        $queues[] = array('id' => (int) $qu->getId(), 'name' => (string) $qu->getFullName());
+    require_once(INCLUDE_DIR.'class.export.php');
+    $langs = array();
+    if ($cfg->getSecondaryLanguages())
+        foreach (Internationalization::getConfiguredSystemLanguages() as $l)
+            $langs[] = array('code' => $l['code'], 'name' => (string) Internationalization::getLanguageDescription($l['code']));
+    $locales = array();
+    if (extension_loaded('intl'))
+        foreach (Internationalization::allLocales() as $code => $name) $locales[] = array('code' => (string) $code, 'name' => (string) $name);
+    $papers = array();
+    foreach (Export::$paper_sizes as $v) $papers[] = array('value' => $v, 'label' => __($v));
+    $zones = array();
+    foreach (DateTimeZone::listIdentifiers() as $z) $zones[] = array('value' => $z, 'label' => str_replace('/', ' / ', $z));
+    $notice = '';
+    if ($thisstaff->forcePasswdChange()) $notice = sprintf(__('<b>Hi %s</b> - You must <a>change your password to continue</a>!'), $thisstaff->getFirstName());
+    elseif ($thisstaff->onVacation()) $notice = sprintf(__("<b>Welcome back %s</b>! You are listed as 'on vacation' Please let your manager know that you are back."), $thisstaff->getFirstName());
+    app_json(array('values' => app_profile_values($staff), 'queues' => $queues, 'langs' => $langs, 'locales' => $locales, 'papers' => $papers, 'zones' => $zones,
+        'systemPageSize' => (int) $cfg->getPageSize(), 'hideStaffName' => (bool) $cfg->hideStaffName(), 'forcePasswd' => (bool) $thisstaff->forcePasswdChange(),
+        'notice' => strip_tags($notice), 'csrf' => $ost->getCSRFToken()));
+}
+
+if ($route === 'profilesave') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $staff = Staff::lookup($thisstaff->getId());
+    $in = app_body();
+    // anything the form leaves out keeps its stored value
+    $vars = array_merge(app_profile_values($staff), array('default_2fa' => (string) $staff->get2FABackendId()), $in);
+    $vars['id'] = $staff->getId();
+    $vars['signature'] = (string) (isset($in['signature']) ? $in['signature'] : $staff->signature);
+    if (empty($vars['onvacation'])) unset($vars['onvacation']); else $vars['onvacation'] = 1;
+    foreach (array('passwd1', 'cpasswd') as $k) unset($vars[$k]);
+    $errors = array();
+    if (!$staff->updateProfile($vars, $errors))
+        app_json(array('error' => 'invalid', 'message' => app_org_error($errors, sprintf('%s %s', __('Profile update error.'), __('Correct any errors below and try again.'))), 'errors' => $errors), 422);
+    app_json(array('ok' => true, 'values' => app_profile_values(Staff::lookup($thisstaff->getId()))));
+}
+
+if ($route === 'profilepasswd') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $cur = (string) (isset($in['current']) ? $in['current'] : '');
+    $p1 = (string) (isset($in['passwd1']) ? $in['passwd1'] : '');
+    $p2 = (string) (isset($in['passwd2']) ? $in['passwd2'] : '');
+    $errors = array();
+    if ($cur === '') $errors['current'] = __('Current password is required');
+    if ($p1 === '') $errors['passwd1'] = __('New password is required');
+    elseif ($p1 !== $p2) $errors['passwd2'] = __('Passwords do not match');
+    // the backend only checks the new password, so the current one is verified here (agents kept in osTicket's own table)
+    $bk = $thisstaff->getAuthBackend();
+    if (!$errors && (!$bk || $bk instanceof osTicketStaffAuthentication) && !$thisstaff->check_passwd($cur, false))
+        $errors['current'] = __('Current password is incorrect');
+    if (!$errors) {
+        try {
+            $thisstaff->setPassword($p1, $cur);
+            if (!$thisstaff->save()) $errors['err'] = __('Password update failed:');
+        } catch (BadPassword $ex) {
+            $errors['passwd1'] = $ex->getMessage();
+        } catch (PasswordUpdateFailed $ex) {
+            $errors['err'] = __('Password update failed:') . ' ' . $ex->getMessage();
+        }
+    }
+    if ($errors)
+        app_json(array('error' => 'invalid', 'message' => reset($errors), 'errors' => $errors), 422);
+    app_json(array('ok' => true));
+}
+
+if ($route === 'profileavatar') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $avatar = $thisstaff->getAvatar();
+    if (!$avatar || !($code = $avatar->toggle()))
+        app_json(array('error' => 'avatar', 'message' => 'Avatar cannot be changed'), 400);
+    app_json(array('ok' => true, 'code' => $code, 'avatar' => preg_match('/src="([^"]+)"/', (string) $avatar, $m) ? html_entity_decode($m[1]) : ''));
+}
+
 // ---- dashboard: ticket activity, performance numbers and the statistics tables
 function app_dash_report() {
     $start = isset($_GET['start']) ? trim((string) $_GET['start']) : '';

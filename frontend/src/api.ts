@@ -404,3 +404,22 @@ export type Dash = {
 }
 export const fetchDashboard = (p: { start?: string; period?: string; range?: number }) => get<Dash>({ r: 'dashboard', start: p.start || undefined, period: p.period, range: p.range })
 export const dashExportUrl = (group: string, start: string, period: string) => `${API}?r=dashexport&group=${encodeURIComponent(group)}&start=${encodeURIComponent(start)}&period=${encodeURIComponent(period)}`
+
+/* ---- agent directory and my profile ---- */
+export type DirRow = { id: number; name: string; dept: string; email: string; phone: string; ext: string; mobile: string }
+export type DirPage = { rows: DirRow[]; total: number; page: number; pageSize: number; q: string; did: number; sort: string; dir: 'asc' | 'desc'; depts: { id: number; name: string }[] }
+export const fetchDirectory = (p: { q?: string; did?: number; sort?: string; dir?: string; page?: number }) => get<DirPage>({ r: 'directory', q: p.q || undefined, did: p.did || undefined, sort: p.sort, dir: p.dir, p: p.page })
+export type ProfileValues = {
+  id: number; firstname: string; lastname: string; email: string; phone: string; phone_ext: string; mobile: string; username: string; backend: string; passwd: boolean
+  onvacation: boolean; signature: string; avatar: string; avatarChangeable: boolean; max_page_size: number; auto_refresh_rate: number; default_from_name: string
+  default_ticket_queue_id: number; thread_view_order: string; default_signature_type: string; default_paper_size: string; reply_redirect: string; img_att_view: string
+  editor_spacing: string; timezone: string; datetime_format: string; lang: string; locale: string
+}
+export type Profile = {
+  values: ProfileValues; queues: { id: number; name: string }[]; langs: { code: string; name: string }[]; locales: { code: string; name: string }[]
+  papers: { value: string; label: string }[]; zones: { value: string; label: string }[]; systemPageSize: number; hideStaffName: boolean; forcePasswd: boolean; notice: string; csrf: string
+}
+export const fetchProfile = () => get<Profile>({ r: 'profile' })
+export const saveProfile = (csrf: string, p: Partial<ProfileValues> & { avatar_code?: string }) => send<{ ok: boolean; values: ProfileValues }>('profilesave', csrf, p)
+export const changePassword = (csrf: string, p: { current: string; passwd1: string; passwd2: string }) => send<{ ok: boolean }>('profilepasswd', csrf, p)
+export const changeAvatar = (csrf: string) => send<{ ok: boolean; code: string; avatar: string }>('profileavatar', csrf, {})
