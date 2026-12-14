@@ -3,7 +3,7 @@
     app-admin.php
 
     The admin panel's JSON endpoints for the React screens: agents, teams,
-    roles and departments. Included by app-api.php for the routes that
+    roles and departments, plus the dashboard's system logs and information. Included by app-api.php for the routes that
     start with "admin"; only administrators get past the first line.
 
         GET  r=adminagents[&did=&tid=&sort=&order=&p=]   list         POST r=adminagentmass {action, ids[]}
@@ -532,5 +532,9 @@ if ($route === 'admindeptexport') {
     if (!$id || !($d = Dept::lookup($id)) || !Dept::export($d)) app_json(array('error' => 'export', 'message' => sprintf(__('Unable to export %s.'), __('Department'))), 500);
     exit;
 }
+
+/* the dashboard's system logs and information live in their own file */
+if (strncmp($route, 'adminlog', 8) === 0 || strncmp($route, 'adminsystem', 11) === 0)
+    require(__DIR__ . '/app-system.php');
 
 app_json(array('error' => 'route', 'message' => 'Unknown route'), 404);

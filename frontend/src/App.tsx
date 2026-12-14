@@ -1,5 +1,5 @@
 import { ManageForm, ManageList, type Sub } from './Manage'
-import { AgentList, AgentPage, DeptList, DeptPage, RoleList, RolePage, TeamList, TeamPage } from './Admin'
+import { AgentList, AgentPage, DeptList, DeptPage, LogList, RoleList, RolePage, SystemInfo, TeamList, TeamPage } from './Admin'
 import { useEffect, useState } from 'react'
 import NewTicket from './NewTicket'
 import Users from './Users'
@@ -23,9 +23,11 @@ export function applyTheme(set?: string) {
 
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage' | 'logs' | 'system'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
 function adminScreen(a: NonNullable<Route['admin']>) {
   if (a.kind === 'manage') { const k = 'm' + a.res + (a.id ?? (a.isNew ? 'new' : '')); return a.isNew || a.id ? <ManageForm res={a.res!} id={a.id} sub={a.sub} clone={a.clone} key={k + (a.sub ? a.sub.kind + a.sub.n : '') + (a.clone ?? '')} /> : <ManageList res={a.res!} key={k} /> }
+  if (a.kind === 'logs') return <LogList />
+  if (a.kind === 'system') return <SystemInfo />
   const key = a.kind + (a.id ?? (a.isNew ? 'new' : ''))
   if (a.kind === 'teams') return a.isNew ? <TeamPage key={key} /> : a.id ? <TeamPage id={a.id} key={key} /> : <TeamList />
   if (a.kind === 'roles') return a.isNew ? <RolePage key={key} /> : a.id ? <RolePage id={a.id} key={key} /> : <RoleList />
@@ -46,7 +48,7 @@ function parse(hash: string): Route {
   }
   if (p[0] === 'admin') {
     if (p[1] === 'manage') return { admin: { kind: 'manage', res: p[2] || 'topic', id: Number(p[3]) || undefined, isNew: p[3] === 'new', sub: p[4] === 'instance' || p[4] === 'entry' || p[4] === 'field' || p[4] === 'item' ? { kind: p[4], n: p[5] === 'new' ? 0 : Number(p[5]) || 0 } : undefined, clone: p[4] === 'clone' ? Number(p[5]) || undefined : undefined } }
-    const kind = (['agents', 'teams', 'roles', 'departments'].includes(p[1] ?? '') ? p[1] : 'agents') as 'agents' | 'teams' | 'roles' | 'departments'
+    const kind = (['agents', 'teams', 'roles', 'departments', 'logs', 'system'].includes(p[1] ?? '') ? p[1] : 'agents') as 'agents' | 'teams' | 'roles' | 'departments' | 'logs' | 'system'
     return { admin: { kind, id: Number(p[2]) || undefined, isNew: p[2] === 'new' } }
   }
   if (p[0] === 'directory') return { dir: true }
@@ -132,7 +134,7 @@ const LOGOUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
 // the same navy sidebar as the classic panel; "st-rail" (wide | narrow) is shared with it
 type AdminTab = { key: string; name: string; href: string; icon: string; subs?: [string, string, string][] }
 const ADMIN_TABS = (): AdminTab[] => [
-  { key: 'dashboard', name: t('Dashboard'), href: '/scp/logs.php', icon: 'dashboard' },
+  { key: 'dashboard', name: t('Dashboard'), href: '#/admin/logs', icon: 'dashboard', subs: [['logs', t('System Logs'), '#/admin/logs'], ['system', t('Information'), '#/admin/system']] },
   { key: 'settings', name: t('Settings'), href: '/scp/settings.php', icon: 'settings' },
   { key: 'manage', name: t('Manage'), href: '#/admin/manage/topic', icon: 'manage', subs: [
     ['manage:topic', t('Help Topics'), '#/admin/manage/topic'], ['manage:filter', t('Filters'), '#/admin/manage/filter'], ['manage:sla', t('SLA'), '#/admin/manage/sla'],
@@ -165,7 +167,7 @@ function Rail({ shell, onTheme, section, sub, admin }: { shell: Shell | null; on
           <li className="switch"><a href="/scp/admin.php" title={t('Switch to the Admin Panel')}><Icon d={NAV_ICONS.admin!} size={20} /><span>{t('Admin')}</span></a></li>
         )}
         {admin && ADMIN_TABS().map((tab) => {
-          const on = admin.startsWith(tab.key === 'manage' ? 'manage:' : 'agent') || (tab.key === 'staff' && ['teams', 'roles', 'departments'].includes(admin))
+          const on = tab.key === 'dashboard' ? ['logs', 'system'].includes(admin) : admin.startsWith(tab.key === 'manage' ? 'manage:' : 'agent') || (tab.key === 'staff' && ['teams', 'roles', 'departments'].includes(admin))
           return (
             <li key={tab.key} className={on ? 'active' : ''}>
               <a href={tab.href} title={tab.name} aria-current={on ? 'page' : undefined}><Icon d={NAV_ICONS[tab.icon] ?? NAV_ICONS.dot!} size={20} /><span>{tab.name}</span></a>
@@ -261,7 +263,7 @@ function SubBar({ shell, search, section, admin }: { shell: Shell | null; search
   useEffect(() => setText(search ?? ''), [search])
   return (
     <div className="subbar">
-      <div className="crumbs"><span>{admin ? t('Admin panel') : t('Agent panel')}</span><i aria-hidden="true">›</i>{admin ? <a href={admin.startsWith('manage:') ? '#/admin/manage/' + admin.slice(7) : '#/admin/' + admin}>{admin.startsWith('manage:') ? t('Manage') : admin === 'agents' ? t('Agents') : admin === 'teams' ? t('Teams') : admin === 'roles' ? t('Roles') : t('Departments')}</a> : section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : section === 'issues' ? <a href="#/issues">{t('Issues')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
+      <div className="crumbs"><span>{admin ? t('Admin panel') : t('Agent panel')}</span><i aria-hidden="true">›</i>{admin ? <a href={admin.startsWith('manage:') ? '#/admin/manage/' + admin.slice(7) : '#/admin/' + admin}>{admin.startsWith('manage:') ? t('Manage') : admin === 'logs' || admin === 'system' ? t('Dashboard') : admin === 'agents' ? t('Agents') : admin === 'teams' ? t('Teams') : admin === 'roles' ? t('Roles') : t('Departments')}</a> : section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : section === 'issues' ? <a href="#/issues">{t('Issues')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
       {!admin && section === 'tickets' && <>
       <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); location.hash = text.trim() ? link({ search: text.trim() }) : '#/' }}>
         <Icon d={SEARCH} />

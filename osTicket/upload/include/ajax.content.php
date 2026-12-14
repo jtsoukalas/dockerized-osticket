@@ -19,32 +19,6 @@ require_once INCLUDE_DIR.'class.ajax.php';
 
 class ContentAjaxAPI extends AjaxController {
 
-    function syslog($id) {
-        global $thisstaff;
-
-        // Ensure there is a Staff and that they are an Administrator
-        if (!$thisstaff || !$thisstaff->isAdmin())
-            Http::response(403, 'Access Denied');
-
-        if($id && ($log=Log::lookup($id))) {
-            $content=sprintf('<div
-                    style="width:500px;">&nbsp;<strong>%s</strong><br><p
-                    style="white-space:pre-line;">%s</p>
-                    <hr><strong>%s:</strong> <em>%s</em> <strong>%s:</strong> <em>%s</em></div>',
-                    $log->getTitle(),
-                    Format::display(str_replace(',',', ',Format::htmlchars($log->getText()))),
-                    __('Log Date'),
-                    Format::daydatetime($log->getCreateDate()),
-                    __('IP Address'),
-                    $log->getIP());
-        }else {
-            $content='<div style="width:295px;">&nbsp;<strong>'.__('Error').':</strong>'.
-                sprintf(__('%s: Unknown or invalid ID.'), __('log entry')).'</div>';
-        }
-
-        return $content;
-    }
-
     function ticket_variables() {
 
         $content='

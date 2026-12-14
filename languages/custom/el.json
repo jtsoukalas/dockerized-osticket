@@ -652,5 +652,6 @@
  "Saved": "Αποθηκεύτηκε",
  "Can be overridden by other filters depending on processing order.": "Μπορεί να παρακαμφθεί από άλλα φίλτρα, ανάλογα με τη σειρά επεξεργασίας.",
  "Match type": "Τύπος αντιστοίχισης",
- "Rule": "Κανόνας"
+ "Rule": "Κανόνας",
+ "Delete the selected log entries? This cannot be undone.": "Να διαγραφούν οι επιλεγμένες εγγραφές καταγραφής; Η ενέργεια δεν αναιρείται."
 }

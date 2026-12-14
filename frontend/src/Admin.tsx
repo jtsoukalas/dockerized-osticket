@@ -54,13 +54,13 @@ type Act = { id: string; label: string; danger?: boolean; ask?: string }
 type ServerList = { cols: { k: string; label: string; sort: string }[]; acts: { id: string; label: string; danger: boolean; ask: string }[]; title: string; add: string }
 const cellOf = (v: unknown): React.ReactNode => (v && typeof v === 'object' && 'badge' in (v as object) ? <Bool on={(v as { badge: boolean }).badge} yes={(v as { label: string }).label} no={(v as { label: string }).label} /> : (v as React.ReactNode) ?? '')
 type ListData<R> = { rows: R[]; total: number; page: number; pages: number; sort?: string; order?: string; csrf: string }
-function AdminList<R extends { id: number }>({ title, route, mass, cols, acts, newHref, newLabel, extra, filters, params, canPick, rowHref, empty, exportHref, fromServer, children }: {
-  fromServer?: boolean; title: string; route: string; mass: string; cols: Col<R>[]; acts: Act[]; newHref: string; newLabel: string; extra?: (d: ListData<R>) => Record<string, unknown>
+function AdminList<R extends { id: number }>({ title, route, mass, cols, acts, newHref, newLabel, onOpen, extra, filters, params, canPick, rowHref, empty, exportHref, fromServer, children }: {
+  fromServer?: boolean; title: string; route: string; mass: string; cols: Col<R>[]; acts: Act[]; newHref?: string; newLabel?: string; onOpen?: (r: R) => void; extra?: (d: ListData<R>) => Record<string, unknown>
   filters?: (set: (k: string, v: string) => void, p: Record<string, string>, d: ListData<R>) => React.ReactNode; params?: Record<string, string>; canPick?: (r: R) => boolean
-  rowHref: (r: R) => string; empty: string; exportHref?: string; children?: (d: ListData<R>, reload: () => void, say: (n: { message?: string; warn?: string }) => void) => React.ReactNode
+  rowHref?: (r: R) => string; empty: string; exportHref?: string; children?: (d: ListData<R>, reload: () => void, say: (n: { message?: string; warn?: string }) => void) => React.ReactNode
 }) {
   const [p, setP] = useState<Record<string, string>>({ page: '1', ...(params ?? {}) })
-  const { data, error, reload } = useLoad<ListData<R>>(() => adminGet<ListData<R>>(route, { p: p.page, sort: p.sort, order: p.order, did: p.did, tid: p.tid, res: p.res }), [route, JSON.stringify(p)])
+  const { data, error, reload } = useLoad<ListData<R>>(() => adminGet<ListData<R>>(route, { p: p.page, sort: p.sort, order: p.order, did: p.did, tid: p.tid, res: p.res, type: p.type, startDate: p.startDate, endDate: p.endDate }), [route, JSON.stringify(p)])
   const [sel, setSel] = useState<number[]>([])
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
@@ -79,7 +79,7 @@ function AdminList<R extends { id: number }>({ title, route, mass, cols, acts, n
   }
   return (
     <div className="users admin">
-      <div className="usershead"><h1>{title}<span className="count">{d.total}</span></h1><a className="btn" href={newHref}>＋ {newLabel}</a></div>
+      <div className="usershead"><h1>{title}<span className="count">{d.total}</span></h1>{newHref && <a className="btn" href={newHref}>＋ {newLabel}</a>}</div>
       <Notice err={err} note={note} warn={warn} />
       {filters && <div className="row">{filters(set, p, d)}</div>}
       <table className="utable">
@@ -91,7 +91,7 @@ function AdminList<R extends { id: number }>({ title, route, mass, cols, acts, n
           {d.rows.map((r) => (
             <tr key={r.id} className={sel.includes(r.id) ? 'on' : ''}>
               <td className="ck"><input type="checkbox" disabled={!!canPick && !canPick(r)} aria-label={t('Select')} checked={sel.includes(r.id)} onChange={(e) => setSel(e.target.checked ? [...sel, r.id] : sel.filter((x) => x !== r.id))} /></td>
-              {cols.map((c, i) => <td key={c.key}>{i === 0 ? <a href={rowHref(r)}><strong>{c.cell(r)}</strong></a> : c.cell(r)}</td>)}
+              {cols.map((c, i) => <td key={c.key}>{i === 0 ? (onOpen ? <button type="button" className="linkish" onClick={() => onOpen(r)}><strong>{c.cell(r)}</strong></button> : <a href={rowHref!(r)}><strong>{c.cell(r)}</strong></a>) : c.cell(r)}</td>)}
             </tr>))}
           {!d.rows.length && <tr><td colSpan={cols.length + 1} className="muted">{empty}</td></tr>}
         </tbody>
@@ -497,6 +497,77 @@ export function DeptPage({ id }: { id?: number }) {
         <label className="dfield"><span>{t('Recipients of alerts and notices')}</span><Sel value={v.group_membership} onChange={(n) => set('group_membership', n)} opts={d.groupModes} /></label>
       </>}
     </FormPage>
+  )
+}
+
+/* ============================== DASHBOARD: SYSTEM LOGS AND INFORMATION ============================== */
+type LogRow = { id: number; title: string; type: string; date: string; ip: string }
+export function LogList() {
+  const [open, setOpen] = useState<number | null>(null)
+  const { data, error } = useLoad<{ title: string; text: string; type: string; date: string; ip: string }>(() => (open ? adminGet('adminlog', { id: open }) : Promise.resolve(null as never)), [open])
+  return (
+    <>
+      <AdminList<LogRow> title={t('System Logs')} route="adminlogs" mass="adminlogmass" empty={t('No logs found')} onOpen={(r) => setOpen(r.id)}
+        cols={[
+          { key: 'title', label: t('Log Title'), sort: 'title', cell: (r) => r.title },
+          { key: 'type', label: t('Log Type'), sort: 'type', cell: (r) => r.type },
+          { key: 'date', label: t('Log Date'), sort: 'date', cell: (r) => r.date },
+          { key: 'ip', label: t('IP Address'), sort: 'ip', cell: (r) => r.ip },
+        ]}
+        acts={[{ id: 'delete', label: t('Delete Selected Entries'), danger: true, ask: t('Delete the selected log entries? This cannot be undone.') }]}
+        filters={(set, p, d) => (
+          <>
+            <label>{t('Between')}: <input type="date" aria-label={t('From')} value={p.startDate ?? ''} onChange={(e) => set('startDate', e.target.value)} /> <input type="date" aria-label={t('To')} value={p.endDate ?? ''} onChange={(e) => set('endDate', e.target.value)} /></label>
+            <label>{t('Log Level')}: <select value={p.type ?? ''} onChange={(e) => set('type', e.target.value)}><option value="">{t('All')}</option>{((d as unknown as { types: { id: string; name: string }[] }).types ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+          </>)}
+      />
+      {open && (
+        <Dialog title={data?.title ?? t('System Logs')} onClose={() => setOpen(null)}>
+          {!data ? <p className="muted">{error || t('Loading…')}</p> : <>
+            <p style={{ whiteSpace: 'pre-line' }}>{data.text}</p>
+            <p className="muted"><strong>{t('Log Date')}:</strong> {data.date} · <strong>{t('IP Address')}:</strong> {data.ip}</p>
+          </>}
+          <div className="dfoot"><button type="button" className="btn" onClick={() => setOpen(null)}>{t('Close')}</button></div>
+        </Dialog>)}
+    </>
+  )
+}
+
+type SysInfo = {
+  csrf: string; server: [string, string][]; osticketLatest: string; osticketUpToDate: boolean; upgrade: string; helpdesk: { version: string; latest: string; available: boolean; checked: string; error: string }
+  extensions: { name: string; desc: string; ok: boolean }[]; settings: [string, boolean, string][]; database: [string, string][]
+  languages: { code: string; name: string; language: string; path: string; version: string; forVersion: string; built: string }[]; audit: boolean
+}
+export function SystemInfo() {
+  const { data, error, reload } = useLoad<SysInfo>(() => adminGet<SysInfo>('adminsystem'), [])
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (!data) return <Loading error={error} />
+  const check = async () => { setBusy(true); setErr(''); try { await adminSend('adminsystemcheck', data.csrf, {}); reload() } catch (e) { fail(e, setErr) } setBusy(false) }
+  const mark = (ok: boolean) => <span className={ok ? 'ok' : 'err'} aria-label={ok ? t('Yes') : t('No')}>{ok ? '✓' : '⚠'}</span>
+  const hd = data.helpdesk
+  const block = (title: string, rows: React.ReactNode) => <><thead><tr><th colSpan={2}>{title}</th></tr></thead><tbody>{rows}</tbody></>
+  return (
+    <div className="users admin">
+      <div className="usershead"><h1>{t('About this osTicket Installation')}</h1></div>
+      <Notice err={err} />
+      <table className="utable">
+        {block(t('Server Information'), <>
+          <tr><td>{data.server[0]![0]}</td><td>{data.server[0]![1]}{data.osticketUpToDate ? <> — <span className="ok">✓ {t('Up to date')}</span></> : <> <a className="btn" href={data.upgrade}>{t('Upgrade')}</a>{data.osticketLatest && <strong> — {t('%s is available', data.osticketLatest)}</strong>}</>}{!data.osticketLatest && <strong> — {t('This osTicket version is no longer supported. Please consider upgrading')}</strong>}</td></tr>
+          <tr><td>{t('Helpdesk Version')}</td><td><strong>{hd.version}</strong>{hd.latest && <> · {t('Latest release: %s', hd.latest)} {hd.available ? <span className="badge warn">{t('Update available')}</span> : <span className="badge ok">{t('Up to date')}</span>}</>}{' '}
+            <button type="button" className="btn" disabled={busy} onClick={check}>{busy ? t('Working…') : t('Check now')}</button>
+            {hd.checked && <div className="muted">{t('Last checked %s', hd.checked)}{hd.error && <> · <span className="err">{hd.error}</span></>}</div>}</td></tr>
+          {data.server.slice(1).map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>)}
+        </>)}
+        {block(t('PHP Extensions'), data.extensions.map((x) => <tr key={x.name}><td>{x.name}</td><td>{mark(x.ok)} {x.desc}</td></tr>))}
+        {block(t('PHP Settings'), data.settings.map(([k, ok, note]) => <tr key={k}><td><code>{k}</code></td><td>{mark(ok)} <span className="muted">{note}</span></td></tr>))}
+        {block(t('Database Information and Usage'), data.database.map(([k, v]) => <tr key={k}><td>{k}</td><td>{v}</td></tr>))}
+      </table>
+      <h2>{t('Installed Language Packs')}</h2>
+      {data.languages.map((l) => (
+        <div key={l.code} className="dfield"><strong>{l.name}</strong>{l.language && <> — {l.language}</>}
+          <div className="muted"><code>{l.code}</code> — {l.path}{l.version && <><br />{t('Version')}: {l.version}, {t('for version %s', l.forVersion)}<br />{t('Built')}: {l.built}</>}</div></div>))}
+    </div>
   )
 }
 

@@ -35,7 +35,6 @@ require_once INCLUDE_DIR.'/class.dispatcher.php';
 require_once INCLUDE_DIR.'/class.ajax.php';
 $dispatcher = patterns('',
     url('^/content/', patterns('ajax.content.php:ContentAjaxAPI',
-        url_get('^log/(?P<id>\d+)', 'syslog'),
         url_get('^context$', 'context'),
         url_get('^ticket_variables', 'ticket_variables'),
         url_get('^signature/(?P<type>\w+)(?:/(?P<id>\d+))?$', 'getSignature'),

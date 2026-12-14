@@ -597,3 +597,5 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .admin .kbform input[type=password] { margin-bottom: 6px; }
 .admin .dfield .check input[type=checkbox], .admin .check input[type=checkbox] { width: auto; flex: none; margin-top: 3px; }
 .admin .dfield input[type=password] { width: 100%; }
+.linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.linkish:hover { color: var(--primary); text-decoration: underline; }
