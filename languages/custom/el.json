@@ -627,5 +627,10 @@
  "What agents with this role may do in a department.": "Τι μπορούν να κάνουν σε ένα τμήμα οι πράκτορες με αυτόν τον ρόλο.",
  "Forms add their fields to the new ticket form for this help topic.": "Οι φόρμες προσθέτουν τα πεδία τους στη φόρμα νέου αιτήματος αυτού του θέματος βοήθειας.",
  "Nothing here yet": "Δεν υπάρχει τίποτα ακόμη",
- "Delete the selected items? This cannot be undone.": "Διαγραφή των επιλεγμένων στοιχείων; Δεν μπορεί να αναιρεθεί."
+ "Delete the selected items? This cannot be undone.": "Διαγραφή των επιλεγμένων στοιχείων; Δεν μπορεί να αναιρεθεί.",
+ "Add New Instance": "Προσθήκη νέου στιγμιοτύπου",
+ "Instances (%d)": "Στιγμιότυπα (%d)",
+ "No instances yet": "Δεν υπάρχουν στιγμιότυπα ακόμη",
+ "Requires osTicket %s+": "Απαιτεί osTicket %s+",
+ "To add a plugin into the system, download and place the plugin into the include/plugins folder. Once in there, it will show up in this list.": "Για να προσθέσετε ένα πρόσθετο στο σύστημα, κατεβάστε το και τοποθετήστε το στον φάκελο include/plugins. Μόλις μπει εκεί, θα εμφανιστεί σε αυτή τη λίστα."
 }

@@ -86,6 +86,81 @@ function mg_topic_flags($ids, $how) {
     }
     return $n;
 }
+
+/* ---- osTicket Form objects (plugin settings, schedule entries ...) <-> the generic field description ---- */
+// the stable name of a field (the form name is a per-session hash)
+function fb_key($f) { return $f->get('name') ?: $f->getFormName(); }
+function fb_type($f) {
+    if ($f instanceof BooleanField) return 'check';
+    if ($f instanceof TextareaField) return 'textarea';
+    if ($f instanceof ChoiceField) { $c = $f->getConfiguration(); return !empty($c['multiple']) ? 'multi' : 'select'; }
+    if ($f instanceof DatetimeField) return 'date';
+    if ($f instanceof TimeField) return 'time';
+    if ($f instanceof SectionBreakField) return 'info';
+    if ($f->get('widget') === 'PasswordWidget') return 'password';
+    if ($f instanceof IntegerField) return 'number';
+    return 'text';
+}
+function fb_fields($form, $tab = null) {
+    $out = array();
+    foreach ($form->getFields() as $f) {
+        $t = fb_type($f);
+        $c = $f->getConfiguration();
+        $e = array('k' => fb_key($f), 'label' => (string) $f->getLocal('label'), 'type' => $t, 'required' => (bool) $f->get('required'), 'help' => (string) $f->getLocal('hint'));
+        if ($tab) $e['tab'] = $tab;
+        if ($t === 'select' || $t === 'multi') {
+            $e['options'] = array();
+            foreach ((array) $f->getChoices() as $k => $v) {
+                if (is_array($v)) { foreach ($v as $k2 => $v2) $e['options'][] = array('id' => (string) $k2, 'name' => (string) $v2, 'group' => (string) $k); }
+                else $e['options'][] = array('id' => (string) $k, 'name' => (string) $v);
+            }
+            if ($t === 'select' && !empty($c['prompt'])) $e['none'] = (string) $c['prompt'];
+        }
+        if ($t === 'check') $e['text'] = isset($c['desc']) ? (string) $c['desc'] : '';
+        if ($t === 'info') $e['text'] = (string) $f->getLocal('hint');
+        $out[] = $e;
+    }
+    return $out;
+}
+// what each field shows right now
+function fb_values($form, $stored = array()) {
+    $v = array();
+    foreach ($form->getFields() as $f) {
+        $t = fb_type($f);
+        $w = $f->getWidget(); $w->parseValue(); $val = isset($w->value) ? $w->value : null;
+        $k = fb_key($f);
+        if ($t === 'check') $v[$k] = (bool) $val;
+        elseif ($t === 'multi') $v[$k] = array_map('strval', array_keys((array) $val));
+        elseif ($t === 'password') { $v[$k] = ''; if (!empty($stored[$k])) $v['_keep_' . $k] = true; }
+        elseif ($t === 'select') { $v[$k] = is_array($val) ? (string) key($val) : (string) $val; }
+        elseif ($t !== 'info') $v[$k] = is_scalar($val) ? (string) $val : '';
+    }
+    return $v;
+}
+// the request the classic page would have received
+function fb_source($form, $in, $stored = array()) {
+    $src = array();
+    foreach ($form->getFields() as $f) {
+        $k = fb_key($f); $sk = $f->getFormName();
+        switch (fb_type($f)) {
+        case 'check': if (!empty($in[$k]) && $in[$k] !== 'false') $src['_field-checkboxes'][] = $f->get('id'); break;
+        case 'multi': $src[$sk] = $src[$k] = array_map('strval', (array) (isset($in[$k]) ? $in[$k] : array())); break;
+        case 'info': break;
+        case 'password':
+            // left empty = keep what is stored
+            $val = isset($in[$k]) && is_scalar($in[$k]) ? (string) $in[$k] : '';
+            if ($val === '' && isset($stored[$k]) && is_scalar($stored[$k])) $val = (string) $stored[$k];
+            $src[$sk] = $src[$k] = $val; break;
+        default: $src[$sk] = $src[$k] = isset($in[$k]) && is_scalar($in[$k]) ? (string) $in[$k] : '';
+        }
+    }
+    return $src;
+}
+function fb_errors($form) {
+    $e = array();
+    foreach ($form->getFields() as $f) if (($m = $f->errors())) $e[fb_key($f)] = is_array($m) ? implode(' ', $m) : (string) $m;
+    return $e;
+}
 $mg_status = array(array('id' => 1, 'name' => __('Active')), array('id' => 0, 'name' => __('Disabled')));
 
 /* One description per resource.
@@ -209,6 +284,34 @@ function mg_res($name) {
             'disable' => function ($ids) { global $cfg; $n = 0; foreach (Page::objects()->filter(array('id__in' => $ids)) as $p) if (!in_array($p->getId(), $cfg->getDefaultPages()) && $p->disable()) $n++; return $n; },
         );
 
+    case 'plugin':
+        global $ost;
+        return array('title' => __('Installed Plugins'), 'add' => __('Add New Plugin'), 'one' => 'selected plugin', 'many' => 'selected plugins', 'what' => __('Plugin'), 'sorts' => array('name' => 'name'), 'defsort' => 'name',
+            'cols' => array(array('name', sprintf('%s (%s)', __('Plugin Name'), __('Instances'))), array('version', __('Version')), array('status', __('Status')), array('installed', __('Date Installed'))),
+            'all' => function () use ($ost) { $o = array(); foreach ($ost->plugins->allInstalled() as $p) if ($p instanceof Plugin) $o[] = $p; return $o; },
+            'row' => function ($o) { return array('id' => (int) $o->getId(), 'locked' => false, 'name' => sprintf('%s (%d)', $o->getName(), $o->getNumInstances()) . ($o->isDefunct() ? ' (' . __('defunct — missing') . ')' : ''), 'version' => (string) $o->getVersion(),
+                'status' => mg_badge($o->isActive(), __('Enabled'), __('Disabled')), 'installed' => (string) Format::datetime($o->getInstallDate())); },
+            'acts' => array(array('enable', __('Enable')), array('disable', __('Disable'), true), array('delete', __('Delete'), true, '1')),
+            'fields' => function ($o) use ($mg_status) {
+                return array(
+                    array('k' => 'info', 'label' => __('Plugin Information'), 'type' => 'info', 'text' => $o ? sprintf('%s %s — %s %s', __('Version'), $o->getVersion(), __('Installed'), Format::datetime($o->getInstallDate())) : ''),
+                    array('k' => 'isactive', 'label' => __('Status'), 'type' => 'select', 'options' => array(array('id' => 1, 'name' => __('Active')), array('id' => 0, 'name' => __('Disabled'))), 'num' => true),
+                    array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'textarea', 'help' => __('Plugin description and instructions')));
+            },
+            'values' => function ($o) { return array('name' => (string) $o->getName(), 'isactive' => $o->isActive() ? 1 : 0, 'notes' => (string) $o->getNotes()); },
+            'available' => function () { global $ost; $installed = $ost->plugins->allInstalled(); $o = array(); foreach ($ost->plugins->allInfos() as $i) { if (isset($installed[$i['install_path']])) continue; $o[] = array('path' => (string) $i['install_path'], 'name' => (string) $i['name'], 'description' => (string) ($i['description'] ?? ''), 'version' => (string) $i['version'], 'ok' => isset($i['ost_version']) ? (bool) PluginManager::isCompatible($i['ost_version']) : true, 'need' => (string) ($i['ost_version'] ?? '')); } return $o; },
+            'extra' => function ($o) {
+                $inst = array();
+                if ($o) foreach ($o->getInstances() as $i) $inst[] = array('id' => (int) $i->getId(), 'name' => (string) $i->getName(), 'enabled' => (bool) $i->isEnabled());
+                return array('instances' => $inst, 'warn' => $o && !$o->isCompatible() ? sprintf('%s osTicket v%s+', __('Plugin Requires'), $o->getosTicketVersion()) : '');
+            },
+            'save' => function ($in, &$errors, $o) { if (!$o) { $errors['err'] = __('Use the list of available plugins to install one.'); return false; } return $o->update(array('isactive' => (int) mg_s($in, 'isactive'), 'notes' => mg_s($in, 'notes')), $errors) ? $o : false; },
+            'delete' => function ($o) { $e = array(); return $o->uninstall($e); },
+            'lookup' => function ($id) { return PluginManager::lookup((int) $id); },
+            'enable' => function ($ids) { $n = Plugin::objects()->filter(array('id__in' => $ids))->update(array('isactive' => 1)); PluginManager::clearCache(); return $n; },
+            'disable' => function ($ids) { $n = Plugin::objects()->filter(array('id__in' => $ids))->update(array('isactive' => 0)); PluginManager::clearCache(); return $n; },
+        );
+
     case 'topic':
         $sorts = array('name' => 'topic', 'status' => 'flags', 'type' => 'ispublic', 'priority' => 'priority_id', 'dept' => 'dept_id', 'updated' => 'updated', 'created' => 'created');
         return array('title' => __('Help Topics'), 'add' => __('Add New Help Topic'), 'one' => 'selected help topic', 'many' => 'selected help topics', 'what' => __('this help topic'), 'sorts' => $sorts, 'defsort' => 'name',
@@ -294,6 +397,67 @@ function mg_res($name) {
     app_json(array('error' => 'route', 'message' => 'Unknown resource'), 404);
 }
 
+
+/* ---- plugins: install, and the instances of a plugin with their settings ---- */
+if ($route === 'manageplugininstall') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    if (!($p = $ost->plugins->install(mg_s($in, 'path')))) app_json(array('error' => 'invalid', 'message' => sprintf(__('Unable to add %s.'), __('Plugin'))), 422);
+    app_json(array('ok' => true, 'id' => (int) $p->getId(), 'message' => sprintf(__('Successfully installed %s'), __('a plugin'))));
+}
+if (in_array($route, array('manageplugininstance', 'managepluginsaveinstance', 'managepluginmass'))) {
+    $in = $route === 'manageplugininstance' ? $_GET : app_body();
+    $plugin = PluginManager::lookup((int) mg_s($in, 'id'));
+    if (!$plugin || $plugin->isDefunct()) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('Plugin'))), 404);
+    $xid = (int) mg_s($in, 'xid');
+    $inst = $xid ? $plugin->getInstance($xid) : null;
+    if ($xid && !$inst) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('Plugin Instance'))), 404);
+    if ($route === 'manageplugininstance') {
+        $form = $inst ? $inst->getForm() : $plugin->getConfigForm($plugin->getNewInstanceDefaults($_GET));
+        $fields = array(
+            array('k' => 'name', 'label' => __('Name'), 'type' => 'text', 'tab' => 'instance'),
+            array('k' => 'isactive', 'label' => __('Status'), 'type' => 'select', 'tab' => 'instance', 'num' => true, 'options' => array(array('id' => 1, 'name' => __('Enabled')), array('id' => 0, 'name' => __('Disabled')))),
+            array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'textarea', 'tab' => 'instance', 'help' => __('Instance description and notes')));
+        $values = array('name' => $inst ? (string) $inst->getName() : '', 'isactive' => $inst ? ($inst->isEnabled() ? 1 : 0) : 1, 'notes' => $inst ? (string) $inst->notes : '');
+        foreach (fb_fields($form, 'config') as $f) $fields[] = $f;
+        $values += fb_values($form, $inst ? (array) $inst->getConfiguration() : array());
+        app_json(array('isNew' => !$inst, 'title' => $inst ? __('Update Instance') : __('Add New Instance'), 'fields' => $fields, 'values' => $values, 'tabs' => array(array('instance', __('Instance')), array('config', __('Config'))),
+            'plugin' => array('id' => (int) $plugin->getId(), 'name' => (string) $plugin->getName()), 'csrf' => $ost->getCSRFToken()));
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if ($route === 'managepluginsaveinstance') {
+        // the configuration form reads the request itself and numbers its fields as it is built: build it now, from the request,
+        // read the field numbers (for the check boxes) from that very form, then hand it the finished data
+        $_POST = (array) $in;
+        if ($inst) $form = $inst->getForm();
+        else $form = $plugin->getConfigForm();
+        $vars = fb_source($form, $in, $inst ? (array) $inst->getConfiguration() : array()) + array('name' => mg_s($in, 'name'), 'isactive' => (int) mg_s($in, 'isactive'), 'notes' => mg_s($in, 'notes'));
+        $form->data($vars);
+        $_POST = $vars;
+        $errors = array();
+        if ($inst) { $ok = $inst->update($vars, $errors); $form2 = $inst->getForm(); }
+        else { $ok = $plugin->addInstance($vars, $errors); $form2 = $plugin->getConfigForm(); }
+        if (!$ok) {
+            $errors += fb_errors($form2);
+            if (!isset($errors['err'])) $errors['err'] = sprintf(__('Unable to %s %s.'), $inst ? __('update') : __('add'), __('Plugin Instance'));
+            app_json(array('error' => 'invalid', 'message' => $errors['err'], 'errors' => (object) $errors), 422);
+        }
+        PluginManager::clearCache();
+        app_json(array('ok' => true, 'id' => (int) $plugin->getId(), 'message' => sprintf('%s %s', __('Instance'), __('Updated Successfully'))));
+    }
+    // mass actions on instances
+    $ids = mg_ids($in);
+    $act = strtolower(mg_s($in, 'action'));
+    $q = $plugin->instances->filter(array('id__in' => $ids));
+    $flag = PluginInstance::FLAG_ENABLED;
+    if ($act === 'enable') $q->update(array('flags' => SqlExpression::bitor(new SqlField('flags'), $flag)));
+    elseif ($act === 'disable') $q->update(array('flags' => SqlExpression::bitand(new SqlField('flags'), ~$flag)));
+    elseif ($act === 'delete') foreach ($q as $i) $i->delete();
+    else app_json(array('error' => 'invalid', 'message' => __('Unknown Action')), 422);
+    PluginManager::clearCache();
+    app_json(array('ok' => true, 'message' => __('Successfully updated')));
+}
+
 $R = mg_res(isset($_GET['res']) ? (string) $_GET['res'] : '');
 $one = $R['one']; $many = $R['many'];
 $pick = function ($count) use ($one, $many) { return _N($one, $many, $count); };
@@ -302,7 +466,9 @@ if ($route === 'managelist') {
     $sort = isset($_GET['sort']) && isset($R['sorts'][strtolower($_GET['sort'])]) ? strtolower($_GET['sort']) : $R['defsort'];
     $dir = isset($_GET['order']) && strtoupper($_GET['order']) === 'DESC' ? 'DESC' : 'ASC';
     $per = max(1, (int) $cfg->getPageSize());
-    if (isset($R['sql'])) {
+    if (isset($R['all'])) {
+        $all = $R['all'](); $count = count($all);
+    } elseif (isset($R['sql'])) {
         $count = db_count('SELECT COUNT(*) FROM ' . $R['sql']['table']);
     } else {
         $q = $R['query']();
@@ -311,7 +477,9 @@ if ($route === 'managelist') {
     $pages = max(1, (int) ceil($count / $per));
     $p = min($pages, isset($_GET['p']) && is_numeric($_GET['p']) ? max(1, (int) $_GET['p']) : 1);
     $rows = array();
-    if (isset($R['sql'])) {
+    if (isset($R['all'])) {
+        foreach (array_slice($all, ($p - 1) * $per, $per) as $o) $rows[] = $R['row']($o);
+    } elseif (isset($R['sql'])) {
         $res = db_query('SELECT ' . $R['sql']['cols'] . ' FROM ' . $R['sql']['table'] . ' ORDER BY ' . $R['sorts'][$sort] . ' ' . $dir . ' LIMIT ' . (($p - 1) * $per) . ',' . $per);
         while ($res && ($r = db_fetch_array($res))) $rows[] = $R['row']($r);
     } else {
@@ -320,7 +488,7 @@ if ($route === 'managelist') {
     }
     $cols = array(); foreach ($R['cols'] as $c) $cols[] = array('k' => $c[0], 'label' => $c[1], 'sort' => isset($c[2]) ? $c[2] : '');
     $acts = array(); foreach ($R['acts'] as $a) $acts[] = array('id' => $a[0], 'label' => $a[1], 'danger' => !empty($a[2]), 'ask' => isset($a[3]) ? $a[3] : '');
-    app_json(array('title' => $R['title'], 'add' => $R['add'], 'cols' => $cols, 'acts' => $acts, 'rows' => $rows, 'total' => (int) $count, 'page' => $p, 'pages' => $pages, 'sort' => $sort, 'order' => $dir, 'csrf' => $ost->getCSRFToken()));
+    app_json(array('title' => $R['title'], 'add' => $R['add'], 'cols' => $cols, 'acts' => $acts, 'rows' => $rows, 'total' => (int) $count, 'page' => $p, 'pages' => $pages, 'sort' => $sort, 'order' => $dir, 'available' => isset($R['available']) ? $R['available']() : null, 'csrf' => $ost->getCSRFToken()));
 }
 
 if ($route === 'manageitem') {
