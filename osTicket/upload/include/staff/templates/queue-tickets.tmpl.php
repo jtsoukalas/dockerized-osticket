@@ -196,6 +196,7 @@ return false;">
                 <h2><a href="<?php echo $refresh_url; ?>"
                     title="<?php echo __('Refresh'); ?>"><i class="icon-refresh"></i> <?php echo
                     $queue->getName(); ?></a>
+                    <span class="q-count">(<?php echo (int) $total; ?>)</span>
                     <?php
                     if (($crit=$queue->getSupplementalCriteria()))
                         echo sprintf('<i class="icon-filter"
@@ -349,6 +350,8 @@ foreach ($tickets as $T) {
     });
   }
   paint();
+  // Sort sits in the title row (the empty search card above it is gone)
+  $('.views-main #basic_search > .pull-right').addClass('q-sort').appendTo('.views-main .sticky.bar .content');
   // bulk actions only appear in the split layout once a ticket is ticked
   function paintSel() {
     var any = $('table.queue input.ckb:checked').length > 0;

@@ -2500,11 +2500,12 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
     html[data-split="on"] #content .sticky.bar .content { gap: 4px 6px; padding: 0; }
     html[data-split="on"] #content .sticky.bar .content .pull-left { order: 1; flex: 0 1 auto; }
     html[data-split="on"] #content .sticky.bar .content .configureQ { order: 2; }
-    html[data-split="on"] #content .sticky.bar .content .list-split { order: 3; margin-left: auto; }
-    html[data-split="on"] #content .sticky.bar .content .pull-right { order: 4; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+    html[data-split="on"] #content .sticky.bar .content .pull-right.q-sort { order: 3; flex: 0 0 auto; margin-left: auto; display: block; height: auto !important; }
+    html[data-split="on"] #content .sticky.bar .content .list-split { order: 4; margin-left: 0; }
+    html[data-split="on"] #content .sticky.bar .content .pull-right { order: 5; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
     html[data-split="on"] #content .sticky.bar .content .pull-right > * { float: none !important; }
     /* the open ticket is the main view now: the list header keeps only the title, and the bulk actions show up when tickets are ticked */
-    html[data-split="on"] .views-main:not(.has-sel) .sticky.bar .content .pull-right { display: none !important; }
+    html[data-split="on"] .views-main:not(.has-sel) .sticky.bar .content .pull-right.flush-right { display: none !important; }
     html[data-split="on"] .views-main #basic_search .help-tip { display: none; }
     html[data-split="on"] .views-main { display: grid; grid-template-columns: minmax(330px, 390px) minmax(0, 1fr); column-gap: 14px; align-items: start; overflow: visible; }
     html[data-split="on"] .views-main > * { grid-column: 1; min-width: 0; }
@@ -2577,3 +2578,13 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
 #sub_nav.has-tools > li:has(> a[href*="a=open"]) > a { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 16px; border: 1px solid var(--st-border-strong); border-radius: 10px; background: var(--st-card); color: var(--st-primary); font-weight: 600; line-height: 1; }
 #sub_nav.has-tools > li:has(> a[href*="a=open"]) > a:hover { background: var(--st-hover); }
 @media (max-width: 900px) { #sub_nav .sn-crumbs { display: none; } }
+
+/* list header like the v2 design: plain title with the count, Sort on the same row, gear only on hover */
+.views-main #basic_search { display: none !important; }
+.views-main .sticky.bar h2 { font-size: 17px; font-weight: 700; margin: 0; }
+.views-main .sticky.bar h2 a { color: var(--st-text); }
+.views-main .sticky.bar h2 a i.icon-refresh { display: none; }
+.views-main .sticky.bar .q-count { color: var(--st-muted); font-weight: 600; margin-left: 2px; }
+.views-main .sticky.bar .q-sort .valign-helper { display: none; }
+.views-main .sticky.bar .configureQ { opacity: 0; transition: opacity .15s; }
+.views-main .sticky.bar .content:hover .configureQ, .views-main .sticky.bar .configureQ:focus-within { opacity: 1; }

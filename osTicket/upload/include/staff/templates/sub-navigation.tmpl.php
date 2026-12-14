@@ -59,7 +59,7 @@ $info = $nav->getSubNavInfo();
 +function() {
   // breadcrumb ends with the name of the list on screen; search runs without reloading the whole page, like the list's own box did
   function crumb() {
-    var h = document.querySelector('.views-main .sticky.bar h2');
+    var h = document.querySelector('.views-main .sticky.bar h2 a');
     var c = document.querySelector('.sn-current');
     if (c) c.textContent = h ? h.textContent.trim() : '';
     if (c && !h) { var t = document.querySelector('#content h2'); c.textContent = t ? t.textContent.trim() : ''; }
