@@ -105,3 +105,19 @@ td.subject a { font-weight: 600; }
 .field:last-child { border-bottom: 0; }
 .field dt { color: var(--muted); }
 .field dd { margin: 0; overflow-wrap: anywhere; }
+
+/* ---- reply / note box ---- */
+.composer { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); margin-top: 14px; overflow: hidden; }
+.composer.note { border-color: var(--note-bd); }
+.composer .tabs { display: flex; gap: 2px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--surface2); }
+.composer .tabs button { border: 0; background: transparent; padding: 10px 14px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; font-weight: 600; }
+.composer .tabs button.on { color: var(--primary); border-bottom-color: var(--primary); }
+.composer textarea { display: block; width: 100%; border: 0; padding: 14px; font: inherit; color: var(--text); background: transparent; resize: vertical; min-height: 120px; outline: none; }
+.composer.note textarea { background: var(--note-bg); }
+.composer .state.err { padding: 8px 14px; text-align: left; }
+.composer-foot { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.composer-foot .spacer { flex: 1; }
+.composer-foot .hint { color: var(--muted); font-size: 12px; }
+.composer-foot select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 5px 8px; }
+.composer-foot .send { border: 0; border-radius: 6px; padding: 8px 18px; background: var(--primary-solid); color: #fff; font-weight: 600; cursor: pointer; }
+.composer-foot .send:disabled { opacity: .5; cursor: default; }

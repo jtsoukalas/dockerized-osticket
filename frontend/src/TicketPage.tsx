@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AuthError, fetchTicket, type Entry, type Ticket } from './api'
+import Composer from './Composer'
 
 const CLASSIC = '/scp/tickets.php'
 
@@ -89,7 +90,14 @@ export default function TicketPage({ id }: { id: number }) {
               {t.thread.map((e) => (
                 <EntryCard key={e.id} e={e} folded={!open[e.id]} onToggle={() => setOpen({ ...open, [e.id]: !open[e.id] })} />
               ))}
-              <div className="replynote">Replying and notes are not in the new screens yet. <a href={`${CLASSIC}?id=${t.id}`}>Reply in the classic view</a>.</div>
+              <Composer
+                ticket={t}
+                onPosted={(e) => {
+                  setT({ ...t, thread: [...t.thread, e] })
+                  setOpen({ ...open, [e.id]: true })
+                }}
+              />
+              <div className="replynote">Attachments, status changes and assigning are still in the <a href={`${CLASSIC}?id=${t.id}`}>classic view</a>.</div>
             </section>
 
             <aside className="details">

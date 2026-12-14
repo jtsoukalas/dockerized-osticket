@@ -71,5 +71,23 @@ export type Ticket = {
   updated: string
   due: string | null
   thread: Entry[]
+  can: { reply: boolean; note: boolean }
+  csrf: string
 }
 export const fetchTicket = (id: number) => get<Ticket>({ r: 'ticket', id })
+
+export type PostPayload = { id: number; kind: 'reply' | 'note'; text: string; replyTo?: 'all' | 'user' | 'none' }
+
+// Posting needs the CSRF token the ticket response handed us (same rule as the classic panel).
+export async function postEntry(csrf: string, payload: PostPayload): Promise<Entry> {
+  const res = await fetch(`${API}?r=post`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRFToken': csrf },
+    body: JSON.stringify(payload),
+  })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as { entry?: Entry; message?: string } | null
+  if (!res.ok || !body?.entry) throw new Error(body?.message || `Request failed (${res.status})`)
+  return body.entry
+}

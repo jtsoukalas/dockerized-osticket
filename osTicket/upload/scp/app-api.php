@@ -6,10 +6,12 @@
 
     Unlike api/ (which signs in with an API key), these use the agent's own
     staff session, so what a screen may show is exactly what that agent may
-    see in the classic panel. Everything is read-only for now.
+    see in the classic panel. Reading is open to any agent who may see the ticket; posting needs the same permission as the classic page.
 
         scp/app-api.php?r=queues
         scp/app-api.php?r=ticket&id=1
+        POST scp/app-api.php?r=post   {id, kind: reply|note, text, replyTo: all|user|none}
+                                      (needs the X-CSRFToken header, same as the classic panel)
         scp/app-api.php?r=tickets&queue=1&p=1[&sort=qs-3&dir=0][&filter=...]
 
     Errors come back as JSON: {"error": "..."} with the HTTP status set.
@@ -59,6 +61,27 @@ function app_queue_nodes($pairs) {
 
 function app_queue_tree($staff) {
     return app_queue_nodes(CustomQueue::getHierarchicalQueues($staff));
+}
+
+function app_entry($e) {
+    $types = array('M' => 'message', 'R' => 'response', 'N' => 'note');
+    $who = $e->getUser() ?: $e->getStaff();
+    return array(
+        'id' => (int) $e->getId(),
+        'type' => $e->isSystem() ? 'system' : (isset($types[$e->type]) ? $types[$e->type] : 'message'),
+        'poster' => $who ? (string) $who->getName() : (string) $e->getPoster(),
+        'title' => (string) $e->getTitle(),
+        'created' => Format::datetime($e->getCreateDate()),
+        'edited' => (bool) ($e->flags & ThreadEntry::FLAG_EDITED),
+        'attachments' => (int) $e->getNumAttachments(),
+        // the same sanitised HTML the classic ticket page shows
+        'html' => (string) $e->getBody()->toHtml(),
+    );
+}
+
+function app_body() {
+    $in = json_decode(file_get_contents('php://input'), true);
+    return is_array($in) ? $in : array();
 }
 
 $route = isset($_GET['r']) ? $_GET['r'] : '';
@@ -168,23 +191,9 @@ if ($route === 'ticket') {
 
     $thread = array();
     if (($t = $ticket->getThread())) {
-        $types = array('M' => 'message', 'R' => 'response', 'N' => 'note');
         $entries = $t->getEntries()->order_by('id');
-        foreach ($entries as $e) {
-            $e = ThreadEntry::lookup($e->id);
-            $who = $e->getUser() ?: $e->getStaff();
-            $thread[] = array(
-                'id' => (int) $e->getId(),
-                'type' => $e->isSystem() ? 'system' : (isset($types[$e->type]) ? $types[$e->type] : 'message'),
-                'poster' => $who ? (string) $who->getName() : (string) $e->getPoster(),
-                'title' => (string) $e->getTitle(),
-                'created' => Format::datetime($e->getCreateDate()),
-                'edited' => (bool) ($e->flags & ThreadEntry::FLAG_EDITED),
-                'attachments' => (int) $e->getNumAttachments(),
-                // the same sanitised HTML the classic ticket page shows
-                'html' => (string) $e->getBody()->toHtml(),
-            );
-        }
+        foreach ($entries as $e)
+            $thread[] = app_entry(ThreadEntry::lookup($e->id));
     }
 
     $assignee = $ticket->getAssignee();
@@ -205,7 +214,78 @@ if ($route === 'ticket') {
         'updated' => Format::datetime($ticket->getUpdateDate()),
         'due' => $due ? Format::datetime($due) : null,
         'thread' => $thread,
+        'can' => array(
+            'reply' => (bool) (($role = $ticket->getRole($thisstaff)) && $role->hasPerm(Ticket::PERM_REPLY)),
+            'note' => true,
+        ),
+        'csrf' => $ost->getCSRFToken(),
     ));
+}
+
+if ($route === 'post') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+
+    $in = app_body();
+    $ticket = !empty($in['id']) ? Ticket::lookup((int) $in['id']) : null;
+    if (!$ticket || !$ticket->checkStaffPerm($thisstaff))
+        app_json(array('error' => 'ticket', 'message' => __('Access denied. Contact admin if you believe this is in error')), 404);
+
+    $kind = isset($in['kind']) ? $in['kind'] : '';
+    // The agent types plain text, so it is stored as a plain-text entry (format "text"): what is typed
+    // is shown exactly as typed, and a "<b>" stays the characters < b >.
+    $plain = trim((string) (isset($in['text']) ? $in['text'] : ''));
+    $body = new TextThreadEntryBody($plain);
+    $role = $ticket->getRole($thisstaff);
+    $errors = array();
+
+    // ticket locks, as in the classic panel: only one agent writes at a time
+    if ($cfg->isTicketLockEnabled()) {
+        $lock = $ticket->acquireLock($thisstaff->getId());
+        if (!$lock)
+            app_json(array('error' => 'locked', 'message' => __('Action Denied. Ticket is locked by someone else!')), 409);
+    }
+
+    if ($kind === 'reply') {
+        if (!$role || !$role->hasPerm(Ticket::PERM_REPLY))
+            app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+        $min = $cfg->getMinStaffReplyChars();
+        if ($plain === '')
+            $errors['response'] = __('Response required');
+        elseif ($min && mb_strlen($plain) < $min)
+            $errors['response'] = sprintf(__('Response must be at least %d characters'), $min);
+        if (!$errors && Banlist::isBanned($ticket->getEmail()))
+            $errors['response'] = __('Email is in banlist. Must be removed to reply.');
+
+        $replyTo = isset($in['replyTo']) && in_array($in['replyTo'], array('all', 'user', 'none')) ? $in['replyTo'] : 'all';
+        $vars = array('response' => $body, 'reply-to' => $replyTo, 'files' => array());
+        if (!empty($in['statusId']))
+            $vars['reply_status_id'] = (int) $in['statusId'];
+
+        $entry = $errors ? null : $ticket->postReply($vars, $errors, $replyTo !== 'none');
+        if ($entry && !$errors) {
+            $ticket->releaseLock($thisstaff->getId());
+            Draft::deleteForNamespace('ticket.response.' . $ticket->getId(), $thisstaff->getId());
+            app_json(array('ok' => true, 'entry' => app_entry($entry)));
+        }
+        app_json(array('error' => 'invalid', 'message' => reset($errors) ?: __('Unable to post the reply.'), 'errors' => $errors), 422);
+    }
+
+    if ($kind === 'note') {
+        if ($plain === '')
+            $errors['note'] = __('Note content is required');
+        $title = isset($in['title']) ? trim((string) $in['title']) : '';
+        $vars = array('note' => $body, 'title' => $title);
+        $entry = $errors ? null : $ticket->postNote($vars, $errors, $thisstaff);
+        if ($entry && !$errors) {
+            $ticket->releaseLock($thisstaff->getId());
+            Draft::deleteForNamespace('ticket.note.' . $ticket->getId(), $thisstaff->getId());
+            app_json(array('ok' => true, 'entry' => app_entry($entry)));
+        }
+        app_json(array('error' => 'invalid', 'message' => reset($errors) ?: __('Unable to post internal note - missing or invalid data.'), 'errors' => $errors), 422);
+    }
+
+    app_json(array('error' => 'kind', 'message' => 'kind must be reply or note'), 400);
 }
 
 app_json(array('error' => 'route', 'message' => 'Unknown route'), 404);
