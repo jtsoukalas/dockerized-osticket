@@ -12,7 +12,7 @@ $info = $nav->getSubNavInfo();
 <nav class="<?php echo @$info['class']; ?>" id="<?php echo $info['id']; ?>">
   <ul id="sub_nav"<?php if ($onTickets) echo ' class="has-tools"'; ?>>
 <?php if ($onTickets) { ?>
-    <li class="sn-crumbs" aria-label="<?php echo Format::htmlchars(__('Breadcrumb')); ?>"><span><?php echo __('Agent panel'); ?></span><i class="sn-sep" aria-hidden="true">&rsaquo;</i><a href="tickets.php"><?php echo __('Tickets'); ?></a><i class="sn-sep" aria-hidden="true">&rsaquo;</i><b class="sn-current"></b></li>
+    <li class="sn-crumbs" aria-label="<?php echo Format::htmlchars(__('Breadcrumb')); ?>"><span><?php echo __('Agent panel'); ?></span><i class="sn-sep" aria-hidden="true">&rsaquo;</i><a href="tickets.php"><?php echo __('Tickets'); ?></a><span class="sn-tail"><i class="sn-sep" aria-hidden="true">&rsaquo;</i><b class="sn-current"></b></span></li>
     <li class="sn-search"><form action="tickets.php" method="get" role="search" id="topsearch">
       <input type="hidden" name="a" value="search"><input type="hidden" name="search-type" value="">
       <i class="icon-search" aria-hidden="true"></i>
@@ -64,11 +64,16 @@ $info = $nav->getSubNavInfo();
 +function() {
   // breadcrumb ends with the name of the list on screen; search runs without reloading the whole page, like the list's own box did
   function crumb() {
-    var h = document.querySelector('.views-main .sticky.bar h2 a');
-    var c = document.querySelector('.sn-current');
-    if (c) c.textContent = h ? h.textContent.trim() : '';
-    if (c && !h) { var t = document.querySelector('#content h2'); c.textContent = t ? t.textContent.trim() : ''; }
+    // the breadcrumb only gains a last part while a ticket is open: in the split pane, or on a ticket's own page
+    var num = '', m;
+    var $sel = $('table.queue tbody tr.split-sel').first();
+    if ($('#split-pane iframe').length && $sel.length) num = $.trim($sel.find('td.c-number').text());
+    else if (!$('.views-main').length && (m = /#\d+/.exec($('#content .sticky.bar h2').first().text() || ''))) num = m[0];
+    if (num && num.charAt(0) !== '#') num = '#' + num;
+    $('.sn-current').text(num);
+    $('.sn-crumbs').toggleClass('no-cur', !num);
   }
+  $(document).off('st:crumb.sn').on('st:crumb.sn', crumb);
   $(crumb);
   $(document).off('pjax:end.sncrumb').on('pjax:end.sncrumb', crumb);
   $('#topsearch').off('submit.sn').on('submit.sn', function() {

@@ -392,6 +392,7 @@ foreach ($tickets as $T) {
     $p.find('.sp-full').attr('href', a.href);
     $p.find('.sp-bar').show();
     $('<iframe title="" loading="eager"></iframe>').attr('src', a.href).appendTo($p);
+    $(document).trigger('st:crumb');
   }
   if (document.documentElement.getAttribute('data-split') === 'on' && window.innerWidth >= 1281) ensurePane();
   paintSplit();
@@ -415,6 +416,7 @@ foreach ($tickets as $T) {
       $('#split-pane iframe').remove(); $('#split-pane .sp-bar').hide();
       $('table.queue tbody tr.split-sel').removeClass('split-sel');
       $('#split-pane').append($('<div class="sp-empty"></div>').text($('[data-split-toggle]').attr('data-l-empty')));
+      $(document).trigger('st:crumb');
     });
     $(document).on('pjax:end', function() { paintSplit(); if (splitOn()) ensurePane(); });
   }
