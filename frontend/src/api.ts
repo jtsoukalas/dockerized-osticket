@@ -71,23 +71,38 @@ export type Ticket = {
   updated: string
   due: string | null
   thread: Entry[]
-  can: { reply: boolean; note: boolean }
+  statusId: number | null
+  assigneeKey: string
+  can: { reply: boolean; note: boolean; assign: boolean; close: boolean; status: boolean }
   csrf: string
 }
+export type TicketState = Pick<Ticket, 'status' | 'statusId' | 'state' | 'assignee' | 'assigneeKey' | 'updated' | 'overdue' | 'can'>
+export type Options = {
+  statuses: { id: number; name: string; state: string }[]
+  agents: { key: string; name: string }[]
+  teams: { key: string; name: string }[]
+}
+export const fetchOptions = (id: number) => get<Options>({ r: 'options', id })
 export const fetchTicket = (id: number) => get<Ticket>({ r: 'ticket', id })
 
 export type PostPayload = { id: number; kind: 'reply' | 'note'; text: string; replyTo?: 'all' | 'user' | 'none' }
 
 // Posting needs the CSRF token the ticket response handed us (same rule as the classic panel).
-export async function postEntry(csrf: string, payload: PostPayload): Promise<Entry> {
-  const res = await fetch(`${API}?r=post`, {
+async function send<T>(route: string, csrf: string, payload: unknown): Promise<T> {
+  const res = await fetch(`${API}?r=${route}`, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRFToken': csrf },
     body: JSON.stringify(payload),
   })
   if (res.status === 401) throw new AuthError('Session expired')
-  const body = (await res.json().catch(() => null)) as { entry?: Entry; message?: string } | null
-  if (!res.ok || !body?.entry) throw new Error(body?.message || `Request failed (${res.status})`)
-  return body.entry
+  const body = (await res.json().catch(() => null)) as (T & { message?: string }) | null
+  if (!res.ok || !body) throw new Error(body?.message || `Request failed (${res.status})`)
+  return body
 }
+
+export const postEntry = async (csrf: string, payload: PostPayload): Promise<Entry> =>
+  (await send<{ entry: Entry }>('post', csrf, payload)).entry
+
+export const changeTicket = (csrf: string, id: number, field: 'status' | 'assignee', value: string) =>
+  send<TicketState>('change', csrf, { id, field, value })

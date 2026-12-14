@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AuthError, fetchTicket, type Entry, type Ticket } from './api'
+import { AuthError, changeTicket, fetchOptions, fetchTicket, type Entry, type Options, type Ticket } from './api'
 import Composer from './Composer'
 
 const CLASSIC = '/scp/tickets.php'
@@ -33,6 +33,56 @@ function EntryCard({ e, folded, onToggle }: { e: Entry; folded: boolean; onToggl
       </header>
       {!folded && <div className="body" dangerouslySetInnerHTML={{ __html: e.html }} />}
     </article>
+  )
+}
+
+function Controls({ t, onChange }: { t: Ticket; onChange: (patch: Partial<Ticket>) => void }) {
+  const [opts, setOpts] = useState<Options | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let live = true
+    fetchOptions(t.id).then((o) => live && setOpts(o)).catch(() => {})
+    return () => { live = false }
+  }, [t.id])
+
+  async function apply(field: 'status' | 'assignee', value: string) {
+    setBusy(true)
+    setError('')
+    try {
+      onChange(await changeTicket(t.csrf, t.id, field, value))
+    } catch (e) {
+      if (e instanceof AuthError) location.href = '/scp/login.php'
+      else setError(e instanceof Error ? e.message : 'Something went wrong')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!opts) return null
+  const statuses = opts.statuses.filter((s) => t.can.close || s.state !== 'closed')
+  return (
+    <div className="controls">
+      <label>
+        <span>Status</span>
+        <select value={t.statusId ?? ''} disabled={busy || !t.can.status} onChange={(e) => apply('status', e.target.value)}>
+          {statuses.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      </label>
+      <label>
+        <span>Assigned to</span>
+        <select value={t.assigneeKey} disabled={busy || !t.can.assign} onChange={(e) => apply('assignee', e.target.value)}>
+          <option value="">Unassigned</option>
+          {t.assigneeKey && ![...opts.agents, ...opts.teams].some((o) => o.key === t.assigneeKey) && (
+            <option value={t.assigneeKey}>{t.assignee}</option>
+          )}
+          {opts.agents.length > 0 && <optgroup label="Agents">{opts.agents.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}</optgroup>}
+          {opts.teams.length > 0 && <optgroup label="Teams">{opts.teams.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}</optgroup>}
+        </select>
+      </label>
+      {error && <div className="state err" role="alert">{error}</div>}
+    </div>
   )
 }
 
@@ -102,8 +152,8 @@ export default function TicketPage({ id }: { id: number }) {
 
             <aside className="details">
               <h2>Details</h2>
+              <Controls t={t} onChange={(patch) => setT({ ...t, ...patch })} />
               <dl>
-                <Field label="Status">{t.status}</Field>
                 <Field label="Priority">{t.priority}</Field>
                 <Field label="Department">{t.department}</Field>
                 <Field label="Help topic">{t.helpTopic}</Field>

@@ -12,6 +12,8 @@
         scp/app-api.php?r=ticket&id=1
         POST scp/app-api.php?r=post   {id, kind: reply|note, text, replyTo: all|user|none}
                                       (needs the X-CSRFToken header, same as the classic panel)
+        GET  scp/app-api.php?r=options&id=1     statuses and assignable agents/teams for one ticket
+        POST scp/app-api.php?r=change {id, field: status|assignee, value}
         scp/app-api.php?r=tickets&queue=1&p=1[&sort=qs-3&dir=0][&filter=...]
 
     Errors come back as JSON: {"error": "..."} with the HTTP status set.
@@ -77,6 +79,42 @@ function app_entry($e) {
         // the same sanitised HTML the classic ticket page shows
         'html' => (string) $e->getBody()->toHtml(),
     );
+}
+
+// the parts of a ticket that status / assignment changes touch
+function app_ticket_state($ticket) {
+    global $thisstaff;
+    $status = $ticket->getStatus();
+    $assignee = $ticket->getAssignee();
+    $role = $ticket->getRole($thisstaff);
+    $key = '';
+    // staff_id also means "closed by" on a closed ticket, so ask getAssignee() instead of the raw ids
+    if ($assignee instanceof Staff) $key = 'staff:' . $assignee->getId();
+    elseif ($assignee instanceof Team) $key = 'team:' . $assignee->getId();
+    return array(
+        'status' => $status ? (string) $status->getName() : null,
+        'statusId' => $status ? (int) $status->getId() : null,
+        'state' => $status ? (string) $status->getState() : null,
+        'assignee' => $assignee ? (string) $assignee->getName() : null,
+        'assigneeKey' => $key,
+        'updated' => Format::datetime($ticket->getUpdateDate()),
+        'overdue' => (bool) $ticket->isOverdue(),
+        'can' => array(
+            'reply' => (bool) ($role && $role->hasPerm(Ticket::PERM_REPLY)),
+            'note' => true,
+            'assign' => (bool) ($role && $role->hasPerm(Ticket::PERM_ASSIGN)),
+            'close' => (bool) ($role && $role->hasPerm(Ticket::PERM_CLOSE)),
+            'status' => (bool) $role,
+        ),
+    );
+}
+
+function app_find_ticket($id) {
+    global $thisstaff;
+    $ticket = $id ? Ticket::lookup((int) $id) : null;
+    if (!$ticket || !$ticket->checkStaffPerm($thisstaff))
+        app_json(array('error' => 'ticket', 'message' => __('Access denied. Contact admin if you believe this is in error')), 404);
+    return $ticket;
 }
 
 function app_body() {
@@ -196,30 +234,92 @@ if ($route === 'ticket') {
             $thread[] = app_entry(ThreadEntry::lookup($e->id));
     }
 
-    $assignee = $ticket->getAssignee();
     app_json(array(
         'id' => (int) $ticket->getId(),
         'number' => (string) $ticket->getNumber(),
         'subject' => (string) $ticket->getSubject(),
-        'status' => $status ? (string) $status->getName() : null,
-        'state' => $status ? (string) $status->getState() : null,
         'priority' => $priority ? (string) (method_exists($priority, 'getDesc') ? $priority->getDesc() : $priority) : null,
         'department' => $name($ticket->getDept()),
         'helpTopic' => $ticket->getHelpTopic() ? (string) $ticket->getHelpTopic() : null,
         'source' => (string) $ticket->getSource(),
-        'overdue' => (bool) $ticket->isOverdue(),
         'requester' => array('name' => $name($ticket->getOwner()), 'email' => (string) $ticket->getEmail()),
-        'assignee' => $assignee ? (string) $assignee->getName() : null,
         'created' => Format::datetime($ticket->getCreateDate()),
-        'updated' => Format::datetime($ticket->getUpdateDate()),
         'due' => $due ? Format::datetime($due) : null,
         'thread' => $thread,
-        'can' => array(
-            'reply' => (bool) (($role = $ticket->getRole($thisstaff)) && $role->hasPerm(Ticket::PERM_REPLY)),
-            'note' => true,
-        ),
         'csrf' => $ost->getCSRFToken(),
-    ));
+    ) + app_ticket_state($ticket));
+}
+
+if ($route === 'options') {
+    $ticket = app_find_ticket(isset($_GET['id']) ? $_GET['id'] : 0);
+    $statuses = array();
+    foreach (TicketStatusList::getStatuses(array('states' => array('open', 'closed'))) as $st)
+        $statuses[] = array('id' => (int) $st->getId(), 'name' => (string) $st->getName(), 'state' => (string) $st->getState());
+
+    $dept = $ticket->getDept();
+    $agents = array();
+    $teams = array();
+    $role = $ticket->getRole($thisstaff);
+    if ($role && $role->hasPerm(Ticket::PERM_ASSIGN) && $dept) {
+        foreach ($thisstaff->getDeptAgents(array('available' => true)) as $a)
+            if ($dept->canAssign($a))
+                $agents[(int) $a->getId()] = array('key' => 'staff:' . $a->getId(), 'name' => (string) $a->getName());
+        foreach (Team::getActiveTeams() as $tid => $tname)
+            if (($tm = Team::lookup($tid)) && $dept->canAssign($tm))
+                $teams[] = array('key' => 'team:' . $tid, 'name' => (string) $tname);
+    }
+    app_json(array('statuses' => $statuses, 'agents' => array_values($agents), 'teams' => $teams));
+}
+
+if ($route === 'change') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $ticket = app_find_ticket(isset($in['id']) ? $in['id'] : 0);
+    $role = $ticket->getRole($thisstaff);
+    $field = isset($in['field']) ? $in['field'] : '';
+    $value = isset($in['value']) ? (string) $in['value'] : '';
+    $errors = array();
+
+    if ($field === 'status') {
+        $status = TicketStatus::lookup((int) $value);
+        if (!$status || !in_array($status->getState(), array('open', 'closed')))
+            app_json(array('error' => 'invalid', 'message' => __('Unknown status')), 422);
+        if ($status->getState() === 'closed' && !($role && $role->hasPerm(Ticket::PERM_CLOSE)))
+            app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+        if (!$ticket->setStatus($status, '', $errors))
+            app_json(array('error' => 'invalid', 'message' => isset($errors['err']) ? $errors['err'] : __('Unable to change the status of the ticket.')), 422);
+    }
+    elseif ($field === 'assignee') {
+        if (!$role || !$role->hasPerm(Ticket::PERM_ASSIGN))
+            app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+        $dept = $ticket->getDept();
+        if ($value === '') {
+            if (!$ticket->unassign())
+                app_json(array('error' => 'invalid', 'message' => __('Unable to unassign the ticket.')), 422);
+        }
+        else {
+            list($kind, $aid) = array_pad(explode(':', $value, 2), 2, 0);
+            $who = $kind === 'staff' ? Staff::lookup((int) $aid) : ($kind === 'team' ? Team::lookup((int) $aid) : null);
+            if (!$who || !$dept || !$dept->canAssign($who))
+                app_json(array('error' => 'invalid', 'message' => __('Permission denied')), 422);
+            // the same steps the classic page takes; a team replaces an agent and the other way round
+            if ($who instanceof Staff) {
+                if ($ticket->getTeamId()) $ticket->setTeamId(0);
+                $ok = $ticket->assignToStaff($who, '');
+            } else {
+                if ($ticket->getStaffId() && !$ticket->isClosed()) $ticket->setStaffId(0);
+                $ok = $ticket->assignToTeam($who, '');
+            }
+            if (!$ok)
+                app_json(array('error' => 'invalid', 'message' => __('Unable to assign the ticket.')), 422);
+        }
+    }
+    else
+        app_json(array('error' => 'field', 'message' => 'field must be status or assignee'), 400);
+
+    $ticket = Ticket::lookup($ticket->getId());
+    app_json(array('ok' => true) + app_ticket_state($ticket));
 }
 
 if ($route === 'post') {
