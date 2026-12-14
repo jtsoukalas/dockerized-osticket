@@ -2591,3 +2591,6 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
 
 /* the queue tabs live in the Views panel now, so the old tab bar's "more" handle (three dots) had nothing to open */
 .jb-overflowmenu-menu-secondary-handle, .jb-overflowmenu-menu-secondary { display: none !important; }
+
+/* ticket pages show the New Ticket button in the top bar (as in the design), even next to the wide sidebar's own button */
+html[data-rail="wide"] #sub_nav.has-tools > li:has(> a[href*="a=open"]) { display: block; }

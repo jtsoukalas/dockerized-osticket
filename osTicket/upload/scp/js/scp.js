@@ -559,7 +559,8 @@ var scp_prep = function() {
     });
     // Ensure the "new ticket" link is never in the drop-down menu
     $('#new-ticket').parent('li').addClass('primary-only');
-    $('#customQ_nav').overflowmenu({
+    // the ticket pages' top bar (breadcrumb, search, New Ticket) manages its own layout, so nothing is folded into a drop-down
+    $('#customQ_nav').not(':has(> #sub_nav.has-tools)').overflowmenu({
       guessHeight: false,
       // items: 'li.top-queue',
       change: function( e, ui ) {
