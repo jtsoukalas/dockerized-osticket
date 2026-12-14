@@ -2594,3 +2594,8 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
 
 /* ticket pages show the New Ticket button in the top bar (as in the design), even next to the wide sidebar's own button */
 html[data-rail="wide"] #sub_nav.has-tools > li:has(> a[href*="a=open"]) { display: block; }
+
+/* clean outlined "+ Create Ticket" button */
+#sub_nav a.create-btn { padding: 0 18px !important; gap: 8px; background: var(--st-card); color: var(--st-primary); border: 1px solid var(--st-border); box-shadow: var(--st-shadow); font-weight: 500; }
+#sub_nav a.create-btn::before { display: none !important; }
+#sub_nav a.create-btn .plus { font-size: 20px; font-weight: 300; line-height: 1; }

@@ -48,8 +48,13 @@ $info = $nav->getSubNavInfo();
             foreach ($item['attr'] as $name => $value)
                 $attr.=  sprintf("%s='%s' ", $name, $value);
 
+        $desc = $item['desc'];
+        if ($onTickets && strpos($item['href'], 'a=open') !== false) {
+            $class .= ' create-btn';
+            $desc = '<span class="plus" aria-hidden="true">+</span> '.Format::htmlchars(__('Create Ticket'));
+        }
         echo sprintf('<li><a class="%s" href="%s" title="%s" id="%s" %s>%s</a></li>',
-                $class, $item['href'], $item['title'], $id, $attr, $item['desc']);
+                $class, $item['href'], $item['title'], $id, $attr, $desc);
     }
 ?>
   </ul>
