@@ -56,6 +56,7 @@ if(is_object($thisstaff) && $thisstaff->isStaff()) { ?>
 <script type="text/javascript" src="<?php echo ROOT_PATH; ?>scp/js/jquery.dropdown.js?53339df"></script>
 <script type="text/javascript" src="<?php echo ROOT_PATH; ?>scp/js/bootstrap-tooltip.js?53339df"></script>
 <script type="text/javascript" src="<?php echo ROOT_PATH; ?>scp/js/jb.overflow.menu.js?53339df"></script>
+<script type="text/javascript" src="<?php echo ROOT_PATH; ?>scp/js/staff-ui.js?v=<?php echo @filemtime(ROOT_DIR.'scp/js/staff-ui.js') ?: 2; ?>"></script>
 <link type="text/css" rel="stylesheet" href="<?php echo ROOT_PATH; ?>scp/css/tooltip.css?53339df"/>
 <script type="text/javascript">
     getConfig().resolve(<?php

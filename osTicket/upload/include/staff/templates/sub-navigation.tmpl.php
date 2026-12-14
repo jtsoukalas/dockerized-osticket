@@ -60,31 +60,4 @@ $onTickets = in_array(basename($_SERVER['SCRIPT_NAME']), array('tickets.php', 'i
 ?>
   </ul>
 </nav>
-<?php if ($onTickets) { ?>
-<script type="text/javascript">
-+function() {
-  // breadcrumb ends with the name of the list on screen; search runs without reloading the whole page, like the list's own box did
-  function crumb() {
-    // the breadcrumb only gains a last part while a ticket is open: in the split pane, or on a ticket's own page
-    var num = '', m;
-    var $sel = $('table.queue tbody tr.split-sel').first();
-    if ($('#split-pane iframe').length && $sel.length) num = $.trim($sel.find('td.c-number').text());
-    else if (!$('.views-main').length && (m = /#\d+/.exec($('#content .sticky.bar h2').first().text() || ''))) num = m[0];
-    if (num && num.charAt(0) !== '#') num = '#' + num;
-    if (!$('.views-main').length) $('#sub_nav li.sn-view').remove();
-    $('.sn-current').text(num);
-    $('.sn-crumbs').toggleClass('no-cur', !num);
-  }
-  $(document).off('st:crumb.sn').on('st:crumb.sn', crumb);
-  $(crumb);
-  $(document).off('pjax:end.sncrumb').on('pjax:end.sncrumb', crumb);
-  $('#topsearch').off('submit.sn').on('submit.sn', function() {
-    var q = $.trim($(this).find('[name=query]').val());
-    var url = 'tickets.php?' + $(this).serialize();
-    if (!$.pjax) return true;
-    $.pjax({url: url, container: '#pjax-container', timeout: 0});
-    return false;
-  });
-}();
-</script>
-<?php } ?>
+
