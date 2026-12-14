@@ -67,6 +67,7 @@ export type Entry = {
   edited: boolean
   attachments: number
   files: { name: string; size: number; type: string; url: string }[]
+  avatar: string | null
   ts: number
   html: string
 }

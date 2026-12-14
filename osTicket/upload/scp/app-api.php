@@ -90,10 +90,24 @@ function app_entry($e) {
         'edited' => (bool) ($e->flags & ThreadEntry::FLAG_EDITED),
         'attachments' => (int) $e->getNumAttachments(),
         'files' => app_files($e),
+        'avatar' => app_avatar($who),
         'ts' => (int) strtotime($e->getCreateDate()),
         // the same sanitised HTML the classic ticket page shows
         'html' => (string) $e->getBody()->toHtml(),
     );
+}
+
+// the picture URL of a user, agent or thread event, when avatars are switched on in the settings
+function app_avatar($who, $size = 48) {
+    global $cfg;
+    if (!$who || !$cfg->isAvatarsEnabled())
+        return null;
+    try {
+        $a = $who->getAvatar($size);
+        return $a ? (string) $a->getUrl($size) : null;
+    } catch (Throwable $e) {
+        return null;
+    }
 }
 
 // the files attached to a thread entry (inline images are already part of the text)
@@ -129,6 +143,7 @@ function app_event($ev) {
         'edited' => false,
         'attachments' => 0,
         'files' => array(),
+        'avatar' => app_avatar($ev),
         'ts' => (int) strtotime($ev->timestamp),
         'html' => $desc,
     );

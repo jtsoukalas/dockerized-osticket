@@ -20,8 +20,16 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'
 }
 
+// a round picture, or the initials when there is no picture (or it does not load)
+function Avatar({ url, name, size = 28 }: { url: string | null; name: string; size?: number }) {
+  const [bad, setBad] = useState(false)
+  return url && !bad
+    ? <img className="pic" src={url} width={size} height={size} alt="" onError={() => setBad(true)} />
+    : <span className="pic ini" style={{ width: size, height: size, fontSize: size * 0.4 }} aria-hidden="true">{initials(name)}</span>
+}
+
 function EventLine({ e }: { e: Entry }) {
-  return <div className="event" dangerouslySetInnerHTML={{ __html: e.html }} />
+  return <div className="event"><Avatar url={e.avatar} name={e.poster || '?'} size={18} /><span dangerouslySetInnerHTML={{ __html: e.html }} /></div>
 }
 
 function EntryCard({ e, folded, onToggle }: { e: Entry; folded: boolean; onToggle: () => void }) {
@@ -30,6 +38,7 @@ function EntryCard({ e, folded, onToggle }: { e: Entry; folded: boolean; onToggl
     <article className={`entry ${e.type}${folded ? ' folded' : ''}`}>
       <header onClick={onToggle} title={t('Show or hide this message')}>
         <span className="chev">{folded ? '▸' : '▾'}</span>
+        <Avatar url={e.avatar} name={e.poster} />
         <strong>{e.poster}</strong>
         <span className="kind">{e.type === 'note' ? t('Internal note') : e.type === 'response' ? t('Reply') : e.type === 'message' ? t('Message') : ''}</span>
         {e.edited && <span className="kind">{t('Edited')}</span>}

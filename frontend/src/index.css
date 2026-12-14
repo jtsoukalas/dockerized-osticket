@@ -226,8 +226,7 @@ button { font: inherit; color: inherit; }
 .bulk .bulkmsg { flex-basis: 100%; color: var(--muted); font-size: 13px; }
 
 /* ---- thread events, attachments ---- */
-.event { display: block; margin: 0 0 10px; padding: 2px 14px; color: var(--muted); font-size: 12.5px; }
-.event::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; vertical-align: middle; border-radius: 50%; background: var(--border-strong); }
+.event { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 2px 14px; color: var(--muted); font-size: 12.5px; }
 .event b, .event strong { font-weight: 600; color: var(--text); }
 .entry .files { list-style: none; margin: 0; padding: 0 14px 14px 34px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .entry .files small, .picked small { color: var(--muted); }
@@ -260,7 +259,6 @@ button { font: inherit; color: inherit; }
 .composer .canned select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
 .sigprev { padding: 0 14px 12px; color: var(--muted); font-size: 13px; border-top: 1px dashed var(--line); padding-top: 10px; margin: 0 14px; padding-left: 0; padding-right: 0; }
 .composer .attach { border: 1px solid var(--border-strong); background: var(--card); color: var(--text); border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
-.event img { display: none; }
 
 /* ---- actions menu and dialogs ---- */
 .actions-menu { position: relative; display: inline-block; }
@@ -297,3 +295,7 @@ button { font: inherit; color: inherit; }
 .newticket .composer { margin-top: 0; box-shadow: none; }
 .newticket .composer textarea { padding: 10px; }
 @container (max-width: 760px) { .body.creating { grid-template-columns: 1fr; } }
+
+.pic { flex: none; border-radius: 50%; object-fit: cover; background: var(--border); }
+.pic.ini { display: inline-grid; place-items: center; font-weight: 700; color: var(--muted); }
+.event .pic { margin-left: -2px; }
