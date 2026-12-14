@@ -618,9 +618,12 @@ svc_enabled() { command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system
 env_set() { grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.tmp"; echo "$1=$2" >> "$ENV_FILE.tmp"; mv "$ENV_FILE.tmp" "$ENV_FILE"; chmod 600 "$ENV_FILE"; }
 env_del() { grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.tmp"; mv "$ENV_FILE.tmp" "$ENV_FILE"; chmod 600 "$ENV_FILE"; }
 
-serves_site() {   # PORT → 0 when http://127.0.0.1:PORT answers like the osTicket site
-    local host; host=$(old_sql "SELECT value FROM ${DB_PREFIX}config WHERE namespace='core' AND \`key\`='helpdesk_url'" | sed -E 's#^[a-z]+://##; s#/.*##')
-    curl -s -m 8 -H "Host: ${host:-localhost}" "http://127.0.0.1:$1/scp/login.php" 2>/dev/null | grep -qi 'osticket'
+serves_site() {   # PORT → 0 when the site answers on that port (tried on 127.0.0.1 and on this machine's own addresses, since a virtual host can be bound to one address)
+    local host addr; host=$(old_sql "SELECT value FROM ${DB_PREFIX}config WHERE namespace='core' AND \`key\`='helpdesk_url'" | sed -E 's#^[a-z]+://##; s#/.*##')
+    for addr in 127.0.0.1 $(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | grep -v '^172\.\(1[6-9]\|2[0-9]\|3[01]\)\.'); do
+        curl -s -m 8 -H "Host: ${host:-localhost}" "http://$addr:$1/scp/login.php" 2>/dev/null | grep -qi 'osticket' && return 0
+    done
+    return 1
 }
 
 # Which web server answers for the old site, on which port and address?  Sets CUT_PORT CUT_BIND CUT_UNIT.
