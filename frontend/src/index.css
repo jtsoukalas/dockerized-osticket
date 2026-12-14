@@ -511,3 +511,30 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .dfield .rich { border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--card); overflow: hidden; }
 .dfield .rich:focus-within { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
 .dfield .rich .rich-box { min-height: 200px; }
+
+/* ---- issues and system status ---- */
+.issue-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
+.issue-card h3 { margin: 0 0 8px; font-size: 15px; }
+.issue-card textarea, .issues textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; }
+.issue-banner { padding: 12px 16px; border-radius: var(--radius); margin-bottom: 12px; font-weight: 600; color: #fff; background: #16a34a; }
+.issue-banner.state-degraded { background: #d97706; } .issue-banner.state-outage { background: #dc2626; }
+.issue-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface2); border: 1px solid var(--border); }
+.issue-badge.sev-major, .issue-badge.sev-critical, .issue-badge.state-outage { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+.issue-badge.sev-minor, .issue-badge.state-degraded { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+.issue-badge.stage-resolved, .issue-badge.state-operational { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+.issue-badge.stage-investigating, .issue-badge.stage-in_progress, .issue-badge.stage-monitoring { background: #dbeafe; color: #1e40af; border-color: #bfdbfe; }
+:root[data-theme='dark'] .issue-badge.sev-major, :root[data-theme='dark'] .issue-badge.sev-critical, :root[data-theme='dark'] .issue-badge.state-outage { background: #5b2020; color: #fecaca; border-color: #7f1d1d; }
+:root[data-theme='dark'] .issue-badge.sev-minor, :root[data-theme='dark'] .issue-badge.state-degraded { background: #4a3f12; color: #fde68a; border-color: #5c4a1c; }
+:root[data-theme='dark'] .issue-badge.stage-resolved, :root[data-theme='dark'] .issue-badge.state-operational { background: #1d4a2c; color: #bbf7d0; border-color: #166534; }
+:root[data-theme='dark'] .issue-badge.stage-investigating, :root[data-theme='dark'] .issue-badge.stage-in_progress, :root[data-theme='dark'] .issue-badge.stage-monitoring { background: #1d2f55; color: #bfdbfe; border-color: #2d4577; }
+.issue-chip { display: inline-block; margin: 0 4px 2px 0; padding: 1px 8px; border-radius: 6px; background: var(--surface2); border: 1px solid var(--border); font-size: 12px; }
+.issue-timeline { list-style: none; margin: 0; padding: 0; }
+.issue-timeline li { padding: 10px 0 10px 14px; border-left: 3px solid var(--primary); margin-bottom: 8px; }
+.issue-timeline li.internal { border-left-color: var(--border-strong); }
+.issue-body { white-space: pre-wrap; margin-top: 4px; }
+.check-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; } .check-dot.ok { background: #16a34a; } .check-dot.fail { background: #dc2626; }
+.check-config { margin-top: 6px; } .check-config summary { cursor: pointer; color: var(--primary); }
+.issues .btn.danger, .issues .send.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
+.issues fieldset.dfield { border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; }
+.issues .check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.issues .check input { width: auto; margin: 0; }

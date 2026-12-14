@@ -6,6 +6,7 @@ import { OrgList, OrgPage } from './Orgs'
 import TaskList from './TaskList'
 import { CannedList, Categories, FaqEdit, FaqView, KbBrowse } from './Kb'
 import { Dashboard } from './Dashboard'
+import { IssueForm, IssueListPage, IssuePage, Services } from './Issues'
 import { setPref } from './theme'
 import { Directory, MyProfile } from './Profile'
 import AdvSearch from './AdvSearch'
@@ -20,12 +21,19 @@ export function applyTheme(set?: string) {
 
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; profile?: boolean; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
 function parse(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/')
   const r: Route = {}
   if (p[0] === 'new') return { create: true }
   if (p[0] === 'dashboard') return { dash: true }
+  if (p[0] === 'issues') {
+    const n = Number(p[1]) || undefined
+    if (p[1] === 'new') return { issues: { view: 'new' } }
+    if (p[1] === 'services') return { issues: { view: 'services' } }
+    if (n) return { issues: { view: p[2] === 'edit' ? 'edit' : 'one', id: n } }
+    return { issues: { view: 'list' } }
+  }
   if (p[0] === 'directory') return { dir: true }
   if (p[0] === 'profile') return { profile: true }
   if (p[0] === 'kb') {
@@ -104,7 +112,7 @@ const USER = 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 
 const LOGOUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
 
 // the same navy sidebar as the classic panel; "st-rail" (wide | narrow) is shared with it
-function Rail({ shell, onTheme, section, sub }: { shell: Shell | null; onTheme: (v: string) => void; section: 'tickets' | 'users' | 'tasks' | 'kbase' | 'dashboard'; sub?: 'users' | 'orgs' | 'faqs' | 'cats' | 'canned' | 'dash' | 'dir' | 'profile' }) {
+function Rail({ shell, onTheme, section, sub }: { shell: Shell | null; onTheme: (v: string) => void; section: 'tickets' | 'users' | 'tasks' | 'kbase' | 'dashboard' | 'issues'; sub?: 'users' | 'orgs' | 'faqs' | 'cats' | 'canned' | 'dash' | 'dir' | 'profile' | 'issuelist' | 'services' }) {
   const [wide, setWide] = useState(() => (localStorage.getItem('st-rail') || (innerWidth >= 1181 ? 'wide' : 'narrow')) === 'wide')
   const [menu, setMenu] = useState(false)
   useEffect(() => { document.documentElement.dataset.rail = wide ? 'wide' : 'narrow' }, [wide])
@@ -126,7 +134,7 @@ function Rail({ shell, onTheme, section, sub }: { shell: Shell | null; onTheme: 
         )}
         {shell?.nav.map((n) => (
           <li key={n.id} className={n.id === section ? 'active' : ''}>
-            <a href={n.id === 'tickets' ? '#/' : n.id === 'users' ? '#/users' : n.id === 'tasks' ? '#/tasks' : n.id === 'kbase' ? '#/kb' : n.id === 'dashboard' ? '#/dashboard' : '/scp/' + n.href} title={n.title} aria-current={n.id === section ? 'page' : undefined}>
+            <a href={n.id === 'tickets' ? '#/' : n.id === 'users' ? '#/users' : n.id === 'tasks' ? '#/tasks' : n.id === 'kbase' ? '#/kb' : n.id === 'dashboard' ? '#/dashboard' : n.id === 'issues' ? '#/issues' : '/scp/' + n.href} title={n.title} aria-current={n.id === section ? 'page' : undefined}>
               <Icon d={NAV_ICONS[n.id] ?? NAV_ICONS.dot!} size={20} /><span>{n.name}</span>
             </a>
             {n.id === 'kbase' && n.id === section && (shell?.kbManage || shell?.kbCanned) && (
@@ -141,6 +149,12 @@ function Rail({ shell, onTheme, section, sub }: { shell: Shell | null; onTheme: 
                 <li className={sub === 'dash' ? 'on' : ''}><a href="#/dashboard" aria-current={sub === 'dash' ? 'page' : undefined}><span>{t('Dashboard')}</span></a></li>
                 <li className={sub === 'dir' ? 'on' : ''}><a href="#/directory" aria-current={sub === 'dir' ? 'page' : undefined}><span>{t('Agent Directory')}</span></a></li>
                 <li className={sub === 'profile' ? 'on' : ''}><a href="#/profile" aria-current={sub === 'profile' ? 'page' : undefined}><span>{t('My Profile')}</span></a></li>
+              </ul>
+            )}
+            {n.id === 'issues' && n.id === section && (
+              <ul className="sub">
+                <li className={sub === 'issuelist' ? 'on' : ''}><a href="#/issues" aria-current={sub === 'issuelist' ? 'page' : undefined}><span>{t('Issues')}</span></a></li>
+                <li className={sub === 'services' ? 'on' : ''}><a href="#/issues/services" aria-current={sub === 'services' ? 'page' : undefined}><span>{t('Services')}</span></a></li>
               </ul>
             )}
             {n.id === 'users' && n.id === section && (
@@ -192,12 +206,12 @@ function Header({ shell }: { shell: Shell | null }) {
   )
 }
 
-function SubBar({ shell, search, section }: { shell: Shell | null; search?: string; section: 'tickets' | 'users' | 'tasks' | 'kbase' | 'dashboard' }) {
+function SubBar({ shell, search, section }: { shell: Shell | null; search?: string; section: 'tickets' | 'users' | 'tasks' | 'kbase' | 'dashboard' | 'issues' }) {
   const [text, setText] = useState(search ?? '')
   useEffect(() => setText(search ?? ''), [search])
   return (
     <div className="subbar">
-      <div className="crumbs"><span>{t('Agent panel')}</span><i aria-hidden="true">›</i>{section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
+      <div className="crumbs"><span>{t('Agent panel')}</span><i aria-hidden="true">›</i>{section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : section === 'issues' ? <a href="#/issues">{t('Issues')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
       {section === 'tickets' && <>
       <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); location.hash = text.trim() ? link({ search: text.trim() }) : '#/' }}>
         <Icon d={SEARCH} />
@@ -424,11 +438,13 @@ export default function App() {
 
   return (
     <div className={'shell' + (open ? ' reading' : '')}>
-      <Rail sub={route.dash ? 'dash' : route.dir ? 'dir' : route.profile ? 'profile' : route.kb ? (route.kb.view === 'cats' ? 'cats' : route.kb.view === 'canned' ? 'canned' : 'faqs') : route.orgs ? 'orgs' : 'users'} section={route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
+      <Rail sub={route.issues ? (route.issues.view === 'services' ? 'services' : 'issuelist') : route.dash ? 'dash' : route.dir ? 'dir' : route.profile ? 'profile' : route.kb ? (route.kb.view === 'cats' ? 'cats' : route.kb.view === 'canned' ? 'canned' : 'faqs') : route.orgs ? 'orgs' : 'users'} section={route.issues ? 'issues' : route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
       <div className="content">
       <Header shell={shell} />
-      <SubBar shell={shell} search={route.search} section={route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} />
-      {route.dash ? <div className="body usersbody"><div className="dirmain"><Dashboard /></div></div> : route.dir ? <div className="body usersbody"><div className="dirmain"><Directory /></div></div> : route.profile ? <div className="body usersbody"><div className="dirmain"><MyProfile onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} /></div></div> : route.kb ? <div className="body usersbody"><div className="dirmain">{
+      <SubBar shell={shell} search={route.search} section={route.issues ? 'issues' : route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} />
+      {route.issues ? <div className="body usersbody"><div className="dirmain">{
+        route.issues.view === 'new' ? <IssueForm key="new" /> : route.issues.view === 'edit' && route.issues.id ? <IssueForm id={route.issues.id} key={'e' + route.issues.id} /> :
+        route.issues.view === 'one' && route.issues.id ? <IssuePage id={route.issues.id} key={route.issues.id} /> : route.issues.view === 'services' ? <Services /> : <IssueListPage />}</div></div> : route.dash ? <div className="body usersbody"><div className="dirmain"><Dashboard /></div></div> : route.dir ? <div className="body usersbody"><div className="dirmain"><Directory /></div></div> : route.profile ? <div className="body usersbody"><div className="dirmain"><MyProfile onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} /></div></div> : route.kb ? <div className="body usersbody"><div className="dirmain">{
         route.kb.view === 'faq' && route.kb.id ? <FaqView id={route.kb.id} key={route.kb.id} /> :
         route.kb.view === 'faqedit' && route.kb.id ? <FaqEdit id={route.kb.id} key={'e' + route.kb.id} /> :
         route.kb.view === 'faqnew' ? <FaqEdit cid={route.kb.id} key={'n' + (route.kb.id ?? 0)} /> :

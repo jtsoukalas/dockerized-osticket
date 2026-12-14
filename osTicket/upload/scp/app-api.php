@@ -44,6 +44,7 @@ require_once(INCLUDE_DIR.'class.faq.php');
 require_once(INCLUDE_DIR.'class.category.php');
 require_once(INCLUDE_DIR.'class.canned.php');
 require_once(INCLUDE_DIR.'class.report.php');
+require_once(INCLUDE_DIR.'class.issue.php');
 require_once(INCLUDE_DIR.'class.dashstats.php');
 require_once(INCLUDE_DIR.'class.export.php');
 
@@ -1673,6 +1674,183 @@ if ($route === 'cannedact') {
         else { $c->isenabled = $act === 'enable' ? 1 : 0; if ($c->save()) $done++; }
     }
     app_json(array('ok' => true, 'done' => $done, 'failed' => count($ids) - $done));
+}
+
+// ---- issues and system status
+function app_issue_staff($id) {
+    static $c = array();
+    if (!$id) return __('System');
+    if (!isset($c[$id])) $c[$id] = ($st = Staff::lookup($id)) ? (string) $st->getName() : __('Agent');
+    return $c[$id];
+}
+function app_issue_dt($ts) { return $ts ? (string) Format::datetime($ts) : ''; }
+function app_issue_row($i) {
+    $sv = array();
+    foreach (Issue::issueServices($i['id']) as $x) $sv[] = array('id' => (int) $x['id'], 'name' => (string) $x['name']);
+    return array('id' => (int) $i['id'], 'title' => (string) $i['title'], 'severity' => $i['severity'], 'severityLabel' => Issue::severityLabel($i['severity']),
+        'stage' => $i['stage'], 'stageLabel' => Issue::stageLabel($i['stage']), 'services' => $sv, 'updated' => app_issue_dt($i['updated']));
+}
+function app_issue_need($id) {
+    $i = $id ? Issue::get((int) $id) : null;
+    if (!$i) app_json(array('error' => 'issue', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('Issue'))), 404);
+    return $i;
+}
+function app_issue_admin() {
+    global $thisstaff;
+    if (!$thisstaff->isAdmin()) app_json(array('error' => 'denied', 'message' => __('Access Denied')), 403);
+}
+function app_issue_post() {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+}
+function app_issue_labels($map) {
+    $o = array();
+    foreach ($map as $k => $v) $o[] = array('value' => (string) $k, 'label' => __($v));
+    return $o;
+}
+
+if (in_array($route, array('issues', 'issue', 'issuesave', 'issueupdate', 'issueupdateedit', 'issueupdatedel', 'issuedelete', 'issuevis', 'issuenotifytest', 'issueservices', 'issueservice'), true))
+    Issue::ensureSchema();
+
+if ($route === 'issues') {
+    $rows = array();
+    foreach (Issue::listIssues() as $i) $rows[] = app_issue_row($i);
+    $svc = array();
+    foreach (Issue::services() as $s) $svc[] = array('id' => (int) $s['id'], 'name' => (string) $s['name']);
+    $out = array('overall' => Issue::overall(), 'rows' => $rows, 'services' => $svc, 'admin' => (bool) $thisstaff->isAdmin(),
+        'severities' => app_issue_labels(Issue::$severities), 'stages' => app_issue_labels(Issue::$stages), 'csrf' => $ost->getCSRFToken());
+    if ($thisstaff->isAdmin()) {
+        $lm = Issue::lastMail();
+        $out['public'] = (bool) Issue::isPublic();
+        $out['subscribers'] = Issue::subscriberCounts();
+        $out['lastMail'] = !empty($lm['time']) ? array('ok' => !empty($lm['ok']), 'time' => app_issue_dt(date('Y-m-d H:i:s', $lm['time'])), 'error' => (string) ($lm['error'] ?? '')) : null;
+    }
+    app_json($out);
+}
+
+if ($route === 'issue') {
+    $i = app_issue_need(isset($_GET['id']) ? $_GET['id'] : 0);
+    $ups = array();
+    foreach (Issue::updates($i['id']) as $u)
+        $ups[] = array('id' => (int) $u['id'], 'staff' => app_issue_staff($u['staff_id']), 'created' => app_issue_dt($u['created']), 'stage' => $u['stage'],
+            'stageLabel' => $u['stage'] ? Issue::stageLabel($u['stage']) : '', 'public' => (bool) $u['is_public'], 'body' => (string) $u['body'],
+            'canTouch' => (bool) ($thisstaff->isAdmin() || $u['staff_id'] == $thisstaff->getId()));
+    $row = app_issue_row($i);
+    app_json(array('issue' => $row + array('description' => (string) $i['description'], 'created' => app_issue_dt($i['created']), 'by' => app_issue_staff($i['staff_id']),
+        'resolved' => $i['resolved'] ? app_issue_dt($i['resolved']) : ''), 'updates' => $ups, 'admin' => (bool) $thisstaff->isAdmin(), 'csrf' => $ost->getCSRFToken()));
+}
+
+if ($route === 'issuesave') {
+    app_issue_post();
+    $in = app_body();
+    $title = trim((string) (isset($in['title']) ? $in['title'] : ''));
+    $sev = isset($in['severity']) ? (string) $in['severity'] : 'minor';
+    $svcs = array_map('intval', (array) (isset($in['services']) ? $in['services'] : array()));
+    $errors = array();
+    if ($title === '') $errors['title'] = __('A title is required');
+    $i = !empty($in['id']) ? app_issue_need($in['id']) : null;
+    if (!$errors && !$i && Issue::services() && !array_filter($svcs)) $errors['services'] = __('Choose the system this issue affects');
+    if ($errors) app_json(array('error' => 'invalid', 'message' => reset($errors), 'errors' => $errors), 422);
+    if ($i) {
+        Issue::edit($i['id'], $title, $sev, $svcs);
+        $id = (int) $i['id'];
+    } else {
+        $desc = trim((string) (isset($in['description']) ? $in['description'] : ''));
+        $id = Issue::create($title, $desc, $sev, $thisstaff->getId(), $svcs);
+        if ($desc !== '') Issue::addUpdate($id, $desc, true, 'investigating', $thisstaff->getId());
+    }
+    app_json(array('ok' => true, 'id' => (int) $id));
+}
+
+if ($route === 'issueupdate') {
+    app_issue_post();
+    $in = app_body();
+    $i = app_issue_need(isset($in['id']) ? $in['id'] : 0);
+    $body = trim((string) (isset($in['body']) ? $in['body'] : ''));
+    $stage = isset($in['stage']) ? (string) $in['stage'] : '';
+    if ($body !== '' || ($stage && $stage != $i['stage'])) {
+        if ($body === '') $body = sprintf(__('Status changed to %s'), Issue::stageLabel($stage));
+        Issue::addUpdate($i['id'], $body, !empty($in['is_public']), $stage ?: null, $thisstaff->getId());
+    }
+    app_json(array('ok' => true));
+}
+
+if ($route === 'issueupdateedit' || $route === 'issueupdatedel') {
+    app_issue_post();
+    $in = app_body();
+    $u = Issue::getUpdate((int) (isset($in['uid']) ? $in['uid'] : 0));
+    if (!$u || !($thisstaff->isAdmin() || $u['staff_id'] == $thisstaff->getId()))
+        app_json(array('error' => 'denied', 'message' => __('Access Denied')), 403);
+    if ($route === 'issueupdatedel')
+        Issue::deleteUpdate($u['id']);
+    else {
+        $body = trim((string) (isset($in['body']) ? $in['body'] : ''));
+        if ($body === '') app_json(array('error' => 'invalid', 'message' => __('The update cannot be empty')), 422);
+        Issue::editUpdate($u['id'], $body, !empty($in['is_public']));
+    }
+    app_json(array('ok' => true));
+}
+
+if ($route === 'issuedelete') {
+    app_issue_post();
+    app_issue_admin();
+    $in = app_body();
+    $i = app_issue_need(isset($in['id']) ? $in['id'] : 0);
+    Issue::delete($i['id']);
+    app_json(array('ok' => true));
+}
+
+if ($route === 'issuevis') {
+    app_issue_post();
+    app_issue_admin();
+    $in = app_body();
+    Issue::setPublic(!empty($in['public']));
+    app_json(array('ok' => true, 'public' => (bool) Issue::isPublic()));
+}
+
+if ($route === 'issuenotifytest') {
+    app_issue_post();
+    app_issue_admin();
+    $to = $thisstaff->getEmail();
+    if (Issue::mail($to, __('Test: status notifications'), __("This is a test of the status page email notifications. If you can read it, subscribers can be emailed too.")))
+        app_json(array('ok' => true, 'message' => sprintf(__('A test email was handed to the mail system for %s. Check that inbox (and spam).'), $to)));
+    $lm = Issue::lastMail();
+    app_json(array('error' => 'mail', 'message' => sprintf(__('The test email could not be sent: %s'), isset($lm['error']) ? $lm['error'] : '')), 502);
+}
+
+if ($route === 'issueservices') {
+    $rows = array();
+    foreach (Issue::services() as $s)
+        $rows[] = array('id' => (int) $s['id'], 'name' => (string) $s['name'], 'description' => (string) $s['description'], 'state' => $s['state'], 'stateLabel' => Issue::stateLabel($s['state']),
+            'check' => array('type' => (string) $s['check_type'], 'target' => (string) $s['check_target'], 'expect' => (string) $s['check_expect'], 'auto' => (bool) $s['check_auto'],
+                'ok' => $s['check_ok'] === null ? null : (bool) $s['check_ok'], 'msg' => (string) $s['check_msg'], 'last' => $s['check_last'] ? app_issue_dt($s['check_last']) : '',
+                'autoDown' => (bool) ($s['check_auto'] && $s['auto_state']),
+                'beatUrl' => $thisstaff->isAdmin() && $s['check_type'] == 'heartbeat' && $s['check_token'] ? Issue::baseUrl() . '/status.php?a=beat&t=' . $s['check_token'] : ''));
+    app_json(array('rows' => $rows, 'admin' => (bool) $thisstaff->isAdmin(), 'states' => app_issue_labels(Issue::$states), 'checkTypes' => app_issue_labels(Issue::$checkTypes), 'csrf' => $ost->getCSRFToken()));
+}
+
+if ($route === 'issueservice') {
+    app_issue_post();
+    $in = app_body();
+    $act = isset($in['action']) ? (string) $in['action'] : '';
+    $sid = (int) (isset($in['id']) ? $in['id'] : 0);
+    if ($act === 'check-run') {
+        if (!Issue::getService($sid)) app_json(array('error' => 'service', 'message' => 'Unknown service'), 404);
+        Issue::runCheck($sid);
+        app_json(array('ok' => true));
+    }
+    app_issue_admin();
+    if ($act === 'add') {
+        $name = trim((string) (isset($in['name']) ? $in['name'] : ''));
+        if ($name === '') app_json(array('error' => 'invalid', 'message' => __('A title is required')), 422);
+        Issue::addService($name, trim((string) (isset($in['description']) ? $in['description'] : '')));
+    } elseif (!Issue::getService($sid))
+        app_json(array('error' => 'service', 'message' => 'Unknown service'), 404);
+    elseif ($act === 'state') Issue::setServiceState($sid, isset($in['state']) ? (string) $in['state'] : '');
+    elseif ($act === 'move') Issue::moveService($sid, (isset($in['dir']) ? $in['dir'] : '') === 'up' ? -1 : 1);
+    elseif ($act === 'delete') Issue::deleteService($sid);
+    elseif ($act === 'check-save') Issue::saveCheck($sid, isset($in['type']) ? (string) $in['type'] : '', isset($in['target']) ? (string) $in['target'] : '', isset($in['expect']) ? (string) $in['expect'] : '', !empty($in['auto']));
+    else app_json(array('error' => 'action', 'message' => 'Unknown action'), 400);
+    app_json(array('ok' => true));
 }
 
 // ---- agent directory: the agents of the departments this agent can see

@@ -423,3 +423,29 @@ export const fetchProfile = () => get<Profile>({ r: 'profile' })
 export const saveProfile = (csrf: string, p: Partial<ProfileValues> & { avatar_code?: string }) => send<{ ok: boolean; values: ProfileValues }>('profilesave', csrf, p)
 export const changePassword = (csrf: string, p: { current: string; passwd1: string; passwd2: string }) => send<{ ok: boolean }>('profilepasswd', csrf, p)
 export const changeAvatar = (csrf: string) => send<{ ok: boolean; code: string; avatar: string }>('profileavatar', csrf, {})
+
+/* ---- issues and system status ---- */
+export type IssueOpt = { value: string; label: string }
+export type IssueRow = { id: number; title: string; severity: string; severityLabel: string; stage: string; stageLabel: string; services: { id: number; name: string }[]; updated: string }
+export type IssueList = {
+  overall: 'operational' | 'degraded' | 'outage'; rows: IssueRow[]; services: { id: number; name: string }[]; admin: boolean; severities: IssueOpt[]; stages: IssueOpt[]; csrf: string
+  public?: boolean; subscribers?: { confirmed: number; pending: number; addresses: number }; lastMail?: { ok: boolean; time: string; error: string } | null
+}
+export const fetchIssues = () => get<IssueList>({ r: 'issues' })
+export type IssueUpdate = { id: number; staff: string; created: string; stage: string | null; stageLabel: string; public: boolean; body: string; canTouch: boolean }
+export type IssueDetail = { issue: IssueRow & { description: string; created: string; by: string; resolved: string }; updates: IssueUpdate[]; admin: boolean; csrf: string }
+export const fetchIssue = (id: number) => get<IssueDetail>({ r: 'issue', id })
+export const saveIssue = (csrf: string, p: { id?: number; title: string; description?: string; severity: string; services: number[] }) => send<{ ok: boolean; id: number }>('issuesave', csrf, p)
+export const postIssueUpdate = (csrf: string, p: { id: number; body: string; stage: string; is_public: boolean }) => send<{ ok: boolean }>('issueupdate', csrf, p)
+export const editIssueUpdate = (csrf: string, p: { uid: number; body: string; is_public: boolean }) => send<{ ok: boolean }>('issueupdateedit', csrf, p)
+export const deleteIssueUpdate = (csrf: string, uid: number) => send<{ ok: boolean }>('issueupdatedel', csrf, { uid })
+export const deleteIssue = (csrf: string, id: number) => send<{ ok: boolean }>('issuedelete', csrf, { id })
+export const setIssueVisibility = (csrf: string, pub: boolean) => send<{ ok: boolean; public: boolean }>('issuevis', csrf, { public: pub })
+export const issueMailTest = (csrf: string) => send<{ ok: boolean; message: string }>('issuenotifytest', csrf, {})
+export type SvcRow = {
+  id: number; name: string; description: string; state: string; stateLabel: string
+  check: { type: string; target: string; expect: string; auto: boolean; ok: boolean | null; msg: string; last: string; autoDown: boolean; beatUrl: string }
+}
+export type SvcList = { rows: SvcRow[]; admin: boolean; states: IssueOpt[]; checkTypes: IssueOpt[]; csrf: string }
+export const fetchIssueServices = () => get<SvcList>({ r: 'issueservices' })
+export const issueServiceAct = (csrf: string, p: Record<string, unknown>) => send<{ ok: boolean }>('issueservice', csrf, p)
