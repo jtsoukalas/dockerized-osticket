@@ -17,7 +17,11 @@ require_once(INCLUDE_DIR.'class.csrf.php');
 
 $thisstaff = StaffAuthenticationBackend::getUser();
 $dest = $_SESSION['_staff']['auth']['dest'] ?? null;
-$dest = ($dest && (!strstr($dest, 'login.php') && !strstr($dest, 'ajax.php'))) ? $dest : 'index.php';
+$dest = ($dest && (!strstr($dest, 'login.php') && !strstr($dest, 'ajax.php') && !strstr($dest, 'app-api.php')
+    && !preg_match('~^[a-z][a-z0-9+.-]*:|^//~i', $dest))) ? ltrim($dest, '/') : 'index.php';
+// the session keeps the request path without the leading slash ("scp/tickets.php")
+$site = ltrim(ROOT_PATH, '/') . 'scp/';
+$dest = strpos($dest, $site) === 0 ? '/' . $dest : ROOT_PATH . 'scp/' . $dest;
 $errors = array();
 
 if (isset($_GET['do']) && $_GET['do'] == 'ext') {

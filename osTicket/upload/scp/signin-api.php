@@ -34,15 +34,18 @@ function si_json($data, $code=200) {
     exit;
 }
 
-// where to go after signing in: the page asked for before, else the tickets
+// where to go after signing in: the page asked for before, else the tickets.
+// The session keeps it as the request path without the leading slash ("scp/tickets.php?id=3").
 function si_dest() {
     $dest = isset($_SESSION['_staff']['auth']['dest']) ? (string) $_SESSION['_staff']['auth']['dest'] : '';
-    if ($dest === '' || strstr($dest, 'login.php') || strstr($dest, 'ajax.php') || strstr($dest, 'signin-api.php'))
+    if ($dest === '' || strstr($dest, 'login.php') || strstr($dest, 'ajax.php') || strstr($dest, 'signin-api.php') || strstr($dest, 'app-api.php'))
         $dest = 'index.php';
     // only places on this site (the value comes from our own session)
     if (preg_match('~^[a-z][a-z0-9+.-]*:|^//~i', $dest))
         $dest = 'index.php';
-    return $dest[0] === '/' ? $dest : ROOT_PATH.'scp/'.$dest;
+    $dest = ltrim($dest, '/');
+    $site = ltrim(ROOT_PATH, '/') . 'scp/';
+    return strpos($dest, $site) === 0 ? '/' . $dest : ROOT_PATH . 'scp/' . $dest;
 }
 
 function si_done($url) {

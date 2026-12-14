@@ -558,5 +558,7 @@
  "Slate": "Γκρι-μπλε",
  "Back to Log In": "Επιστροφή στη σύνδεση",
  "Back to Main": "Πίσω στην αρχική",
- "If the information provided is valid a password reset email will be sent to the email address you have on file. Follow the link in the email to reset your password.": "Αν τα στοιχεία που δώσατε είναι έγκυρα, θα σταλεί email επαναφοράς κωδικού στη διεύθυνση που έχουμε καταχωρημένη. Ακολουθήστε τον σύνδεσμο στο email για να επαναφέρετε τον κωδικό σας."
+ "If the information provided is valid a password reset email will be sent to the email address you have on file. Follow the link in the email to reset your password.": "Αν τα στοιχεία που δώσατε είναι έγκυρα, θα σταλεί email επαναφοράς κωδικού στη διεύθυνση που έχουμε καταχωρημένη. Ακολουθήστε τον σύνδεσμο στο email για να επαναφέρετε τον κωδικό σας.",
+ "Show password": "Εμφάνιση κωδικού",
+ "Hide password": "Απόκρυψη κωδικού"
 }

@@ -41,12 +41,43 @@ function Html({ html, className }: { html: string; className?: string }) {
   return <div ref={ref} className={className} />
 }
 
+const Ico = ({ d }: { d: string }) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+)
+const ICON = {
+  user: 'M20 21v-1a5 5 0 00-5-5H9a5 5 0 00-5 5v1M12 11a4 4 0 100-8 4 4 0 000 8z',
+  lock: 'M7 11V8a5 5 0 0110 0v3M5 11h14v10H5z',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  key: 'M15 7a4 4 0 11-3.9 4.9L4 19v-3H1v-3h3l5.1-5.1A4 4 0 0115 7z',
+}
+
+// an input with an icon in front; a password also gets a show/hide button
+function Field({ icon, reveal, ...p }: React.InputHTMLAttributes<HTMLInputElement> & { icon: keyof typeof ICON; reveal?: boolean }) {
+  const [shown, setShown] = useState(false)
+  return (
+    <div className="signin-field">
+      <span className="signin-fi"><Ico d={ICON[icon]} /></span>
+      <input {...p} type={reveal && shown ? 'text' : p.type} />
+      {reveal && (
+        <button type="button" className="signin-eye" onClick={() => setShown(!shown)} aria-label={shown ? t('Hide password') : t('Show password')} aria-pressed={shown}>
+          <Ico d={shown ? 'M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.1A9.8 9.8 0 0112 5c5 0 9 4 10 7-.4 1.2-1.3 2.6-2.6 3.8M6.5 6.6C4.3 8 2.8 10 2 12c1 3 5 7 10 7 1.5 0 2.9-.3 4.1-.9' : 'M2 12c1-3 5-7 10-7s9 4 10 7c-1 3-5 7-10 7S3 15 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z'} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+const Callout = ({ bad, children }: { bad: boolean; children: React.ReactNode }) => (
+  <div className="signin-callout" data-bad={bad || undefined} role={bad ? 'alert' : 'status'}>{children}</div>
+)
+
 function Shell({ cfg, children }: { cfg: Config | null; children: React.ReactNode }) {
   return (
     <div className="signin">
       <main className="signin-box">
         <a className="signin-back" href={cfg?.home ?? '/'} aria-label={t('Back to Main')}>←</a>
         {cfg && <a href="/scp/index.php" className="signin-logo"><img src={cfg.logo} alt={'osTicket :: ' + t('Staff Control Panel')} /></a>}
+        {cfg && <h1 className="signin-title">{t('Staff Control Panel')}</h1>}
         {children}
         {cfg && <footer className="signin-foot">{t('Copyright')} © {cfg.company}</footer>}
       </main>
@@ -73,6 +104,7 @@ function Login({ cfg, reload }: { cfg: Config; reload: () => void }) {
   const [reset, setReset] = useState(false)
   const [busy, setBusy] = useState(false)
   const [csrf, setCsrf] = useState(cfg.csrf)
+  const [shake, setShake] = useState(false)
   useEffect(() => { setCsrf(cfg.csrf) }, [cfg.csrf])
   const second = !!cfg.twofa
 
@@ -84,7 +116,7 @@ function Login({ cfg, reload }: { cfg: Config; reload: () => void }) {
       const { body } = await call(second ? 'twofa' : 'login', csrf, form)
       if (body.status === 'ok' && body.redirect) { location.href = body.redirect; return }
       if (body.status === 'twofa' || body.reload) { reload(); return }
-      setMsg(body.message || t('Invalid login')); setBad(true)
+      setMsg(body.message || t('Invalid login')); setBad(true); setShake(true)
       if (body.showReset) setReset(true)
       const pw = form.elements.namedItem('passwd') as HTMLInputElement | null
       if (pw) { pw.value = ''; pw.focus() }
@@ -96,14 +128,14 @@ function Login({ cfg, reload }: { cfg: Config; reload: () => void }) {
 
   return (
     <>
-      <h1 className="signin-msg" role={bad ? 'alert' : 'status'} data-bad={bad || undefined}>{msg}</h1>
+      <Callout bad={bad}>{msg}</Callout>
       {cfg.banner && <Html html={cfg.banner} className="signin-banner" />}
-      <form onSubmit={submit} autoComplete="on">
+      <form onSubmit={submit} autoComplete="on" className={shake ? 'shake' : undefined} onAnimationEnd={() => setShake(false)}>
         {second ? (
           <>
             {cfg.twofa!.fields.map((f, i) => (
               <label key={f.name}>{f.label}
-                <input type="text" name={f.name} inputMode="numeric" autoComplete="one-time-code" autoFocus={i === 0} autoCorrect="off" autoCapitalize="off" />
+                <Field icon="key" type="text" name={f.name} inputMode="numeric" autoComplete="one-time-code" autoFocus={i === 0} autoCorrect="off" autoCapitalize="off" />
                 {f.hint && <small>{f.hint}</small>}
               </label>))}
             <input type="hidden" name="do" value="2fa" />
@@ -111,12 +143,12 @@ function Login({ cfg, reload }: { cfg: Config; reload: () => void }) {
           </>
         ) : (
           <>
-            <input type="text" name="userid" placeholder={t('Email or Username')} aria-label={t('Email or Username')} autoComplete="username" autoFocus autoCorrect="off" autoCapitalize="off" required />
-            <input type="password" name="passwd" maxLength={128} placeholder={t('Password')} aria-label={t('Password')} autoComplete="current-password" required />
+            <Field icon="user" type="text" name="userid" placeholder={t('Email or Username')} aria-label={t('Email or Username')} autoComplete="username" autoFocus autoCorrect="off" autoCapitalize="off" required />
+            <Field icon="lock" reveal type="password" name="passwd" maxLength={128} placeholder={t('Password')} aria-label={t('Password')} autoComplete="current-password" required />
             {cfg.challenge && <Html html={cfg.challenge} className="signin-challenge" />}
             <div className="signin-actions">
-              {reset && cfg.allowReset ? <a href="#/reset">{t('Forgot My Password')}</a> : <span />}
-              <button className="signin-btn" type="submit" disabled={busy}>{busy ? t('Verifying') : t('Log In')}</button>
+              <button className="signin-btn" type="submit" disabled={busy}>{busy ? <><span className="signin-spin" aria-hidden="true" /> {t('Verifying')}</> : t('Log In')}</button>
+              {reset && cfg.allowReset && <a href="#/reset" className="signin-forgot">{t('Forgot My Password')}</a>}
             </div>
           </>
         )}
@@ -143,19 +175,19 @@ function ResetRequest({ cfg }: { cfg: Config }) {
     } catch { setMsg(t('Something went wrong')); setBad(true) }
     setBusy(false)
   }
-  if (!cfg.allowReset) return <><h1 className="signin-msg" role="alert">{t('Password resets are disabled')}</h1><a className="signin-btn" href="#/login">{t('Log In')}</a></>
+  if (!cfg.allowReset) return <><Callout bad>{t('Password resets are disabled')}</Callout><a className="signin-btn" href="#/login">{t('Log In')}</a></>
   if (sent) return (
     <>
-      <h1 className="signin-msg">{t('A confirmation email has been sent')}</h1>
+      <Callout bad={false}><strong>{t('A confirmation email has been sent')}</strong></Callout>
       <p className="signin-note">{t('If the information provided is valid a password reset email will be sent to the email address you have on file. Follow the link in the email to reset your password.')}</p>
       <a className="signin-btn" href="#/login">{t('Log In')}</a>
     </>
   )
   return (
     <>
-      <h1 className="signin-msg" role={bad ? 'alert' : 'status'} data-bad={bad || undefined}>{msg}</h1>
+      <Callout bad={bad}>{msg}</Callout>
       <form onSubmit={submit}>
-        <input type="text" name="userid" placeholder={t('Email or Username')} aria-label={t('Email or Username')} autoFocus autoCorrect="off" autoCapitalize="off" required />
+        <Field icon="mail" type="text" name="userid" placeholder={t('Email or Username')} aria-label={t('Email or Username')} autoFocus autoCorrect="off" autoCapitalize="off" required />
         <div className="signin-actions"><a href="#/login">{t('Back to Log In')}</a><button className="signin-btn" type="submit" disabled={busy}>{t('Send Email')}</button></div>
       </form>
     </>
@@ -179,10 +211,10 @@ function ResetSet({ cfg, token }: { cfg: Config; token: string }) {
   }
   return (
     <>
-      <h1 className="signin-msg" role={bad ? 'alert' : 'status'} data-bad={bad || undefined}>{msg}</h1>
+      <Callout bad={bad}>{msg}</Callout>
       <form onSubmit={submit}>
         <input type="hidden" name="token" value={token} />
-        <input type="text" name="userid" placeholder={t('Email or Username')} aria-label={t('Email or Username')} autoFocus autoCorrect="off" autoCapitalize="off" required />
+        <Field icon="mail" type="text" name="userid" placeholder={t('Email or Username')} aria-label={t('Email or Username')} autoFocus autoCorrect="off" autoCapitalize="off" required />
         <div className="signin-actions"><span /><button className="signin-btn" type="submit" disabled={busy}>{t('Log In')}</button></div>
       </form>
     </>
@@ -198,7 +230,7 @@ export default function SignIn() {
     return () => removeEventListener('hashchange', on)
   }, [])
   const p = hash.replace(/^#\//, '').split('/')
-  if (!cfg) return <Shell cfg={null}>{err ? <h1 className="signin-msg" role="alert">{err}</h1> : <p className="signin-note">{t('Loading…')}</p>}</Shell>
+  if (!cfg) return <Shell cfg={null}>{err ? <Callout bad>{err}</Callout> : <p className="signin-note">{t('Loading…')}</p>}</Shell>
   return (
     <Shell cfg={cfg}>
       {p[0] === 'reset' ? (p[1] ? <ResetSet cfg={cfg} token={decodeURIComponent(p[1])} /> : <ResetRequest cfg={cfg} />) : <Login cfg={cfg} reload={() => load()} key={cfg.csrf + (cfg.twofa ? '2' : '1')} />}
