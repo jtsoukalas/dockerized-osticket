@@ -234,7 +234,22 @@ button { font: inherit; color: inherit; }
 .picked { list-style: none; margin: 0; padding: 8px 12px 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .picked li { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--card); font-size: 13px; }
 .picked button { border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; padding: 0 6px; }
-.rich-bar { display: flex; gap: 2px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.rich-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--surface2); }
+.rich-bar .sep { width: 1px; height: 20px; margin: 0 6px; background: var(--border-strong); }
+.rich-bar .spacer { flex: 1; }
+.rich-bar select { font: inherit; font-size: 13px; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 4px 6px; max-width: 120px; }
+.rich-bar button.on { background: var(--sel); color: var(--primary); }
+.rich-bar button.src { font-size: 11px; letter-spacing: .04em; font-family: ui-monospace, monospace; }
+.rich-bar .color { position: relative; width: 30px; height: 28px; display: inline-grid; place-items: center; border-radius: 6px; cursor: pointer; }
+.rich-bar .color:hover { background: var(--hover); }
+.rich-bar .color .a { font-weight: 700; border-bottom: 3px solid #d93025; line-height: 1.1; padding: 0 2px; }
+.rich-bar .color .a.hl { border-bottom-color: #fff176; }
+.rich-bar .color input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.rich-src { display: block; width: 100%; min-height: 200px; border: 0; padding: 14px; font: 13px/1.5 ui-monospace, monospace; color: var(--text); background: transparent; resize: vertical; outline: none; }
+.rich-box h1 { font-size: 1.5em; margin: .4em 0; } .rich-box h2 { font-size: 1.3em; margin: .4em 0; } .rich-box h3 { font-size: 1.15em; margin: .4em 0; }
+.rich-box pre { background: var(--surface2); padding: 8px 10px; border-radius: 6px; overflow: auto; }
+.rich-box img { max-width: 100%; height: auto; }
+.rich-box[hidden] { display: none; }
 .rich-bar button { min-width: 30px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 .rich-bar button:hover:not(:disabled) { background: var(--hover); }
 .rich-box { min-height: 140px; max-height: 360px; overflow: auto; padding: 14px; outline: none; overflow-wrap: anywhere; }
