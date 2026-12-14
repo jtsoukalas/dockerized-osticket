@@ -66,7 +66,7 @@ if($ticket->isOverdue())
 ?>
 <div>
     <div id="msg_notice" style="display: none;"><span id="msg-txt"><?php echo $msg ?: ''; ?></span></div>
-    <div class="sticky bar">
+    <div class="sticky bar tix-head">
        <div class="content">
         <div class="pull-right flush-right">
             <?php
@@ -300,11 +300,31 @@ if($ticket->isOverdue())
         <div class="flush-left">
              <h2><a href="tickets.php?id=<?php echo $ticket->getId(); ?>"
              title="<?php echo __('Reload'); ?>"><i class="icon-refresh"></i>
-             <?php echo sprintf(__('Ticket #%s'), $ticket->getNumber()); ?></a>
+             #<?php echo Format::htmlchars($ticket->getNumber()); ?></a>
             </h2>
         </div>
     </div>
   </div>
+</div>
+<?php
+// who it is from and who has it: two small chips under the title
+$initials = function ($name) {
+    $parts = preg_split('/[\s@.]+/u', trim((string) $name), -1, PREG_SPLIT_NO_EMPTY);
+    $out = '';
+    foreach (array_slice($parts, 0, 2) as $w)
+        $out .= mb_strtoupper(mb_substr($w, 0, 1));
+    return $out ?: '?';
+};
+$whoName = (string) $ticket->getName();
+$assignee = $ticket->getAssignee();
+$assName = $assignee ? (string) $assignee->getName() : '';
+?>
+<div class="tix-people">
+  <span class="tix-chip"><b class="av av-a"><?php echo Format::htmlchars($initials($whoName)); ?></b><?php echo Format::htmlchars($whoName); ?></span>
+  <span class="tix-sep" aria-hidden="true"></span>
+  <span class="tix-chip<?php if (!$assName) echo ' none'; ?>"><i class="icon-user" aria-hidden="true"></i><?php
+    if ($assName) { ?><b class="av av-b"><?php echo Format::htmlchars($initials($assName)); ?></b><?php echo Format::htmlchars($assName); }
+    else echo __('Unassigned'); ?></span>
 </div>
 <div class="clear tixTitle has_bottom_border">
     <h3>

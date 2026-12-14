@@ -2603,3 +2603,23 @@ html[data-rail="wide"] #sub_nav.has-tools > li:has(> a[href*="a=open"]) { displa
 #sub_nav .sn-crumbs a { padding: 0 !important; background: none; line-height: inherit; }
 #sub_nav .sn-crumbs .sn-tail { display: inline-flex; align-items: center; gap: 8px; }
 #sub_nav .sn-crumbs.no-cur .sn-tail { display: none; }
+
+/* ---- Ticket header like the v2 design: #number, quiet icon buttons, requester and assignee chips ---- */
+.tix-head h2 { font-size: 22px; font-weight: 700; }
+.tix-head h2 a { color: var(--st-text); }
+.tix-head h2 a i.icon-refresh { display: none; }
+.tix-head .action-button { border: 0 !important; background: transparent !important; box-shadow: none !important; color: var(--st-muted); }
+.tix-head .action-button:hover { background: var(--st-hover) !important; color: var(--st-primary); }
+.tix-head .action-button .icon-caret-down { display: none; }
+.tix-people { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin: 2px 0 10px; font-size: 14px; color: var(--st-text); }
+.tix-people .tix-chip { display: inline-flex; align-items: center; gap: 8px; }
+.tix-people .tix-chip.none { color: var(--st-muted); }
+.tix-people .tix-chip > i { color: var(--st-muted); }
+.tix-people .tix-sep { width: 1px; height: 22px; background: var(--st-border-strong); }
+.tix-people .av { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+.tix-people .av-a { background: #e3e9fb; color: #2d4bb5; }
+.tix-people .av-b { background: #d9f3e3; color: #1d6a3e; }
+html[data-theme="dark"] .tix-people .av-a { background: #26335f; color: #b9c7ff; }
+html[data-theme="dark"] .tix-people .av-b { background: #1d4030; color: #a8e6c0; }
+/* the queue tabs of the old top bar are in the Views panel; only breadcrumb, search and Create Ticket stay up here */
+#sub_nav.has-tools > li:not(.sn-crumbs):not(.sn-search):not(:has(> a.create-btn)) { display: none !important; }
