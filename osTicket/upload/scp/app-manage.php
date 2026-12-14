@@ -890,7 +890,9 @@ function mg_res($name) {
             'lookup' => function ($id) { return null; },
         );
 
-    case 'setemails': case 'setkb': case 'setusers': case 'setagents': case 'settasks':
+    case 'webhook': return st_webhook();
+    case 'queue': return st_queue();
+    case 'setemails': case 'setkb': case 'setusers': case 'setagents': case 'settasks': case 'setsystem': case 'settickets': case 'setpages':
         return st_res($name);
 
     case 'plugin':
@@ -1322,6 +1324,8 @@ if ($route === 'manageemailauth' || $route === 'managesaveemailauth') {
     $go = ($account->isOAuthAuth() && $account->shouldAuthorize()) ? sprintf('emails.php?id=%d&do=autho&bk=%s', $account->getEmailId(), $account->getBkId()) : '';
     app_json(array('ok' => true, 'message' => __('Successfully Updated Credentials.'), 'redirect' => $go));
 }
+
+if ($route === 'managelogoupload' || $route === 'managelogodelete') st_logo_route($route);
 
 $R = mg_res(isset($_GET['res']) ? (string) $_GET['res'] : '');
 $one = $R['one']; $many = $R['many'];

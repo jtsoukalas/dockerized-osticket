@@ -9,7 +9,7 @@ import { t } from './i18n'
    (columns, actions, fields), so a help topic, an SLA plan, an API key or a page differ only on the server. */
 type Cond = [string, unknown, boolean?]
 type Opt = { id: number | string; name: string; group?: string }
-type Field = { disabled?: boolean; k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time' | 'auth'; account?: string; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: Cond | Cond[] }
+type Field = { disabled?: boolean; k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time' | 'auth' | 'color'; account?: string; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: Cond | Cond[] }
 type Item = { note?: string; isNew: boolean; title: string; fields: Field[]; values: Record<string, unknown>; tabs?: [string, string][]; extra?: { forms: { id: number; title: string; type?: string; fields: { id: number; label: string; type: string; visibility: string; name: string }[] }[] }; csrf: string }
 type Row = { id: number; locked?: boolean }
 
@@ -42,7 +42,7 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
   const set = (k: string, x: unknown) => setV((c) => (c ? { ...c, [k]: x } : c))
   const holds = ([k, x, not]: Cond) => (Array.isArray(x) ? x.includes(v[k]) : v[k] === x) !== !!not
   const shown = (fl: Field) => (!fl.when || (Array.isArray(fl.when[0]) ? (fl.when as Cond[]).every(holds) : holds(fl.when as Cond))) && (!d.tabs || !fl.tab || fl.tab === tab)
-  const title = d.isNew ? d.title : String(v.name ?? v.title ?? v.topic ?? v.key ?? v.apikey ?? v.ipaddr ?? d.title)
+  const title = d.isNew || single ? d.title : String(v.name ?? v.title ?? v.topic ?? v.key ?? v.apikey ?? v.ipaddr ?? d.title)
   return (
     <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n, code: sub.code } : { ...v, id }, single ? (r) => { setSent(r.message ?? ''); window.scrollTo(0, 0) } : undefined)} saveLabel={res === 'emailtest' ? t('Send Message') : d.isNew ? t('Create') : t('Save Changes')}>
       {sent && <Notice note={sent} />}
@@ -58,6 +58,9 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
       {res === 'filter' && !sub && tab === 'actions' && d.extra && <FilterActions extra={d.extra as unknown as FilterExtra} v={v} set={set} />}
       {res.startsWith('set') && !sub && tab === 'templates' && d.extra && <SettingsPages pages={(d.extra as unknown as { pages: { id: number; title: string; notes: string; updated: string }[] }).pages ?? []} />}
       {res === 'settasks' && !sub && tab === 'settings' && (d.extra as unknown as { fieldConfig?: { form: number; field: number } } | undefined)?.fieldConfig && <div className="dfield"><span>{t('Task Attachment Settings')}</span><a className="btn" href={`#/admin/manage/form/${(d.extra as unknown as { fieldConfig: { form: number } }).fieldConfig.form}/field/${(d.extra as unknown as { fieldConfig: { field: number } }).fieldConfig.field}`}>{t('Config')}</a></div>}
+      {res === 'setpages' && !sub && (tab === 'logos' || tab === 'backdrops') && d.extra && <Logos kind={tab === 'logos' ? 'logo' : 'backdrop'} first={(d.extra as unknown as { logos: LogoSet }).logos} v={v} set={set} csrf={d.csrf} />}
+      {res === 'settickets' && !sub && tab === 'queues' && d.extra && <QueueList rows={(d.extra as unknown as { queues: QRow[] }).queues} v={v} set={set} csrf={d.csrf} />}
+      {res === 'settickets' && !sub && tab === 'settings' && (d.extra as unknown as { fieldConfig?: { form: number; field: number } } | undefined)?.fieldConfig && <div className="dfield"><span>{t('Ticket Attachment Settings')}</span><a className="btn" href={`#/admin/manage/form/${(d.extra as unknown as { fieldConfig: { form: number } }).fieldConfig.form}/field/${(d.extra as unknown as { fieldConfig: { field: number } }).fieldConfig.field}`}>{t('Config')}</a></div>}
       {res === 'tplset' && !sub && !d.isNew && d.extra && <TemplateList sid={id!} extra={d.extra as unknown as { templates: { group: string; code: string; name: string; desc: string; updated: string }[] }} />}
       {res === 'schedule' && !sub && !d.isNew && d.extra && <ScheduleExtras sid={id!} extra={d.extra as unknown as SchedExtra} v={v} set={set} csrf={d.csrf} />}
     </FormPage>
@@ -85,7 +88,7 @@ function FieldView({ fl, v, set, fe, isNew, ctx }: { fl: Field; v: Record<string
               </select>{err}</label>)
         }
         if (fl.type === 'readonly') return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type="text" readOnly value={String(val ?? '')} onFocus={(e) => e.currentTarget.select()} /></label>
-        return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type={fl.type === 'number' ? 'number' : fl.type === 'date' ? 'date' : fl.type === 'time' ? 'time' : 'text'} step="any" readOnly={fl.readonly && !isNew} value={String(val ?? '')} onChange={(e) => set(fl.k, e.target.value)} />{fl.help && <small className="muted">{fl.help}</small>}{err}</label>
+        return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type={fl.type === 'color' ? 'color' : fl.type === 'number' ? 'number' : fl.type === 'date' ? 'date' : fl.type === 'time' ? 'time' : 'text'} step="any" readOnly={fl.readonly && !isNew} value={String(val ?? '')} onChange={(e) => set(fl.k, e.target.value)} />{fl.help && <small className="muted">{fl.help}</small>}{err}</label>
 }
 
 /* the forms of a help topic: which ones are attached and which of their fields are switched on */
@@ -456,5 +459,74 @@ function SettingsPages({ pages }: { pages: { id: number; title: string; notes: s
     <ul className="dfield">
       {pages.map((p) => <li key={p.id}><a href={`#/admin/manage/page/${p.id}`}><strong>{p.title}</strong></a> <span className="muted">{p.notes}</span><br /><em className="muted">{t('Last Updated %s', p.updated)}</em></li>)}
     </ul>
+  )
+}
+
+/* the Company tab: logos and login backdrops, each place picking one of the uploaded images */
+type LogoSet = { logos: { id: number; url: string; used: boolean }[]; backdrops: { id: number; url: string; used: boolean }[]; defaults: { client: string; staff: string; backdrop: string } }
+function Logos({ kind, first, v, set, csrf }: { kind: 'logo' | 'backdrop'; first: LogoSet; v: Record<string, unknown>; set: (k: string, x: unknown) => void; csrf: string }) {
+  const [all, setAll] = useState(first)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const rows = kind === 'logo' ? all.logos : all.backdrops
+  const cols: [string, string][] = kind === 'logo' ? [['selected-logo', t('Client')], ['selected-logo-scp', t('Staff')], ['selected-logo-dark', t('Staff (dark theme)')]] : [['selected-backdrop', t('Staff')]]
+  const used = (id: number) => cols.some(([k]) => Number(v[k]) === id) || rows.find((r) => r.id === id)?.used
+  async function up(f: File | undefined) {
+    if (!f) return
+    setBusy(true); setErr('')
+    try { const r = await adminSendForm<{ logos: LogoSet }>('managelogoupload', csrf, { kind }, [f]); setAll(r.logos) } catch (e) { setErr(e instanceof Error ? e.message : t('Something went wrong')) }
+    setBusy(false)
+  }
+  async function del(id: number) {
+    if (!confirm(t('Are you sure you want to DELETE %s?', t('selected image')))) return
+    setErr('')
+    try { const r = await adminSend<{ logos: LogoSet }>('managelogodelete', csrf, { id, kind }); setAll(r.logos) } catch (e) { setErr(e instanceof Error ? e.message : t('Something went wrong')) }
+  }
+  const img = (src: string, alt: string) => <img src={src} alt={alt} style={{ height: kind === 'logo' ? '4em' : '5em', maxWidth: '16em', objectFit: 'contain', boxShadow: '0 0 .4em rgba(0,0,0,.4)', margin: '.3em', verticalAlign: 'middle' }} />
+  return (
+    <div className="dfield">
+      <h3>{kind === 'logo' ? t('System Default Logo') : t('System Default Backdrop')}</h3>
+      {err && <p className="error">{err}</p>}
+      <table className="utable"><thead><tr>{cols.map(([k, l]) => <th key={k}>{l}</th>)}<th>{kind === 'logo' ? t('Logo') : t('Backdrop')}</th></tr></thead><tbody>
+        <tr>{cols.map(([k, l]) => <td key={k}><input type="radio" aria-label={l} name={k} checked={!Number(v[k])} onChange={() => set(k, '0')} /></td>)}
+          <td>{kind === 'logo' ? <>{img(all.defaults.client, t('Default Logo'))}{img(all.defaults.staff, t('Default Logo'))}</> : img(all.defaults.backdrop, t('Default Backdrop'))}</td></tr>
+        {rows.map((r) => (
+          <tr key={r.id}>{cols.map(([k, l]) => <td key={k}><input type="radio" aria-label={l} name={k} checked={Number(v[k]) === r.id} onChange={() => set(k, String(r.id))} /></td>)}
+            <td>{img(r.url, t('Custom Logo'))}{!used(r.id) && <button type="button" className="btn danger" onClick={() => del(r.id)}>{t('Delete')}</button>}</td></tr>))}
+      </tbody></table>
+      <label className="dfield"><span>{kind === 'logo' ? t('Upload a new logo') : t('Upload a new backdrop')}</span><input type="file" accept="image/*" disabled={busy} onChange={(e) => { up(e.target.files?.[0]); e.target.value = '' }} /></label>
+      {kind === 'logo' && <small className="muted">{t('Dark theme logo: choose a logo made for dark backgrounds (for example light text on a transparent background). It is shown in the staff panel when the dark theme is on. With "Automatic" the staff logo is recoloured instead.')}</small>}
+    </div>
+  )
+}
+
+/* the Queues tab of the ticket settings: the order is saved with the form, the rest acts on the queue at once */
+type QRow = { id: number; level: number; name: string; creator: string; status: string; created: string; sort: number; default: boolean }
+function QueueList({ rows, v, set, csrf }: { rows: QRow[]; v: Record<string, unknown>; set: (k: string, x: unknown) => void; csrf: string }) {
+  const [sel, setSel] = useState<number[]>([])
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const order = (v.qsort ?? {}) as Record<string, number>
+  async function act(action: string) {
+    if (!sel.length) return
+    if (action === 'delete' && !confirm(t('Are you sure you want to DELETE %s?', t('selected queues')))) return
+    setErr(''); setMsg('')
+    try { const r = await adminSend<{ message?: string }>('managemass&res=queue', csrf, { action, ids: sel }); sessionStorage.setItem('adm-note', r.message ?? ''); location.reload() } catch (e) { setErr(e instanceof Error ? e.message : t('Something went wrong')) }
+  }
+  return (
+    <div className="dfield">
+      <h3>{t('Ticket Queues')}</h3>
+      {msg && <p>{msg}</p>}{err && <p className="error">{err}</p>}
+      <p><a className="btn" href="/scp/queues.php?t=tickets&a=add">{t('Add New Queue')}</a>{' '}
+        <button type="button" className="btn" disabled={!sel.length} onClick={() => act('enable')}>{t('Enable')}</button>{' '}
+        <button type="button" className="btn" disabled={!sel.length} onClick={() => act('disable')}>{t('Disable')}</button>{' '}
+        <button type="button" className="btn danger" disabled={!sel.length} onClick={() => act('delete')}>{t('Delete')}</button></p>
+      <table className="utable"><thead><tr><th className="ck" /><th>{t('Name')}</th><th>{t('Creator')}</th><th>{t('Status')}</th><th>{t('Created')}</th><th>{t('Sort')}</th></tr></thead><tbody>
+        {rows.map((r) => (
+          <tr key={r.id}><td className="ck"><input type="checkbox" aria-label={r.name} checked={sel.includes(r.id)} onChange={(e) => setSel(e.target.checked ? [...sel, r.id] : sel.filter((x) => x !== r.id))} /></td>
+            <td style={{ paddingLeft: `${0.6 + r.level * 1.4}em` }}><a href={`/scp/queues.php?id=${r.id}`}>{r.name}</a></td><td>{r.creator}</td><td>{r.status}</td><td>{r.created}</td>
+            <td><input type="number" aria-label={t('Sort')} style={{ width: '5em' }} value={order[String(r.id)] ?? r.sort} onChange={(e) => set('qsort', { ...order, [String(r.id)]: Number(e.target.value) })} /></td></tr>))}
+      </tbody></table>
+    </div>
   )
 }
