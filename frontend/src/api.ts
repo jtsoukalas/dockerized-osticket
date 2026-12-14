@@ -233,3 +233,20 @@ export const importUsers = async (csrf: string, pasted: string, file?: File | nu
   if (!res.ok || body?.count === undefined) throw new Error(body?.message || t('Request failed (%s)', res.status))
   return body.count
 }
+
+/* ---- one user ---- */
+export type UserAccountInfo = { username: string; confirmed: boolean; locked: boolean; pwreset: boolean; forbidPw: boolean }
+export type UserPageData = {
+  id: number; name: string; email: string; org: { id: number; name: string } | null; status: string; avatar: string | null
+  created: string; updated: string; groups: { title: string; fields: FieldInfo[] }[]; account: UserAccountInfo | null
+  tickets: { id: number; number: string; subject: string; status: string; state: string; department: string; created: string; updated: string }[]
+  notes: { id: number; poster: string; body: string; when: string }[]
+  can: { create: boolean; edit: boolean; manage: boolean; delete: boolean; registration: boolean; note: boolean }
+  csrf: string
+}
+export const fetchUser = (id: number) => get<UserPageData>({ r: 'user', id })
+export const saveUser = (csrf: string, id: number, values: Record<string, unknown>) => send<UserPageData>('userset', csrf, { id, values })
+export type AccountOp = { op: 'register' | 'reset' | 'activation' } | { op: 'update'; username: string; password: string; locked: boolean; pwreset: boolean; forbidPw: boolean }
+export const userAccount = (csrf: string, id: number, o: AccountOp) => send<UserPageData>('useraccount', csrf, { id, ...o })
+export const setUserOrg = (csrf: string, id: number, orgId: number) => send<UserPageData>('userorg', csrf, { id, orgId })
+export const addUserNote = (csrf: string, id: number, note: string) => send<UserPageData>('usernote', csrf, { id, note })

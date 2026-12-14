@@ -38,6 +38,7 @@ require_once(INCLUDE_DIR.'class.ticket.php');
 require_once(INCLUDE_DIR.'class.dept.php');
 require_once(INCLUDE_DIR.'class.filter.php');
 require_once(INCLUDE_DIR.'class.dynamic_forms.php');
+require_once(INCLUDE_DIR.'class.note.php');
 
 function app_json($data, $status = 200) {
     header('Content-Type: application/json; charset=utf-8');
@@ -540,7 +541,9 @@ function app_field_kind($f) {
 function app_field_info($ticket, $f, $key, $answer = null) {
     global $thisstaff;
     $kind = app_field_kind($f);
-    $role = $ticket->getRole($thisstaff);
+    // a ticket's fields follow the agent's role in the ticket's department; other owners (a user) follow the directory permission
+    $role = $ticket ? $ticket->getRole($thisstaff) : null;
+    $mayEdit = $ticket ? (bool) ($role && $role->hasPerm(Ticket::PERM_EDIT)) : (bool) $thisstaff->hasPerm(User::PERM_EDIT);
     $choices = array();
     $multi = false;
     if ($kind === 'choice') {
@@ -593,7 +596,7 @@ function app_field_info($ticket, $f, $key, $answer = null) {
         'value' => $raw,
         'display' => $display,
         'required' => (bool) ($answer && method_exists($f, 'isRequiredForStaff') ? $f->isRequiredForStaff() : $f->get('required')),
-        'editable' => (bool) ($role && $role->hasPerm(Ticket::PERM_EDIT) && (!method_exists($f, 'isEditableToStaff') || $f->isEditableToStaff()) && !in_array($kind, array('file', 'other'), true)),
+        'editable' => (bool) ($mayEdit && (!method_exists($f, 'isEditableToStaff') || $f->isEditableToStaff()) && !in_array($kind, array('file', 'other'), true)),
     );
 }
 
@@ -819,7 +822,7 @@ if ($route === 'merge') {
 }
 
 // ---- the user directory
-if (in_array($route, array('userlist', 'useract', 'useradd', 'userimport', 'orgs'), true)) {
+if (in_array($route, array('userlist', 'useract', 'useradd', 'userimport', 'orgs', 'user', 'userset', 'useraccount', 'userorg', 'usernote'), true)) {
     if (!$thisstaff->hasPerm(User::PERM_DIRECTORY))
         app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
 }
@@ -1019,6 +1022,192 @@ if ($route === 'userimport') {
     if (!is_numeric($status))
         app_json(array('error' => 'invalid', 'message' => (string) $status), 422);
     app_json(array('ok' => true, 'count' => (int) $status));
+}
+
+// ---- one user: profile, account, organisation, tickets and notes
+// a just-saved row holds NOW() as an unevaluated SQL function, so show the present moment then
+function app_when($d) {
+    return Format::datetime(is_object($d) ? time() : $d);
+}
+
+function app_user_page($user) {
+    global $thisstaff, $cfg;
+    $acct = $user->getAccount();
+    $org = $user->getOrganization();
+
+    $groups = array();
+    foreach ($user->getDynamicData() as $entry) {
+        $entry->addMissingFields();
+        if (!($form = $entry->getDynamicForm()) || $form->get('type') !== 'U') continue;
+        $list = array();
+        foreach ($entry->getFields() as $f) {
+            if (!$f->isVisibleToStaff()) continue;
+            $info = app_field_info(null, $f, $f->get('id'), $f->getAnswer());
+            // the name and the e-mail address live on the user, not in the form answers
+            if ($f->get('name') === 'name') $info['value'] = $info['display'] = (string) $user->getName()->getOriginal();
+            elseif ($f->get('name') === 'email') $info['value'] = $info['display'] = (string) $user->getEmail();
+            $list[] = $info;
+        }
+        if ($list) $groups[] = array('title' => (string) $entry->getTitle(), 'fields' => $list);
+    }
+
+    $account = null;
+    if ($acct) {
+        $st = new UserAccountStatus($acct->get('status'));
+        $account = array(
+            'username' => (string) $acct->get('username'),
+            'confirmed' => (bool) $st->isConfirmed(),
+            'locked' => (bool) $st->isLocked(),
+            'pwreset' => (bool) $st->check(UserAccountStatus::REQUIRE_PASSWD_RESET),
+            'forbidPw' => (bool) $st->check(UserAccountStatus::FORBID_PASSWD_RESET),
+        );
+    }
+
+    $tickets = array();
+    $tq = Ticket::objects()->filter(array('user_id' => $user->getId()))
+        ->values_flat('ticket_id', 'number', 'cdata__subject', 'status__name', 'status__state', 'dept__name', 'created', 'lastupdate')
+        ->order_by('-created')->limit(200);
+    foreach ($tq as $r)
+        $tickets[] = array('id' => (int) $r[0], 'number' => (string) $r[1], 'subject' => (string) $r[2], 'status' => (string) $r[3],
+            'state' => (string) $r[4], 'department' => (string) $r[5], 'created' => Format::date($r[6]), 'updated' => Format::datetime($r[7]));
+
+    $notes = array();
+    foreach (QuickNote::forUser($user) as $n)
+        $notes[] = array('id' => (int) $n->id, 'poster' => ($s = $n->getStaff()) ? (string) $s->getName() : '', 'body' => (string) $n->display(), 'when' => $n->getFormattedTime());
+
+    $avatar = null;
+    try { if ($cfg->isAvatarsEnabled()) $avatar = $user->getAvatar(64)->getUrl(64); } catch (Throwable $e) {}
+
+    return array(
+        'id' => (int) $user->getId(), 'name' => (string) $user->getName(), 'email' => (string) $user->getEmail(),
+        'org' => $org ? array('id' => (int) $org->getId(), 'name' => (string) $org->getName()) : null,
+        'status' => $acct ? (string) $acct->getStatus() : (string) $user->getAccountStatus(), 'avatar' => $avatar,
+        'created' => app_when($user->getCreateDate()), 'updated' => app_when($user->getUpdateDate()),
+        'groups' => $groups, 'account' => $account, 'tickets' => $tickets, 'notes' => $notes,
+        'can' => app_user_perms() + array('note' => (bool) $thisstaff->hasPerm(User::PERM_EDIT)),
+        'csrf' => $GLOBALS['ost']->getCSRFToken(),
+    );
+}
+
+function app_find_user($id) {
+    $user = $id ? User::lookup((int) $id) : null;
+    if (!$user)
+        app_json(array('error' => 'user', 'message' => sprintf(__('%s: Unknown or invalid'), _N('end user', 'end users', 1))), 404);
+    return $user;
+}
+
+if ($route === 'user') {
+    app_json(app_user_page(app_find_user(isset($_GET['id']) ? $_GET['id'] : 0)));
+}
+
+if ($route === 'userset') {
+    // save the profile: every editable field comes in as {fieldId: value}
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!$thisstaff->hasPerm(User::PERM_EDIT))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    $user = app_find_user(isset($in['id']) ? $in['id'] : 0);
+    $values = (array) (isset($in['values']) ? $in['values'] : array());
+    $src = array();
+    foreach ($user->getDynamicData() as $entry) {
+        $entry->addMissingFields();
+        foreach ($entry->getFields() as $f) {
+            $k = (string) $f->get('id');
+            if (!array_key_exists($k, $values)) continue;
+            $v = $values[$k];
+            $v = (app_field_kind($f) === 'bool') ? ($v ? array($f->get('id')) : array()) : $v;
+            // the widget looks for its value under the form name, the field name or the id
+            foreach ($f->getFormNames() as $nm)
+                $src[$nm] = $v;
+        }
+    }
+    $errors = array();
+    if (!$user->updateInfo($src, $errors, true)) {
+        if (isset($_GET['debug'])) app_json(array('errors' => $errors, 'src' => $src));
+        $msg = '';
+        foreach ($errors as $e) { $msg = is_array($e) ? reset($e) : $e; if ($msg) break; }
+        app_json(array('error' => 'invalid', 'message' => $msg ?: sprintf('%s %s', sprintf(__('Unable to update %s.'), __('this end user')), __('Correct any errors below and try again.'))), 422);
+    }
+    app_json(app_user_page(User::lookup($user->getId())));
+}
+
+if ($route === 'useraccount') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $user = app_find_user(isset($in['id']) ? $in['id'] : 0);
+    $op = isset($in['op']) ? (string) $in['op'] : '';
+    $fail = function ($m, $code = 422) { app_json(array('error' => 'invalid', 'message' => $m), $code); };
+    $acct = $user->getAccount();
+    $errors = array();
+
+    if ($op === 'reset' || $op === 'activation') {
+        if (!$acct) $fail(sprintf(__('%s: Unknown or invalid'), __('end user account')));
+        if ($op === 'reset' ? !$acct->sendResetEmail() : ($acct->isConfirmed() || !$acct->sendConfirmEmail()))
+            $fail(sprintf('%s - %s', $op === 'reset' ? __('Unable to send account password reset email') : __('Unable to send account activation email'), __('Please try again!')));
+    }
+    else {
+        if (!$thisstaff->hasPerm(User::PERM_MANAGE))
+            app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+        if ($op === 'register') {
+            if ($acct) $fail(__('This user already has an account'));
+            $acct = UserAccount::register($user, array('sendemail' => false), $errors);
+            if (!$acct || !$acct->getId() || !$acct->sendConfirmEmail())
+                $fail(!empty($errors['err']) ? $errors['err'] : __('Unable to send one or more account activation emails. Please try again.'));
+        }
+        elseif ($op === 'update') {
+            if (!$acct) $fail(sprintf(__('%s: Unknown or invalid'), __('end user account')));
+            $vars = array(
+                'username' => isset($in['username']) ? trim($in['username']) : '',
+                'timezone' => $acct->get('timezone'),
+                'passwd1' => isset($in['password']) ? (string) $in['password'] : '',
+                'passwd2' => isset($in['password']) ? (string) $in['password'] : '',
+                'locked-flag' => !empty($in['locked']), 'pwreset-flag' => !empty($in['pwreset']), 'forbid-pwchange-flag' => !empty($in['forbidPw']),
+            );
+            if (!$acct->update($vars, $errors)) {
+                $m = '';
+                foreach ($errors as $e) { $m = is_array($e) ? reset($e) : $e; if ($m) break; }
+                $fail($m ?: __('Unable to update user account information'));
+            }
+        }
+        else
+            $fail(__('You must select action to perform'));
+    }
+    app_json(app_user_page(User::lookup($user->getId())));
+}
+
+if ($route === 'userorg') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!$thisstaff->hasPerm(User::PERM_EDIT))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    $user = app_find_user(isset($in['id']) ? $in['id'] : 0);
+    $orgId = (int) (isset($in['orgId']) ? $in['orgId'] : 0);
+    $org = $orgId ? Organization::lookup($orgId) : null;
+    if ($orgId && !$org)
+        app_json(array('error' => 'invalid', 'message' => __('Select an organization')), 422);
+    $user->set('org_id', $org ? $org->getId() : 0);
+    $user->save();
+    app_json(app_user_page(User::lookup($user->getId())));
+}
+
+if ($route === 'usernote') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!$thisstaff->hasPerm(User::PERM_EDIT))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    $user = app_find_user(isset($in['id']) ? $in['id'] : 0);
+    $text = isset($in['note']) ? trim((string) $in['note']) : '';
+    if ($text === '')
+        app_json(array('error' => 'invalid', 'message' => __('Write a note first')), 422);
+    $note = new QuickNote(array('staff_id' => $thisstaff->getId(), 'body' => Format::sanitize($text),
+        'created' => new SqlFunction('NOW'), 'ext_id' => 'U' . $user->getId()));
+    if (!$note->save(true))
+        app_json(array('error' => 'invalid', 'message' => __('Unable to create new note')), 500);
+    app_json(app_user_page($user));
 }
 
 if ($route === 'createopts') {

@@ -361,3 +361,24 @@ button { font: inherit; color: inherit; }
 .users .foot .export { margin-left: 16px; }
 .users .foot .link-btn { color: var(--primary); }
 .dfield textarea, .dfield select { box-sizing: border-box; }
+
+/* user page */
+.userpage { padding: 16px 20px; overflow: auto; flex: 1; }
+.userhead { display: flex; align-items: center; gap: 16px; margin: 10px 0 14px; flex-wrap: wrap; }
+.userhead h1 { margin: 0; font-size: 22px; }
+.userhead p { margin: 2px 0; }
+.avatar.big { width: 64px; height: 64px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--hover); font-size: 26px; object-fit: cover; }
+.usergrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; margin-bottom: 16px; }
+@media (max-width: 900px) { .usergrid { grid-template-columns: 1fr; } }
+.usercard { display: block; padding: 14px 16px; }
+.usercard h2 { font-size: 15px; margin: 0 0 10px; }
+.cardhead { display: flex; justify-content: space-between; align-items: center; }
+.userpage .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.userpage .tabs button { border: 0; background: transparent; color: var(--muted); padding: 8px 14px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
+.userpage .tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent, #2563eb); }
+.usernotes .card { padding: 10px 14px; margin-bottom: 10px; }
+.newnote { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.newnote textarea { width: 100%; }
+.ubadge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: rgba(34,160,107,.16); color: #22a06b; }
+.ubadge.bad { background: rgba(220,38,38,.16); color: #dc2626; }
+.btn.danger { color: #dc2626; }

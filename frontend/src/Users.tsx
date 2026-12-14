@@ -229,7 +229,7 @@ export default function Users() {
             <tr key={r.id} className={picked.includes(r.id) ? 'on' : ''}>
               <td className="ck"><input type="checkbox" aria-label={r.name} checked={picked.includes(r.id)} onChange={() => setPicked(picked.includes(r.id) ? picked.filter((i) => i !== r.id) : [...picked, r.id])} /></td>
               <td>
-                <a href={`/scp/users.php?id=${r.id}`}>{r.name}</a>
+                <a href={`#/users/user/${r.id}`}>{r.name}</a>
                 <small className="muted"> {r.email}</small>
                 {r.tickets > 0 && <span className="tcount" title={t('Tickets')}>📄 {r.tickets}</span>}
               </td>

@@ -19,9 +19,14 @@ if (!$thisstaff->hasPerm(User::PERM_DIRECTORY))
 
 require_once INCLUDE_DIR.'class.note.php';
 
-// The user list is a React screen (scp/app). A single user, and the organisations, are still classic.
+// The user list is a React screen (scp/app). The organisations are still classic.
 if (!$_POST && !$_GET && is_file(ROOT_DIR.'scp/app/index.html'))
     Http::redirect(ROOT_PATH.'scp/app/#/users');
+
+// a single user opens in React too (no tab or export parameters, no form post)
+if (!$_POST && count($_GET) == 1 && isset($_GET['id']) && ctype_digit((string) $_GET['id'])
+        && is_file(ROOT_DIR.'scp/app/index.html'))
+    Http::redirect(ROOT_PATH.'scp/app/#/users/user/'.(int) $_GET['id']);
 
 $user = null;
 if ($_REQUEST['id'] && !($user=User::lookup($_REQUEST['id'])))

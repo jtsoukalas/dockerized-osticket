@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import NewTicket from './NewTicket'
 import Users from './Users'
+import UserPage from './UserPage'
 import { AuthError, bulkChange, fetchCounts, fetchOptions, fetchQueues, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
 import { t } from './i18n'
 import TicketPage from './TicketPage'
@@ -18,12 +19,12 @@ applyTheme()
 const CLASSIC = '/scp/tickets.php?classic=1'
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number }
 function parse(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/')
   const r: Route = {}
   if (p[0] === 'new') return { create: true }
-  if (p[0] === 'users') return { users: true }
+  if (p[0] === 'users') return p[1] === 'user' ? { users: true, user: Number(p[2]) || undefined } : { users: true }
   for (let i = 0; i < p.length; i += 2) {
     if (p[i] === 'queue') r.queue = Number(p[i + 1]) || undefined
     if (p[i] === 'ticket') r.ticket = Number(p[i + 1]) || undefined
@@ -366,7 +367,7 @@ export default function App() {
       <div className="content">
       <Header shell={shell} />
       <SubBar shell={shell} search={route.search} section={route.users ? 'users' : 'tickets'} />
-      {route.users ? <div className="body usersbody"><Users /></div> :
+      {route.users ? <div className="body usersbody">{route.user ? <UserPage id={route.user} /> : <Users />}</div> :
       <div className={'body' + (route.create ? ' creating' : '')}>
         <Views queues={queues} counts={counts} current={route.search || route.create ? undefined : queue} />
         {route.create ? <NewTicket /> : <>
