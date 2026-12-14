@@ -16,6 +16,7 @@ if (!$thisstaff->isAdmin())
     app_json(array('error' => 'denied', 'message' => __('Access Denied')), 403);
 
 require_once(INCLUDE_DIR.'class.sla.php');
+require_once(INCLUDE_DIR.'class.email.php');
 require_once(INCLUDE_DIR.'class.api.php');
 require_once(INCLUDE_DIR.'class.page.php');
 require_once(INCLUDE_DIR.'class.topic.php');
@@ -675,6 +676,219 @@ function mg_res($name) {
             'disable' => function ($ids) { $n = 0; foreach (Filter::objects()->filter(array('id__in' => $ids)) as $F) { $F->isactive = 0; if ($F->save()) $n++; } return $n; },
         );
 
+    case 'email':
+        $sorts = array('email' => 'email', 'dept' => 'dept__name', 'priority' => 'priority__priority_desc', 'created' => 'created', 'updated' => 'updated');
+        $mb = array('mailbox_host', 'mailbox_port', 'mailbox_folder', 'mailbox_protocol', 'mailbox_auth_bk', 'mailbox_active', 'mailbox_fetchfreq', 'mailbox_fetchmax', 'mailbox_postfetch', 'mailbox_archivefolder');
+        $sm = array('smtp_active', 'smtp_host', 'smtp_port', 'smtp_auth_bk', 'smtp_allow_spoofing');
+        $sys = __('System Default');
+        return array('title' => __('Email Addresses'), 'add' => __('Add New Email'), 'one' => 'selected email', 'many' => 'selected emails', 'what' => __('this email'), 'sorts' => $sorts, 'defsort' => 'email',
+            'cols' => array(array('email', __('Email'), 'email'), array('priority', __('Priority'), 'priority'), array('dept', __('Department'), 'dept'), array('created', __('Created'), 'created'), array('updated', __('Last Updated'), 'updated')),
+            'query' => function () { return Email::objects()->select_related('dept', 'priority'); },
+            'row' => function ($o) use ($cfg) {
+                $def = $o->getId() == $cfg->getDefaultEmailId();
+                $dept = $o->dept ? (string) $o->dept->getName() : ''; if ($o->dept_id == 0 || !$dept) $dept = ($d = $cfg->getDefaultDept()) ? (string) $d->getName() : '';
+                $pri = $o->priority ? (string) $o->priority->getDesc() : ''; if (!$pri) $pri = ($c = $cfg->getDefaultPriority()) ? (string) $c->getDesc() : '';
+                return array('id' => (int) $o->getId(), 'locked' => $def, 'email' => ($o->name ? $o->name . ' <' . $o->email . '>' : (string) $o->email) . ($def ? ' (' . __('Default') . ')' : ''),
+                    'priority' => $pri, 'dept' => $dept, 'created' => (string) Format::date($o->created), 'updated' => (string) Format::datetime($o->updated));
+            },
+            'acts' => array(array('delete', __('Delete'), true, '1')),
+            'tabs' => function ($o) { return $o ? array(array('account', __('Account')), array('mailbox', __('Remote Mailbox')), array('smtp', sprintf('%s (%s)', __('Outgoing'), __('SMTP')))) : null; },
+            'fields' => function ($o) use ($sys) {
+                $depts = array(); foreach ((array) Dept::getPublicDepartments() as $i => $n) $depts[] = array('id' => (int) $i, 'name' => (string) $n);
+                if ($o && $o->dept_id && !isset(Dept::getPublicDepartments()[$o->dept_id]) && $o->dept) $depts[] = array('id' => (int) $o->dept_id, 'name' => (string) $o->dept->getName());
+                $pri = array(); $r = db_query('SELECT priority_id, priority_desc FROM ' . PRIORITY_TABLE . ' ORDER BY priority_urgency DESC'); while ($r && ($x = db_fetch_row($r))) $pri[] = array('id' => (int) $x[0], 'name' => (string) $x[1]);
+                $top = array(); foreach ((array) Topic::getHelpTopics() as $i => $n) $top[] = array('id' => (int) $i, 'name' => (string) $n);
+                $f = array(
+                    array('k' => 'email', 'label' => __('Email Address'), 'type' => 'text', 'tab' => 'account', 'help' => __('Changing Email Address will invalidates set Credentials')),
+                    array('k' => 'name', 'label' => __('Email Name'), 'type' => 'text', 'tab' => 'account'),
+                    array('k' => 'info1', 'label' => __('New Ticket Settings'), 'type' => 'info', 'tab' => 'account'),
+                    array('k' => 'dept_id', 'label' => __('Department'), 'type' => 'select', 'options' => $depts, 'none' => $sys, 'num' => true, 'tab' => 'account'),
+                    array('k' => 'priority_id', 'label' => __('Priority'), 'type' => 'select', 'options' => $pri, 'none' => $sys, 'num' => true, 'tab' => 'account'),
+                    array('k' => 'topic_id', 'label' => __('Help Topic'), 'type' => 'select', 'options' => $top, 'none' => $sys, 'num' => true, 'tab' => 'account'),
+                    array('k' => 'noautoresp', 'label' => __('Auto-Response'), 'type' => 'check', 'text' => sprintf(__('<strong>Disable</strong> for %s'), __('this email')), 'tab' => 'account'),
+                    array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'rich', 'tab' => 'account'));
+                if (!$o) return $f;
+                $auths = array(); foreach (Email::getSupportedAuthTypes() as $k => $v) $auths[] = array('id' => (string) $k, 'name' => (string) $v);
+                $sauths = array(); foreach (Email::getSupportedSMTPAuthTypes() as $k => $v) $sauths[] = array('id' => (string) $k, 'name' => (string) $v);
+                $protos = array(); foreach (Email::mailboxProtocols() as $k => $v) $protos[] = array('id' => (string) $k, 'name' => (string) $v);
+                $post = array(array('id' => 'archive', 'name' => sprintf('%s - %s', __('Archive'), __('Move to folder'))), array('id' => 'delete', 'name' => __('Delete emails')), array('id' => 'nothing', 'name' => sprintf('%s (%s)', __('Do Nothing'), __('not recommended'))));
+                $on = array(array('id' => 1, 'name' => __('Enable')), array('id' => 0, 'name' => __('Disable')));
+                return array_merge($f, array(
+                    array('k' => 'mailbox_host', 'label' => __('Hostname'), 'type' => 'text', 'tab' => 'mailbox'),
+                    array('k' => 'mailbox_port', 'label' => __('Port Number'), 'type' => 'number', 'tab' => 'mailbox'),
+                    array('k' => 'mailbox_folder', 'label' => __('Mail Folder'), 'type' => 'text', 'tab' => 'mailbox', 'help' => 'INBOX'),
+                    array('k' => 'mailbox_protocol', 'label' => __('Protocol'), 'type' => 'select', 'options' => $protos, 'none' => __('Select protocol'), 'tab' => 'mailbox'),
+                    array('k' => 'mailbox_auth_bk', 'label' => __('Authentication'), 'type' => 'auth', 'options' => $auths, 'none' => __('Select Type'), 'tab' => 'mailbox', 'account' => 'mailbox'),
+                    array('k' => 'info2', 'label' => __('Email Fetching'), 'type' => 'info', 'tab' => 'mailbox'),
+                    array('k' => 'mailbox_active', 'label' => __('Status'), 'type' => 'select', 'options' => $on, 'num' => true, 'tab' => 'mailbox'),
+                    array('k' => 'mailbox_fetchfreq', 'label' => __('Fetch Frequency'), 'type' => 'number', 'tab' => 'mailbox', 'help' => __('minutes')),
+                    array('k' => 'mailbox_fetchmax', 'label' => __('Emails Per Fetch'), 'type' => 'number', 'tab' => 'mailbox'),
+                    array('k' => 'mailbox_postfetch', 'label' => __('Fetched Emails'), 'type' => 'select', 'options' => $post, 'none' => __('Select Action'), 'tab' => 'mailbox'),
+                    array('k' => 'mailbox_archivefolder', 'label' => __('Archive'), 'type' => 'text', 'tab' => 'mailbox', 'when' => array('mailbox_postfetch', 'archive')),
+                    array('k' => 'smtp_active', 'label' => __('Status'), 'type' => 'select', 'options' => $on, 'num' => true, 'tab' => 'smtp'),
+                    array('k' => 'smtp_host', 'label' => __('Hostname'), 'type' => 'text', 'tab' => 'smtp'),
+                    array('k' => 'smtp_port', 'label' => __('Port Number'), 'type' => 'number', 'tab' => 'smtp'),
+                    array('k' => 'smtp_auth_bk', 'label' => __('Authentication'), 'type' => 'auth', 'options' => $sauths, 'none' => __('Select Type'), 'tab' => 'smtp', 'account' => 'smtp'),
+                    array('k' => 'smtp_allow_spoofing', 'label' => __('Header Spoofing'), 'type' => 'check', 'text' => __('Allow for this Email'), 'tab' => 'smtp')));
+            },
+            'values' => function ($o) use ($mb, $sm) {
+                if (!$o) return array('email' => '', 'name' => '', 'dept_id' => 0, 'priority_id' => 0, 'topic_id' => 0, 'noautoresp' => false, 'notes' => '');
+                $i = $o->getInfo();
+                $v = array('email' => (string) $o->email, 'name' => (string) $o->name, 'dept_id' => (int) $o->dept_id, 'priority_id' => (int) $o->priority_id, 'topic_id' => (int) $o->topic_id, 'noautoresp' => (bool) $o->noautoresp, 'notes' => (string) $o->notes);
+                foreach (array_merge($mb, $sm) as $k) $v[$k] = isset($i[$k]) ? $i[$k] : '';
+                foreach (array('mailbox_active', 'smtp_active') as $k) $v[$k] = !empty($i[$k]) ? 1 : 0;
+                $v['smtp_allow_spoofing'] = !empty($i['smtp_allow_spoofing']);
+                foreach (array('mailbox_port', 'mailbox_fetchfreq', 'mailbox_fetchmax', 'smtp_port') as $k) $v[$k] = $v[$k] ? (string) $v[$k] : '';
+                return $v;
+            },
+            'save' => function ($in, &$errors, $o) use ($mb, $sm) {
+                $new = !$o; $e = $o ?: Email::create();
+                $v = array('id' => $new ? 0 : $e->getId(), 'email' => mg_s($in, 'email'), 'name' => mg_s($in, 'name'), 'dept_id' => (int) mg_s($in, 'dept_id'), 'priority_id' => (int) mg_s($in, 'priority_id'),
+                    'topic_id' => (int) mg_s($in, 'topic_id'), 'noautoresp' => mg_b($in, 'noautoresp') ? 1 : 0, 'notes' => mg_s($in, 'notes'));
+                if (!$new) {
+                    foreach (array_merge($mb, $sm) as $k) $v[$k] = mg_s($in, $k);
+                    if (mg_b($in, 'smtp_allow_spoofing')) $v['smtp_allow_spoofing'] = 1; else unset($v['smtp_allow_spoofing']);
+                }
+                if (!$e->update($v, $errors)) { if (!$errors) $errors['err'] = sprintf(__('Unable to update %s.'), __('this email')); return false; }
+                return $e;
+            },
+            'delete' => function ($o) use ($cfg) { return $o->getId() != $cfg->getDefaultEmailId() && $o->delete(); },
+            'lookup' => function ($id) { return Email::lookup($id); },
+            'enable' => function ($ids) { return 0; },
+            'disable' => function ($ids) { return 0; },
+        );
+
+    case 'ban':
+        require_once(INCLUDE_DIR.'class.banlist.php');
+        $bf = Banlist::getFilter();
+        $fid = $bf ? (int) $bf->getId() : 0;
+        $sorts = array('email' => 'val', 'status' => 'isactive', 'created' => 'created', 'updated' => 'updated');
+        return array('title' => __('Banned Email Addresses'), 'add' => __('Ban New Email'), 'one' => 'selected ban rule', 'many' => 'selected ban rules', 'what' => __('this ban rule'), 'sorts' => $sorts, 'defsort' => 'email',
+            'cols' => array(array('email', __('Email Address'), 'email'), array('status', __('Ban Status'), 'status'), array('created', __('Date Added'), 'created'), array('updated', __('Last Updated'), 'updated')),
+            'query' => function () use ($fid) { return FilterRule::objects()->filter(array('filter_id' => $fid)); },
+            'row' => function ($o) { return array('id' => (int) $o->getId(), 'locked' => false, 'email' => (string) $o->val, 'status' => mg_badge($o->isActive(), __('Active'), __('Disabled')), 'created' => (string) Format::date($o->created), 'updated' => (string) Format::datetime($o->updated)); },
+            'acts' => array(array('enable', __('Enable')), array('disable', __('Disable'), true), array('delete', __('Remove'), true, '1')),
+            'fields' => function ($o) use ($mg_status) {
+                return array(
+                    array('k' => 'val', 'label' => __('Email Address'), 'type' => 'text'),
+                    array('k' => 'isactive', 'label' => __('Status'), 'type' => 'select', 'options' => array(array('id' => 1, 'name' => __('Active')), array('id' => 0, 'name' => __('Disabled'))), 'num' => true),
+                    array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'textarea'));
+            },
+            'values' => function ($o) {
+                if (!$o) return array('val' => '', 'isactive' => 1, 'notes' => '');
+                return array('val' => (string) $o->val, 'isactive' => $o->isActive() ? 1 : 0, 'notes' => (string) $o->notes);
+            },
+            'save' => function ($in, &$errors, $o) use ($bf) {
+                if (!$bf) { $errors['err'] = sprintf(__('%s: Unknown or invalid'), __('ban list')); return false; }
+                $val = trim(mg_s($in, 'val'));
+                if (!$val || !Validator::is_email($val)) { $errors['err'] = $errors['val'] = __('Valid email address is required'); return false; }
+                if ($o) {
+                    $vars = array('what' => 'email', 'how' => 'equal', 'val' => $val, 'filter_id' => $bf->getId(), 'isactive' => (int) mg_s($in, 'isactive'), 'notes' => mg_s($in, 'notes'));
+                    return $o->update($vars, $errors) ? $o : false;
+                }
+                if (BanList::includes($val)) { $errors['err'] = $errors['val'] = __('Email already in the ban list'); return false; }
+                if ($bf->addRule('email', 'equal', $val, array('isactive' => (int) mg_s($in, 'isactive'), 'notes' => mg_s($in, 'notes')))) return 1;
+                $errors['err'] = sprintf('%s %s', sprintf(__('Error creating %s.'), __('ban rule')), __('Please try again!'));
+                return false;
+            },
+            'delete' => function ($o) use ($fid) { return $o->getFilterId() == $fid && $o->delete(); },
+            'lookup' => function ($id) use ($fid) { return FilterRule::lookup(array('id' => $id, 'filter_id' => $fid)); },
+            'enable' => function ($ids) use ($fid) { return FilterRule::objects()->filter(array('filter_id' => $fid, 'id__in' => $ids))->update(array('isactive' => 1)); },
+            'disable' => function ($ids) use ($fid) { return FilterRule::objects()->filter(array('filter_id' => $fid, 'id__in' => $ids))->update(array('isactive' => 0)); },
+        );
+
+    case 'tplset':
+        require_once(INCLUDE_DIR.'class.template.php');
+        $on = array(array('id' => 1, 'name' => __('Active')), array('id' => 0, 'name' => __('Disabled')));
+        return array('title' => __('Email Template Sets'), 'add' => __('Add New Template Set'), 'one' => 'selected template set', 'many' => 'selected template sets', 'what' => __('this template set'), 'sorts' => array('name' => 'name'), 'defsort' => 'name',
+            'cols' => array(array('name', __('Name')), array('status', __('Status')), array('inuse', __('In-Use')), array('created', __('Date Added')), array('updated', __('Last Updated'))),
+            'all' => function () {
+                $o = array();
+                $res = db_query('SELECT tpl.tpl_id FROM ' . EMAIL_TEMPLATE_GRP_TABLE . ' tpl ORDER BY tpl.name');
+                while ($res && ($r = db_fetch_row($res))) if (($g = EmailTemplateGroup::lookup($r[0]))) $o[] = $g;
+                return $o;
+            },
+            'row' => function ($o) use ($cfg) {
+                $def = $cfg->getDefaultTemplateId() == $o->getId();
+                $h = $o->getInfo();
+                return array('id' => (int) $o->getId(), 'locked' => $def, 'name' => (string) $o->getName() . ($def ? ' (' . __('System Default') . ')' : ''), 'status' => mg_badge($o->isEnabled(), __('Active'), __('Disabled')), 'inuse' => $o->isInUse() ? __('Yes') : __('No'),
+                    'created' => (string) Format::date($h['created']), 'updated' => (string) Format::datetime($h['updated']));
+            },
+            'acts' => array(array('enable', __('Enable')), array('disable', __('Disable'), true), array('delete', __('Delete'), true, '1')),
+            'fields' => function ($o) use ($on) {
+                $f = array(array('k' => 'name', 'label' => __('Name'), 'type' => 'text'), array('k' => 'isactive', 'label' => __('Status'), 'type' => 'select', 'options' => $on, 'num' => true));
+                if ($o) { $f[] = array('k' => 'lang', 'label' => __('Language'), 'type' => 'readonly'); }
+                else {
+                    $sets = array(); $r = db_query('SELECT tpl_id,name FROM ' . EMAIL_TEMPLATE_GRP_TABLE . ' ORDER BY name'); while ($r && ($x = db_fetch_row($r))) $sets[] = array('id' => (int) $x[0], 'name' => (string) $x[1]);
+                    $langs = array(); foreach (Internationalization::availableLanguages() as $l) $langs[] = array('id' => (string) $l['code'], 'name' => (string) Internationalization::getLanguageDescription($l['code']));
+                    $f[] = array('k' => 'tpl_id', 'label' => __('Template Set To Clone'), 'type' => 'select', 'options' => $sets, 'none' => __('Stock Templates'), 'num' => true);
+                    $f[] = array('k' => 'lang_id', 'label' => __('Language'), 'type' => 'select', 'options' => $langs, 'when' => array('tpl_id', 0));
+                }
+                $f[] = array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'rich');
+                return $f;
+            },
+            'values' => function ($o) use ($cfg) {
+                if (!$o) return array('name' => '', 'isactive' => 0, 'tpl_id' => 0, 'lang_id' => (string) $cfg->getPrimaryLanguage(), 'notes' => '');
+                $h = $o->getInfo();
+                return array('name' => (string) $o->getName(), 'isactive' => $o->isEnabled() ? 1 : 0, 'lang' => (string) Internationalization::getLanguageDescription($o->getLanguage()), 'notes' => (string) (isset($h['notes']) ? $h['notes'] : ''));
+            },
+            'extra' => function ($o) {
+                if (!$o) return array('templates' => array());
+                $impl = $o->getTemplates(); $names = EmailTemplateGroup::$all_names; $groups = EmailTemplateGroup::$all_groups;
+                uasort($names, function ($a, $b) { return strcmp($a['group'] . $a['name'], $b['group'] . $b['name']); });
+                $out = array();
+                foreach ($names as $cn => $i) {
+                    if (empty($i['name'])) continue;
+                    $g = isset($groups[$i['group']]) ? __($groups[$i['group']]) : $i['group'];
+                    $out[] = array('group' => (string) $g, 'code' => (string) $cn, 'name' => (string) __($i['name']), 'desc' => (string) __($i['desc']), 'updated' => isset($impl[$cn]) ? (string) Format::datetime($impl[$cn]->getLastUpdated()) : '');
+                }
+                return array('templates' => $out);
+            },
+            'save' => function ($in, &$errors, $o) {
+                $v = array('name' => mg_s($in, 'name'), 'isactive' => (int) mg_s($in, 'isactive'), 'notes' => mg_s($in, 'notes'));
+                if ($o) {
+                    $v['tpl_id'] = $o->getId();
+                    if (!$o->update($v, $errors)) return false;
+                    return $o;
+                }
+                $v['tpl_id'] = (int) mg_s($in, 'tpl_id'); $v['lang_id'] = mg_s($in, 'lang_id');
+                if (!($n = EmailTemplateGroup::add($v, $errors))) return false;
+                return $n;
+            },
+            'delete' => function ($o) { return !$o->isInUse() && $o->delete(); },
+            'lookup' => function ($id) { return EmailTemplateGroup::lookup($id); },
+            'enable' => function ($ids) { $n = 0; foreach ($ids as $i) if (($t = EmailTemplateGroup::lookup($i)) && $t->enable()) { $n++; $type = array('type' => 'edited', 'status' => 'Enabled'); Signal::send('object.edited', $t, $type); } return $n; },
+            'disable' => function ($ids) { $n = 0; foreach ($ids as $i) if (($t = EmailTemplateGroup::lookup($i)) && !$t->isInUse() && $t->disable()) { $n++; $type = array('type' => 'edited', 'status' => 'Disabled'); Signal::send('object.edited', $t, $type); } return $n; },
+        );
+
+    case 'emailtest':
+        return array('title' => __('Test Outgoing Email'), 'add' => __('Test Outgoing Email'), 'one' => 'email', 'many' => 'emails', 'what' => __('this email'), 'sorts' => array('x' => 'x'), 'defsort' => 'x', 'cols' => array(), 'acts' => array(),
+            'done' => '',
+            'fields' => function ($o) {
+                $from = array(); $r = Email::objects()->values_flat('email_id', 'email', 'name', 'smtp__active')->order_by('name');
+                foreach ($r as $row) { list($id, $em, $nm, $smtp) = $row; $from[] = array('id' => (int) $id, 'name' => ($nm ? "$nm <$em>" : $em) . ($smtp ? ' (' . __('SMTP') . ')' : '')); }
+                return array(
+                    array('k' => 'info', 'label' => strip_tags(__('Use the following form to test whether your <strong>Outgoing Email</strong> settings are properly established.')), 'type' => 'info'),
+                    array('k' => 'email_id', 'label' => __('From'), 'type' => 'select', 'options' => $from, 'none' => __('Select FROM Email'), 'num' => true),
+                    array('k' => 'email', 'label' => __('To'), 'type' => 'text'),
+                    array('k' => 'subj', 'label' => __('Subject'), 'type' => 'text'),
+                    array('k' => 'body', 'label' => __('Message'), 'type' => 'rich', 'help' => __('email message to send.')));
+            },
+            'values' => function ($o) { return array('email_id' => 0, 'email' => '', 'subj' => 'osTicket test email', 'body' => ''); },
+            'save' => function ($in, &$errors, $o) {
+                $email = null;
+                if (!mg_s($in, 'email_id') || !($email = Email::lookup((int) mg_s($in, 'email_id')))) $errors['email_id'] = __('Select from email address');
+                if (!mg_s($in, 'email') || !Validator::is_valid_email(mg_s($in, 'email'))) $errors['email'] = __('Valid recipient email address required');
+                if (!mg_s($in, 'subj')) $errors['subj'] = __('Subject required');
+                if (!mg_s($in, 'body')) $errors['body'] = __('Message required');
+                if ($errors || !$email) return false;
+                if (!$email->send(mg_s($in, 'email'), mg_s($in, 'subj'), Format::sanitize(mg_s($in, 'body')), null, array('reply-tag' => false))) { $errors['err'] = sprintf('%s - %s', __('Error sending email'), __('Please try again!')); return false; }
+                Draft::deleteForNamespace('email.diag');
+                return 1;
+            },
+            'lookup' => function ($id) { return null; },
+        );
+
     case 'plugin':
         global $ost;
         return array('title' => __('Installed Plugins'), 'add' => __('Add New Plugin'), 'one' => 'selected plugin', 'many' => 'selected plugins', 'what' => __('Plugin'), 'sorts' => array('name' => 'name'), 'defsort' => 'name',
@@ -1033,6 +1247,78 @@ if (in_array($route, array('managefieldconfig', 'managesavefieldconfig', 'manage
     app_json(array('error' => 'invalid', 'message' => is_string($status) ? $status : __('Unable to parse submitted items')), 422);
 }
 
+if ($route === 'manageemailtoken') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $email = Email::lookup((int) mg_s($in, 'id'));
+    $account = $email ? $email->getAuthAccount(mg_s($in, 'type')) : null;
+    if (!$account) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('email'))), 404);
+    if (!$account->destroyConfig()) app_json(array('error' => 'invalid', 'message' => 'Unable to delete token.'), 422);
+    app_json(array('ok' => true, 'message' => __('Token Deleted Successfully.')));
+}
+// ---- one message template of a set (subject and body); a template the set does not have yet starts from the stock one
+if ($route === 'managetemplate' || $route === 'managesavetemplate') {
+    require_once(INCLUDE_DIR.'class.template.php');
+    $in = $route === 'managesavetemplate' ? app_body() : $_GET;
+    $set = EmailTemplateGroup::lookup((int) mg_s($in, 'id'));
+    $code = mg_s($in, 'code');
+    if (!$set || !isset(EmailTemplateGroup::$all_names[$code])) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid'), __('message template'))), 404);
+    $desc = EmailTemplateGroup::$all_names[$code];
+    $impl = $set->getTemplates();
+    $tpl = isset($impl[$code]) ? $impl[$code] : null;
+    if ($route === 'managetemplate') {
+        $src = $tpl ?: @$set->getMsgTemplate($code);
+        $invalid = $tpl ? array_unique($tpl->getInvalidVariableUsage()) : array();
+        app_json(array('isNew' => false, 'title' => (string) __($desc['name']), 'note' => $invalid ? sprintf(__('Some variables may not be a valid for this context. Please check for spelling errors and correct usage for %s.'), __('this template')) . ' ' . implode(', ', $invalid) : (string) __($desc['desc']),
+            'fields' => array(array('k' => 'subject', 'label' => __('Email Subject and Body'), 'type' => 'text'), array('k' => 'body', 'label' => __('Body'), 'type' => 'rich')),
+            'values' => array('name' => (string) __($desc['name']), 'subject' => $src ? (string) $src->getSubject() : '', 'body' => $src ? (string) Format::viewableImages($tpl ? $tpl->getBodyWithImages() : $src->getBody()) : ''),
+            'extra' => array('setName' => (string) $set->getName(), 'setId' => (int) $set->getId()), 'csrf' => $ost->getCSRFToken()));
+    }
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $errors = array();
+    $vars = array('subject' => mg_s($in, 'subject'), 'body' => mg_s($in, 'body'));
+    if ($tpl) {
+        $ok = $tpl->update($vars, $errors);
+        if ($ok) Draft::deleteForNamespace('tpl.' . $tpl->getCodeName() . '.' . $tpl->getTplId());
+    } else {
+        $ok = EmailTemplate::add($vars + array('tpl_id' => $set->getId(), 'code_name' => $code), $errors);
+        if ($ok) Draft::deleteForNamespace('tpl.' . $ok->getCodeName() . $ok->getTplId(), $thisstaff->getId());
+    }
+    if (!$ok) { if (!$errors) $errors['err'] = sprintf(__('Unable to update %s.'), __('this message template')); app_json(array('error' => 'invalid', 'message' => isset($errors['err']) ? $errors['err'] : sprintf('%s %s', sprintf(__('Unable to update %s.'), __('this message template')), __('Correct any errors below and try again.')), 'errors' => (object) $errors), 422); }
+    app_json(array('ok' => true, 'id' => (int) $set->getId(), 'message' => sprintf(__('Successfully updated %s.'), __('this message template'))));
+}
+
+// ---- the sign-in settings of an email's mailbox or SMTP account (basic or OAuth2)
+if ($route === 'manageemailauth' || $route === 'managesaveemailauth') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $email = Email::lookup((int) mg_s($in, 'id'));
+    // the settings typed on the page but not saved yet (host, port, protocol) count too, as in the classic dialog
+    if ($email && isset($in['form']) && is_array($in['form'])) {
+        $stash = array(); foreach ($in['form'] as $k => $x) if (is_scalar($x) && preg_match('/^(mailbox|smtp)_/', $k)) $stash[$k] = (string) $x;
+        $email->stashFormData($stash);
+        $email = Email::lookup((int) mg_s($in, 'id'));
+    }
+    $account = $email ? $email->getAuthAccount(mg_s($in, 'type')) : null;
+    $auth = mg_s($in, 'auth');
+    $form = $account && $auth ? $account->getAuthConfigForm($auth, $route === 'managesaveemailauth' ? false : false) : null;
+    if (!$form) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('email'))), 404);
+    if ($route === 'manageemailauth')
+        app_json(array('title' => (string) (Email::getSupportedSMTPAuthTypes()[$auth] ?? $auth), 'notice' => (string) ($form->getNotice() ?: ''), 'fields' => array_map(function ($f) { if ($f['k'] === 'passwd') $f['type'] = 'password'; return $f; }, fb_fields($form)), 'values' => fb_values($form), 'csrf' => $ost->getCSRFToken()));
+    $errors = array();
+    $src = fb_source($form, isset($in['values']) && is_array($in['values']) ? $in['values'] : array());
+    $_POST = $src;
+    $account = Email::lookup((int) mg_s($in, 'id'))->getAuthAccount(mg_s($in, 'type'));
+    $form = $account->getAuthConfigForm($auth, $src);
+    if (!$account->saveAuth($auth, $form, $errors)) {
+        $fe = fb_errors($form);
+        if (!$fe && !$errors) $errors['err'] = __('Correct any errors below and try again.');
+        app_json(array('error' => 'invalid', 'message' => isset($errors['err']) ? $errors['err'] : __('Correct any errors below and try again.'), 'errors' => (object) array_merge($fe, $errors)), 422);
+    }
+    $go = ($account->isOAuthAuth() && $account->shouldAuthorize()) ? sprintf('emails.php?id=%d&do=autho&bk=%s', $account->getEmailId(), $account->getBkId()) : '';
+    app_json(array('ok' => true, 'message' => __('Successfully Updated Credentials.'), 'redirect' => $go));
+}
+
 $R = mg_res(isset($_GET['res']) ? (string) $_GET['res'] : '');
 $one = $R['one']; $many = $R['many'];
 $pick = function ($count) use ($one, $many) { return _N($one, $many, $count); };
@@ -1072,7 +1358,7 @@ if ($route === 'manageitem') {
     if ($id && !($o = $R['lookup']($id))) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), $R['what'])), 404);
     $values = $R['values']($o);
     if (!$id && isset($R['clone']) && ($cid = (int) (isset($_GET['clone']) ? $_GET['clone'] : 0)) && ($cs = $R['lookup']($cid))) $values = $R['clone']($cs, $values);
-    $out = array('isNew' => !$id, 'title' => $id ? $R['what'] : $R['add'], 'tabs' => isset($R['tabs']) ? $R['tabs'] : null, 'fields' => $R['fields']($o), 'values' => $values, 'csrf' => $ost->getCSRFToken());
+    $out = array('isNew' => !$id, 'title' => $id ? $R['what'] : $R['add'], 'tabs' => isset($R['tabs']) ? ($R['tabs'] instanceof Closure ? $R['tabs']($o) : $R['tabs']) : null, 'fields' => $R['fields']($o), 'values' => $values, 'csrf' => $ost->getCSRFToken());
     if (isset($R['extra'])) $out['extra'] = $R['extra']($o);
     app_json($out);
 }
@@ -1087,6 +1373,7 @@ if ($route === 'managesave') {
     if (!($saved = $R['save']($in, $errors, $o))) mg_fail($errors, $R['what'], $id ? 'update' : 'add');
     if (!$id && is_object($saved)) { $type = array('type' => 'created'); Signal::send('object.created', $saved, $type); }
     $sid = is_object($saved) ? (int) $saved->getId() : (int) $saved;
+    if (isset($R['done'])) app_json(array('ok' => true, 'id' => 0, 'message' => sprintf(__('Test email sent successfully to <%s>'), mg_s($in, 'email'))));
     app_json(array('ok' => true, 'id' => $sid, 'message' => $id ? sprintf(__('Successfully updated %s.'), $R['what']) : sprintf(__('Successfully added %s.'), $R['what'])));
 }
 

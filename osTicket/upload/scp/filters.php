@@ -4,7 +4,7 @@
 
     This page is a React screen (scp/app); the classic page was removed.
     Old links and bookmarks land here and are sent on. The system ban
-    list keeps its own page (banlist.php).
+    list is a screen of its own (banlist.php forwards to it).
 **********************************************************************/
 require('admin.inc.php');
 require_once(INCLUDE_DIR.'class.filter.php');

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AdminList, Fe, FormPage, Loading, Tabs, useForm, useLoad, useNote, Notice } from './Admin'
 import { adminGet, adminSend, adminSendForm } from './api'
+import { Dialog } from './Actions'
 import RichEditor from './RichEditor'
 import { t } from './i18n'
 
@@ -8,7 +9,7 @@ import { t } from './i18n'
    (columns, actions, fields), so a help topic, an SLA plan, an API key or a page differ only on the server. */
 type Cond = [string, unknown, boolean?]
 type Opt = { id: number | string; name: string; group?: string }
-type Field = { disabled?: boolean; k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time'; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: Cond | Cond[] }
+type Field = { disabled?: boolean; k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time' | 'auth'; account?: string; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: Cond | Cond[] }
 type Item = { note?: string; isNew: boolean; title: string; fields: Field[]; values: Record<string, unknown>; tabs?: [string, string][]; extra?: { forms: { id: number; title: string; type?: string; fields: { id: number; label: string; type: string; visibility: string; name: string }[] }[] }; csrf: string }
 type Row = { id: number; locked?: boolean }
 
@@ -24,14 +25,15 @@ export function ManageList({ res }: { res: string }) {
 const html = (s: string) => s.replace(/<[^>]+>/g, (m) => (/^<\/?(strong|em|b|i)>$/i.test(m) ? m : ''))
 const Label = ({ s }: { s: string }) => <span dangerouslySetInnerHTML={{ __html: html(s) }} />
 
-export type Sub = { kind: 'instance' | 'entry' | 'field' | 'item'; n: number }
-const SUB = { instance: { get: 'manageplugininstance', save: 'managepluginsaveinstance' }, entry: { get: 'managescheduleentry', save: 'managesaveentry' }, field: { get: 'managefieldconfig', save: 'managesavefieldconfig' }, item: { get: 'managelistitem', save: 'managesavelistitem' } }
+export type Sub = { kind: 'instance' | 'entry' | 'field' | 'item' | 'tpl'; n: number; code?: string }
+const SUB = { instance: { get: 'manageplugininstance', save: 'managepluginsaveinstance' }, entry: { get: 'managescheduleentry', save: 'managesaveentry' }, field: { get: 'managefieldconfig', save: 'managesavefieldconfig' }, item: { get: 'managelistitem', save: 'managesavelistitem' }, tpl: { get: 'managetemplate', save: 'managesavetemplate' } }
 
 export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; sub?: Sub; clone?: number }) {
   const back = sub ? `#/admin/manage/${res}/${id}` : `#/admin/manage/${res}`
-  const { data, error } = useLoad<Item>(() => (sub ? adminGet<Item>(SUB[sub.kind].get, { id, xid: sub.n || undefined }) : adminGet<Item>('manageitem', { res, id, clone })), [res, id, sub?.kind, sub?.n, clone])
+  const { data, error } = useLoad<Item>(() => (sub ? adminGet<Item>(SUB[sub.kind].get, { id, xid: sub.n || undefined, code: sub.code }) : adminGet<Item>('manageitem', { res, id, clone })), [res, id, sub?.kind, sub?.n, sub?.code, clone])
   const [v, setV] = useState<Record<string, unknown> | null>(null)
   const [tab, setTab] = useState('')
+  const [sent, setSent] = useState('')
   const f = useForm(sub ? SUB[sub.kind].save : `managesave&res=${res}`, data?.csrf, back)
   useEffect(() => { if (data) { setV(data.values); setTab(data.tabs?.[0]?.[0] ?? '') } }, [data])
   if (!data || !v) return <Loading error={error} />
@@ -41,10 +43,11 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
   const shown = (fl: Field) => (!fl.when || (Array.isArray(fl.when[0]) ? (fl.when as Cond[]).every(holds) : holds(fl.when as Cond))) && (!d.tabs || !fl.tab || fl.tab === tab)
   const title = d.isNew ? d.title : String(v.name ?? v.title ?? v.topic ?? v.key ?? v.apikey ?? v.ipaddr ?? d.title)
   return (
-    <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n } : { ...v, id })} saveLabel={d.isNew ? t('Create') : t('Save Changes')}>
+    <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n, code: sub.code } : { ...v, id }, res === 'emailtest' ? (r) => { setSent(r.message ?? ''); window.scrollTo(0, 0) } : undefined)} saveLabel={res === 'emailtest' ? t('Send Message') : d.isNew ? t('Create') : t('Save Changes')}>
+      {sent && <Notice note={sent} />}
       {d.note && <p className="muted">{d.note}</p>}
       {d.tabs && <Tabs cur={tab} onPick={setTab} tabs={d.tabs} />}
-      {d.fields.filter(shown).map((fl) => <FieldView key={fl.k} fl={fl} v={v} set={set} fe={f.fe} isNew={d.isNew} />)}
+      {d.fields.filter(shown).map((fl) => <FieldView key={fl.k} fl={fl} v={v} set={set} fe={f.fe} isNew={d.isNew} ctx={{ id, csrf: d.csrf }} />)}
       {d.tabs && tab === 'forms' && d.extra?.forms && <TopicForms extra={d.extra as NonNullable<Item['extra']>} v={v} set={set} />}
       {res === 'plugin' && !sub && !d.isNew && d.extra && <Instances pid={id!} extra={d.extra as unknown as { instances: { id: number; name: string; enabled: boolean }[]; warn: string }} csrf={d.csrf} />}
       {(res === 'form' || res === 'list') && !sub && d.extra && (d.extra as unknown as EditorExtra).editor && <FieldsEditor res={res} id={id} extra={d.extra as unknown as EditorExtra} v={v} set={set} fe={f.fe} />}
@@ -52,15 +55,17 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
       {res === 'list' && !sub && !d.isNew && d.extra && (d.extra as unknown as EditorExtra).items && <ListItems lid={id!} extra={d.extra as unknown as EditorExtra} csrf={d.csrf} />}
       {res === 'filter' && !sub && tab === 'rules' && d.extra && <FilterRules extra={d.extra as unknown as FilterExtra} v={v} set={set} fe={f.fe} />}
       {res === 'filter' && !sub && tab === 'actions' && d.extra && <FilterActions extra={d.extra as unknown as FilterExtra} v={v} set={set} />}
+      {res === 'tplset' && !sub && !d.isNew && d.extra && <TemplateList sid={id!} extra={d.extra as unknown as { templates: { group: string; code: string; name: string; desc: string; updated: string }[] }} />}
       {res === 'schedule' && !sub && !d.isNew && d.extra && <ScheduleExtras sid={id!} extra={d.extra as unknown as SchedExtra} v={v} set={set} csrf={d.csrf} />}
     </FormPage>
   )
 }
 
-function FieldView({ fl, v, set, fe, isNew }: { fl: Field; v: Record<string, unknown>; set: (k: string, x: unknown) => void; fe: Record<string, string>; isNew: boolean }) {
+function FieldView({ fl, v, set, fe, isNew, ctx }: { fl: Field; v: Record<string, unknown>; set: (k: string, x: unknown) => void; fe: Record<string, string>; isNew: boolean; ctx?: { id?: number; csrf: string } }) {
         const val = v[fl.k]
         const err = <Fe e={fe[fl.k]} />
         if (fl.type === 'check') return <div key={fl.k} className="dfield">{fl.label && <span>{fl.label}</span>}<label className="check"><input type="checkbox" disabled={fl.disabled} checked={!!val} onChange={(e) => set(fl.k, e.target.checked)} /> <Label s={fl.text ?? fl.label} /></label>{fl.help && <small className="muted">{fl.help}</small>}{err}</div>
+        if (fl.type === 'auth') return <AuthField key={fl.k} fl={fl} v={v} set={set} fe={fe} ctx={ctx} />
         if (fl.type === 'info') return <div key={fl.k} className="dfield"><strong>{fl.label}</strong>{fl.text && <small className="muted">{fl.text}</small>}</div>
         if (fl.type === 'multi') return <fieldset key={fl.k} className="dfield"><legend>{fl.label}</legend>{(fl.options ?? []).map((o) => { const cur = (val as string[]) ?? []; const key = String(o.id); return <label className="check" key={key}><input type="checkbox" checked={cur.includes(key)} onChange={(e) => set(fl.k, e.target.checked ? [...cur, key] : cur.filter((x) => x !== key))} /> {o.name}</label> })}{err}</fieldset>
         if (fl.type === 'password') return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type="password" autoComplete="new-password" value={String(val ?? '')} placeholder={v['_keep_' + fl.k] ? t('Unchanged') : ''} onChange={(e) => set(fl.k, e.target.value)} />{fl.help && <small className="muted">{fl.help}</small>}{err}</label>
@@ -384,6 +389,60 @@ function FilterActions({ extra, v, set }: { extra: FilterExtra; v: Record<string
         <option value="">— {t('Select an Action')} —</option>
         {groups.map((g) => <optgroup key={g} label={g}>{extra.actionTypes.filter((x) => x.group === g).map((x) => <option key={x.type} value={x.type} disabled={used.has(x.type) && !x.multi}>{x.name}</option>)}</optgroup>)}
       </select>
+    </div>
+  )
+}
+
+/* how an email signs in to its mailbox or SMTP server: pick a type, then set it up (basic: user and password; OAuth2: the provider's settings, then its consent screen) */
+function AuthField({ fl, v, set, fe, ctx }: { fl: Field; v: Record<string, unknown>; set: (k: string, x: unknown) => void; fe: Record<string, string>; ctx?: { id?: number; csrf: string } }) {
+  const val = String(v[fl.k] ?? '')
+  const [open, setOpen] = useState(false)
+  const needs = !['', 'none', 'mailbox'].includes(val)
+  return (
+    <div className="dfield"><span>{fl.label}</span>
+      <div className="row">
+        <select value={val} onChange={(e) => set(fl.k, e.target.value)}>
+          <option value="">— {fl.none} —</option>
+          {(fl.options ?? []).map((o) => <option key={String(o.id)} value={String(o.id)}>{o.name}</option>)}
+        </select>
+        {needs && ctx?.id && <button type="button" className="btn" onClick={() => setOpen(true)}>{t('Config')}</button>}
+      </div>
+      <Fe e={fe[fl.k]} />
+      {open && ctx?.id && <AuthDialog id={ctx.id} csrf={ctx.csrf} type={fl.account!} auth={val} form={v} onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+function AuthDialog({ id, csrf, type, auth, form, onClose }: { id: number; csrf: string; type: string; auth: string; form: Record<string, unknown>; onClose: () => void }) {
+  const [d, setD] = useState<{ title: string; notice: string; fields: Field[]; values: Record<string, unknown> } | null>(null)
+  const [vals, setVals] = useState<Record<string, unknown>>({})
+  const [err, setErr] = useState('')
+  const f = useForm('managesaveemailauth', csrf, '')
+  const body = { id, type, auth, form }
+  useEffect(() => { adminSend<typeof d & { csrf: string }>('manageemailauth', csrf, body).then((r) => { setD(r); setVals(r!.values) }).catch((e) => setErr(e instanceof Error ? e.message : t('Something went wrong'))) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const save = () => f.save({ ...body, values: vals }, (r) => { const go = (r as { redirect?: string }).redirect; if (go) location.href = '/scp/' + go; else onClose() })
+  return (
+    <Dialog title={d?.title ?? t('Authentication')} onClose={onClose}>
+      {d?.notice && <p className="muted">{d.notice}</p>}
+      <Notice err={err || f.err} />
+      {!d ? <p className="muted">{t('Loading…')}</p> : d.fields.map((fl) => <FieldView key={fl.k} fl={fl} v={vals} set={(k, x) => setVals((c) => ({ ...c, [k]: x }))} fe={f.fe} isNew={false} />)}
+      <div className="dfoot"><button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button>{auth.startsWith('oauth2') && <button type="button" className="btn danger" onClick={async () => { try { await adminSend('manageemailtoken', csrf, { id, type }); onClose() } catch (e) { setErr(e instanceof Error ? e.message : t('Something went wrong')) } }}>{t('Delete Token')}</button>}<button type="button" className="send" disabled={f.busy || !d} onClick={save}>{f.busy ? t('Working…') : t('Save')}</button></div>
+    </Dialog>
+  )
+}
+
+/* the message templates of a set: a title opens its editor; the ones the set does not have yet start from the stock text */
+function TemplateList({ sid, extra }: { sid: number; extra: { templates: { group: string; code: string; name: string; desc: string; updated: string }[] } }) {
+  const groups = [...new Set(extra.templates.map((x) => x.group))]
+  return (
+    <div className="dfield">
+      {groups.map((g) => (
+        <div key={g}>
+          <h3>{g}</h3><p className="muted">{t('Click on the title to edit.')}</p>
+          <ul>{extra.templates.filter((x) => x.group === g).map((x) => (
+            <li key={x.code}><a href={`#/admin/manage/tplset/${sid}/tpl/${x.code}`}><strong>{x.name}</strong></a>{x.updated && <span className="muted">, {t('Updated %s', x.updated)}</span>} <small className="muted">{x.desc}</small></li>))}
+          </ul>
+        </div>))}
     </div>
   )
 }
