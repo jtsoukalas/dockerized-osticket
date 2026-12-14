@@ -60,12 +60,14 @@ export const fetchTickets = (p: { queue?: number; page?: number; sort?: string; 
 
 export type Entry = {
   id: number
-  type: 'message' | 'response' | 'note' | 'system'
+  type: 'message' | 'response' | 'note' | 'system' | 'event'
   poster: string
   title: string
   created: string
   edited: boolean
   attachments: number
+  files: { name: string; size: number; type: string; url: string }[]
+  ts: number
   html: string
 }
 export type Ticket = {
@@ -115,8 +117,18 @@ async function send<T>(route: string, csrf: string, payload: unknown): Promise<T
   return body
 }
 
-export const postEntry = async (csrf: string, payload: PostPayload): Promise<Entry> =>
-  (await send<{ entry: Entry }>('post', csrf, payload)).entry
+export const postEntry = async (csrf: string, payload: PostPayload, files: File[] = []): Promise<Entry> => {
+  if (!files.length) return (await send<{ entry: Entry }>('post', csrf, payload)).entry
+  // files go as a form: the fields travel as one JSON string
+  const form = new FormData()
+  form.set('payload', JSON.stringify(payload))
+  files.forEach((f) => form.append('files[]', f))
+  const res = await fetch(`${API}?r=post`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf }, body: form })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as { entry?: Entry; message?: string } | null
+  if (!res.ok || !body?.entry) throw new Error(body?.message || t('Request failed (%s)', res.status))
+  return body.entry
+}
 
 export const changeTicket = (csrf: string, id: number, field: 'status' | 'assignee', value: string) =>
   send<TicketState>('change', csrf, { id, field, value })

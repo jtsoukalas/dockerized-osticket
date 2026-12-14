@@ -331,6 +331,16 @@ export default function App() {
     return () => { live = false }
   }, [wanted, page, sort, route.search, reload])
 
+  // live refresh: the list and the counts follow changes made by others, every 30 seconds
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.hidden) return
+      setReload((n) => n + 1)
+      fetchCounts(true).then(setCounts).catch(() => {})
+    }, 30000)
+    return () => clearInterval(timer)
+  }, [])
+
   // a new list (other view, search or page) starts with nothing selected
   useEffect(() => setPicked([]), [wanted, page, sort, route.search])
 

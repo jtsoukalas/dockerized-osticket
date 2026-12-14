@@ -89,9 +89,81 @@ function app_entry($e) {
         'created' => Format::datetime($e->getCreateDate()),
         'edited' => (bool) ($e->flags & ThreadEntry::FLAG_EDITED),
         'attachments' => (int) $e->getNumAttachments(),
+        'files' => app_files($e),
+        'ts' => (int) strtotime($e->getCreateDate()),
         // the same sanitised HTML the classic ticket page shows
         'html' => (string) $e->getBody()->toHtml(),
     );
+}
+
+// the files attached to a thread entry (inline images are already part of the text)
+function app_files($e) {
+    $out = array();
+    foreach ($e->attachments as $a) {
+        if ($a->inline) continue;
+        $f = $a->file;
+        $out[] = array(
+            'name' => (string) $a->getFilename(),
+            'size' => (int) $f->size,
+            'type' => (string) $f->type,
+            'url' => (string) $f->getDownloadUrl(array('id' => $a->getId())),
+        );
+    }
+    return $out;
+}
+
+// a line such as "Status changed by Admin 12/14/26" between messages
+function app_event($ev) {
+    $typed = $ev->getTypedEvent();
+    $desc = $typed ? (string) $typed->getDescription(ThreadEvent::MODE_STAFF) : '';
+    // the classic page shows a profile picture inside the line; the React line is text only
+    $desc = preg_replace('#<img\\b[^>]*>#i', '', $desc);
+    if (trim(strip_tags($desc)) === '')
+        return null;
+    return array(
+        'id' => -((int) $ev->id),
+        'type' => 'event',
+        'poster' => '',
+        'title' => '',
+        'created' => Format::datetime($ev->timestamp),
+        'edited' => false,
+        'attachments' => 0,
+        'files' => array(),
+        'ts' => (int) strtotime($ev->timestamp),
+        'html' => $desc,
+    );
+}
+
+// the allowed-types and size limits of Admin Panel > Settings > Tickets, for files an agent attaches
+function app_uploads(&$errors) {
+    global $cfg;
+    $files = array();
+    if (empty($_FILES['files']) || !is_array($_FILES['files']['name']))
+        return $files;
+    $allowed = array_filter(array_map('trim', preg_split('/[\s,]+/', strtolower($cfg->getAllowedFileTypes()))));
+    $any = !$allowed || in_array('.*', $allowed) || in_array('*', $allowed);
+    $max = (int) $cfg->getMaxFileSize();
+    foreach ($_FILES['files']['name'] as $i => $name) {
+        $err = $_FILES['files']['error'][$i];
+        if ($err == UPLOAD_ERR_NO_FILE) continue;
+        $name = Format::sanitize($name);
+        $tmp = $_FILES['files']['tmp_name'][$i];
+        if ($err || !is_uploaded_file($tmp)) {
+            $errors['files'] = sprintf(__('%s: unable to upload'), $name);
+            continue;
+        }
+        $ext = '.' . strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        if (!$any && !in_array($ext, $allowed)) {
+            $errors['files'] = sprintf(__('%s: file type is not allowed'), $name);
+            continue;
+        }
+        if ($max && $_FILES['files']['size'][$i] > $max) {
+            $errors['files'] = sprintf(__('%s is too big'), $name) . ' (' . Format::file_size($max) . ')';
+            continue;
+        }
+        $files[] = array('name' => $name, 'type' => $_FILES['files']['type'][$i], 'data' => file_get_contents($tmp), 'size' => (int) $_FILES['files']['size'][$i]);
+    }
+    return $files;
 }
 
 // the parts of a ticket that status / assignment changes touch
@@ -171,7 +243,9 @@ function app_apply_change($ticket, $field, $value) {
 }
 
 function app_body() {
-    $in = json_decode(file_get_contents('php://input'), true);
+    // a form with files sends its fields as one JSON string in "payload"; everything else is plain JSON
+    $raw = isset($_POST['payload']) ? $_POST['payload'] : file_get_contents('php://input');
+    $in = json_decode($raw, true);
     return is_array($in) ? $in : array();
 }
 
@@ -333,6 +407,18 @@ if ($route === 'ticket') {
         $entries = $t->getEntries()->order_by('id');
         foreach ($entries as $e)
             $thread[] = app_entry(ThreadEntry::lookup($e->id));
+        // status, assignment and similar events sit between the messages, as in the classic page
+        foreach ($t->getEvents() as $ev)
+            if (($line = app_event($ev)))
+                $thread[] = $line;
+        usort($thread, function ($a, $b) {
+            if ($a['ts'] !== $b['ts'])
+                return $a['ts'] - $b['ts'];
+            // same second: the event goes first, as it happened to cause the message
+            $ea = $a['type'] === 'event' ? 0 : 1;
+            $eb = $b['type'] === 'event' ? 0 : 1;
+            return $ea !== $eb ? $ea - $eb : abs($a['id']) - abs($b['id']);
+        });
     }
 
     app_json(array(
@@ -436,6 +522,9 @@ if ($route === 'post') {
     $body = new TextThreadEntryBody($plain);
     $role = $ticket->getRole($thisstaff);
     $errors = array();
+    $files = app_uploads($errors);
+    if ($errors)
+        app_json(array('error' => 'invalid', 'message' => reset($errors), 'errors' => $errors), 422);
 
     // ticket locks, as in the classic panel: only one agent writes at a time
     if ($cfg->isTicketLockEnabled()) {
@@ -456,7 +545,7 @@ if ($route === 'post') {
             $errors['response'] = __('Email is in banlist. Must be removed to reply.');
 
         $replyTo = isset($in['replyTo']) && in_array($in['replyTo'], array('all', 'user', 'none')) ? $in['replyTo'] : 'all';
-        $vars = array('response' => $body, 'reply-to' => $replyTo, 'files' => array());
+        $vars = array('response' => $body, 'reply-to' => $replyTo, 'files' => $files);
         if (!empty($in['statusId']))
             $vars['reply_status_id'] = (int) $in['statusId'];
 
@@ -473,7 +562,7 @@ if ($route === 'post') {
         if ($plain === '')
             $errors['note'] = __('Note content is required');
         $title = isset($in['title']) ? trim((string) $in['title']) : '';
-        $vars = array('note' => $body, 'title' => $title);
+        $vars = array('note' => $body, 'title' => $title, 'files' => $files);
         $entry = $errors ? null : $ticket->postNote($vars, $errors, $thisstaff);
         if ($entry && !$errors) {
             $ticket->releaseLock($thisstaff->getId());

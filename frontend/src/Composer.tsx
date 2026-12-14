@@ -1,9 +1,11 @@
 import { t } from './i18n'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { postEntry, AuthError, type Entry, type Ticket } from './api'
 
 type Kind = 'reply' | 'note'
 type ReplyTo = 'all' | 'user' | 'none'
+
+export const size = (n: number) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')
 
 export default function Composer({ ticket, onPosted }: { ticket: Ticket; onPosted: (e: Entry) => void }) {
   const [kind, setKind] = useState<Kind>(ticket.can.reply ? 'reply' : 'note')
@@ -11,15 +13,18 @@ export default function Composer({ ticket, onPosted }: { ticket: Ticket; onPoste
   const [replyTo, setReplyTo] = useState<ReplyTo>('all')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const picker = useRef<HTMLInputElement>(null)
 
   async function send() {
     if (!text.trim() || busy) return
     setBusy(true)
     setError('')
     try {
-      const entry = await postEntry(ticket.csrf, { id: ticket.id, kind, text, replyTo: kind === 'reply' ? replyTo : undefined })
+      const entry = await postEntry(ticket.csrf, { id: ticket.id, kind, text, replyTo: kind === 'reply' ? replyTo : undefined }, files)
       onPosted(entry)
       setText('')
+      setFiles([])
     } catch (e) {
       if (e instanceof AuthError) location.href = '/scp/login.php'
       else setError(e instanceof Error ? e.message : t('Something went wrong'))
@@ -46,8 +51,19 @@ export default function Composer({ ticket, onPosted }: { ticket: Ticket; onPoste
         disabled={busy}
         aria-label={kind === 'reply' ? t('Reply') : t('Internal note')}
       />
+      {files.length > 0 && (
+        <ul className="picked">
+          {files.map((f, i) => (
+            <li key={i}>📎 {f.name} <small>({size(f.size)})</small>
+              <button type="button" aria-label={t('Remove %s', f.name)} onClick={() => setFiles(files.filter((_, j) => j !== i))}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
       {error && <div className="state err" role="alert">{error}</div>}
       <div className="composer-foot">
+        <input ref={picker} type="file" multiple hidden onChange={(e) => { setFiles([...files, ...Array.from(e.target.files ?? [])]); e.target.value = '' }} />
+        <button type="button" className="attach" onClick={() => picker.current?.click()} disabled={busy}>📎 {t('Attach files')}</button>
         {kind === 'reply' ? (
           <label>
             {t('Send to')}{' '}

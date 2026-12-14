@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AuthError, changeTicket, fetchOptions, fetchTicket, type Entry, type Options, type Ticket } from './api'
-import Composer from './Composer'
+import Composer, { size } from './Composer'
 import { t } from './i18n'
 
 const CLASSIC = '/scp/tickets.php'
@@ -19,6 +19,10 @@ function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '?'
 }
 
+function EventLine({ e }: { e: Entry }) {
+  return <div className="event" dangerouslySetInnerHTML={{ __html: e.html }} />
+}
+
 function EntryCard({ e, folded, onToggle }: { e: Entry; folded: boolean; onToggle: () => void }) {
   const snippet = e.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
   return (
@@ -28,11 +32,16 @@ function EntryCard({ e, folded, onToggle }: { e: Entry; folded: boolean; onToggl
         <strong>{e.poster}</strong>
         <span className="kind">{e.type === 'note' ? t('Internal note') : e.type === 'response' ? t('Reply') : e.type === 'message' ? t('Message') : ''}</span>
         {e.edited && <span className="kind">{t('Edited')}</span>}
-        {e.attachments > 0 && <span className="kind">📎 {e.attachments}</span>}
+        {e.files.length > 0 && <span className="kind">📎 {e.files.length}</span>}
         <span className="when">{e.created}</span>
         {folded && <span className="snippet">{snippet}</span>}
       </header>
       {!folded && <div className="body" dangerouslySetInnerHTML={{ __html: e.html }} />}
+      {!folded && e.files.length > 0 && (
+        <ul className="files">
+          {e.files.map((f, i) => <li key={i}><a href={f.url} target="_blank" rel="noopener">📎 {f.name}</a> <small>({size(f.size)})</small></li>)}
+        </ul>
+      )}
     </article>
   )
 }
@@ -92,21 +101,42 @@ export default function TicketPage({ id, embedded = false }: { id: number; embed
   const [error, setError] = useState('')
   const [open, setOpen] = useState<Record<number, boolean>>({})
 
+  const entries = (d: Ticket) => d.thread.filter((e) => e.type !== 'event')
+
   useEffect(() => {
     let live = true
+    const fail = (e: unknown) => {
+      if (e instanceof AuthError) location.href = '/scp/login.php'
+      else setError(e instanceof Error ? e.message : t('Something went wrong'))
+    }
     fetchTicket(id)
       .then((d) => {
         if (!live) return
         setT(d)
         // long conversations: older messages fold, the newest two stay open
-        const keep = d.thread.slice(-2).map((e) => e.id)
-        setOpen(Object.fromEntries(d.thread.map((e) => [e.id, d.thread.length < 4 || keep.includes(e.id)])))
+        const list = entries(d)
+        const keep = list.slice(-2).map((e) => e.id)
+        setOpen(Object.fromEntries(list.map((e) => [e.id, list.length < 4 || keep.includes(e.id)])))
       })
-      .catch((e) => {
-        if (e instanceof AuthError) location.href = '/scp/login.php'
-        else setError(e instanceof Error ? e.message : t('Something went wrong'))
-      })
-    return () => { live = false }
+      .catch(fail)
+
+    // live refresh: new messages and changes made by others appear on their own
+    const timer = setInterval(() => {
+      if (document.hidden) return
+      fetchTicket(id)
+        .then((d) => {
+          if (!live) return
+          setT((old) => {
+            if (!old) return d
+            const known = new Set(old.thread.map((e) => e.id))
+            const fresh = entries(d).filter((e) => !known.has(e.id))
+            if (fresh.length) setOpen((o) => ({ ...o, ...Object.fromEntries(fresh.map((e) => [e.id, true])) }))
+            return d
+          })
+        })
+        .catch(() => {})
+    }, 30000)
+    return () => { live = false; clearInterval(timer) }
   }, [id])
 
   return (
@@ -132,39 +162,38 @@ export default function TicketPage({ id, embedded = false }: { id: number; embed
             </div>
           </section>
 
-          <div className="cols">
-            <section className="thread">
-              <div className="foldbar">
-                <button onClick={() => setOpen(Object.fromEntries(tk.thread.map((e) => [e.id, false])))}>{t('Collapse all')}</button>
-                <button onClick={() => setOpen(Object.fromEntries(tk.thread.map((e) => [e.id, true])))}>{t('Expand all')}</button>
-              </div>
-              {tk.thread.map((e) => (
-                <EntryCard key={e.id} e={e} folded={!open[e.id]} onToggle={() => setOpen({ ...open, [e.id]: !open[e.id] })} />
-              ))}
-              <Composer
-                ticket={tk}
-                onPosted={(e) => {
-                  setT({ ...tk, thread: [...tk.thread, e] })
-                  setOpen({ ...open, [e.id]: true })
-                }}
-              />
-              <div className="replynote"><a href={`${CLASSIC}?id=${tk.id}`}>{t('Attachments and other ticket actions are in the classic view')}</a></div>
-            </section>
+          <aside className="details">
+            <Controls tk={tk} onChange={(patch) => setT({ ...tk, ...patch })} />
+            <dl>
+              <Field label={t('Priority')}>{tk.priority}</Field>
+              <Field label={t('Department')}>{tk.department}</Field>
+              <Field label={t('Help topic')}>{tk.helpTopic}</Field>
+              <Field label={t('Source')}>{tk.source}</Field>
+              <Field label={t('Created')}>{tk.created}</Field>
+              <Field label={t('Last updated')}>{tk.updated}</Field>
+              <Field label={t('Due')}>{tk.due}</Field>
+            </dl>
+          </aside>
 
-            <aside className="details">
-              <h2>{t('Details')}</h2>
-              <Controls tk={tk} onChange={(patch) => setT({ ...tk, ...patch })} />
-              <dl>
-                <Field label={t('Priority')}>{tk.priority}</Field>
-                <Field label={t('Department')}>{tk.department}</Field>
-                <Field label={t('Help topic')}>{tk.helpTopic}</Field>
-                <Field label={t('Source')}>{tk.source}</Field>
-                <Field label={t('Created')}>{tk.created}</Field>
-                <Field label={t('Last updated')}>{tk.updated}</Field>
-                <Field label={t('Due')}>{tk.due}</Field>
-              </dl>
-            </aside>
-          </div>
+          <section className="thread">
+            <div className="foldbar">
+              <button onClick={() => setOpen(Object.fromEntries(entries(tk).map((e) => [e.id, false])))}>{t('Collapse all')}</button>
+              <button onClick={() => setOpen(Object.fromEntries(entries(tk).map((e) => [e.id, true])))}>{t('Expand all')}</button>
+            </div>
+            {tk.thread.map((e) =>
+              e.type === 'event'
+                ? <EventLine key={e.id} e={e} />
+                : <EntryCard key={e.id} e={e} folded={!open[e.id]} onToggle={() => setOpen({ ...open, [e.id]: !open[e.id] })} />
+            )}
+            <Composer
+              ticket={tk}
+              onPosted={(e) => {
+                setT({ ...tk, thread: [...tk.thread, e] })
+                setOpen({ ...open, [e.id]: true })
+              }}
+            />
+            <div className="replynote"><a href={`${CLASSIC}?id=${tk.id}`}>{t('Other ticket actions are in the classic view')}</a></div>
+          </section>
         </>
       )}
     </div>
