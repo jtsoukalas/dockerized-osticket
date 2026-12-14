@@ -624,5 +624,8 @@
  "Teams this agent belongs to.": "Ομάδες στις οποίες ανήκει ο πράκτορας.",
  "Two factor authentication was reset.": "Η ταυτοποίηση δύο παραγόντων επαναφέρθηκε.",
  "Use the primary role for tickets assigned to this agent": "Χρήση του κύριου ρόλου για αιτήματα που ανατίθενται σε αυτόν τον πράκτορα",
- "What agents with this role may do in a department.": "Τι μπορούν να κάνουν σε ένα τμήμα οι πράκτορες με αυτόν τον ρόλο."
+ "What agents with this role may do in a department.": "Τι μπορούν να κάνουν σε ένα τμήμα οι πράκτορες με αυτόν τον ρόλο.",
+ "Forms add their fields to the new ticket form for this help topic.": "Οι φόρμες προσθέτουν τα πεδία τους στη φόρμα νέου αιτήματος αυτού του θέματος βοήθειας.",
+ "Nothing here yet": "Δεν υπάρχει τίποτα ακόμη",
+ "Delete the selected items? This cannot be undone.": "Διαγραφή των επιλεγμένων στοιχείων; Δεν μπορεί να αναιρεθεί."
 }

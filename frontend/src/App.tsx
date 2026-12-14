@@ -1,3 +1,4 @@
+import { ManageForm, ManageList } from './Manage'
 import { AgentList, AgentPage, DeptList, DeptPage, RoleList, RolePage, TeamList, TeamPage } from './Admin'
 import { useEffect, useState } from 'react'
 import NewTicket from './NewTicket'
@@ -22,8 +23,9 @@ export function applyTheme(set?: string) {
 
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments'; id?: number; isNew?: boolean }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage'; res?: string; id?: number; isNew?: boolean }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
 function adminScreen(a: NonNullable<Route['admin']>) {
+  if (a.kind === 'manage') { const k = 'm' + a.res + (a.id ?? (a.isNew ? 'new' : '')); return a.isNew || a.id ? <ManageForm res={a.res!} id={a.id} key={k} /> : <ManageList res={a.res!} key={k} /> }
   const key = a.kind + (a.id ?? (a.isNew ? 'new' : ''))
   if (a.kind === 'teams') return a.isNew ? <TeamPage key={key} /> : a.id ? <TeamPage id={a.id} key={key} /> : <TeamList />
   if (a.kind === 'roles') return a.isNew ? <RolePage key={key} /> : a.id ? <RolePage id={a.id} key={key} /> : <RoleList />
@@ -43,6 +45,7 @@ function parse(hash: string): Route {
     return { issues: { view: 'list' } }
   }
   if (p[0] === 'admin') {
+    if (p[1] === 'manage') return { admin: { kind: 'manage', res: p[2] || 'topic', id: Number(p[3]) || undefined, isNew: p[3] === 'new' } }
     const kind = (['agents', 'teams', 'roles', 'departments'].includes(p[1] ?? '') ? p[1] : 'agents') as 'agents' | 'teams' | 'roles' | 'departments'
     return { admin: { kind, id: Number(p[2]) || undefined, isNew: p[2] === 'new' } }
   }
@@ -127,7 +130,22 @@ const USER = 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 
 const LOGOUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
 
 // the same navy sidebar as the classic panel; "st-rail" (wide | narrow) is shared with it
-function Rail({ shell, onTheme, section, sub, admin }: { shell: Shell | null; onTheme: (v: string) => void; section: 'tickets' | 'users' | 'tasks' | 'kbase' | 'dashboard' | 'issues'; admin?: 'agents' | 'teams' | 'roles' | 'departments'; sub?: 'users' | 'orgs' | 'faqs' | 'cats' | 'canned' | 'dash' | 'dir' | 'profile' | 'issuelist' | 'services' }) {
+type AdminTab = { key: string; name: string; href: string; icon: string; subs?: [string, string, string][] }
+const ADMIN_TABS = (): AdminTab[] => [
+  { key: 'dashboard', name: t('Dashboard'), href: '/scp/logs.php', icon: 'dashboard' },
+  { key: 'settings', name: t('Settings'), href: '/scp/settings.php', icon: 'settings' },
+  { key: 'manage', name: t('Manage'), href: '#/admin/manage/topic', icon: 'manage', subs: [
+    ['manage:topic', t('Help Topics'), '#/admin/manage/topic'], ['manage:filter', t('Filters'), '/scp/filters.php'], ['manage:sla', t('SLA'), '#/admin/manage/sla'],
+    ['manage:schedule', t('Schedules'), '/scp/schedules.php'], ['manage:apikey', t('API'), '#/admin/manage/apikey'], ['manage:page', t('Pages'), '#/admin/manage/page'],
+    ['manage:form', t('Forms'), '/scp/forms.php'], ['manage:list', t('Lists'), '/scp/lists.php'], ['manage:plugin', t('Plugins'), '/scp/plugins.php'],
+  ] },
+  { key: 'emails', name: t('Emails'), href: '/scp/emails.php', icon: 'emails' },
+  { key: 'staff', name: t('Agents'), href: '#/admin/agents', icon: 'users', subs: [
+    ['agents', t('Agents'), '#/admin/agents'], ['teams', t('Teams'), '#/admin/teams'], ['roles', t('Roles'), '#/admin/roles'], ['departments', t('Departments'), '#/admin/departments'],
+  ] },
+]
+
+function Rail({ shell, onTheme, section, sub, admin }: { shell: Shell | null; onTheme: (v: string) => void; section: 'tickets' | 'users' | 'tasks' | 'kbase' | 'dashboard' | 'issues'; admin?: string; sub?: 'users' | 'orgs' | 'faqs' | 'cats' | 'canned' | 'dash' | 'dir' | 'profile' | 'issuelist' | 'services' }) {
   const [wide, setWide] = useState(() => (localStorage.getItem('st-rail') || (innerWidth >= 1181 ? 'wide' : 'narrow')) === 'wide')
   const [menu, setMenu] = useState(false)
   useEffect(() => { document.documentElement.dataset.rail = wide ? 'wide' : 'narrow' }, [wide])
@@ -146,19 +164,21 @@ function Rail({ shell, onTheme, section, sub, admin }: { shell: Shell | null; on
         ) : shell?.admin && (
           <li className="switch"><a href="/scp/admin.php" title={t('Switch to the Admin Panel')}><Icon d={NAV_ICONS.admin!} size={20} /><span>{t('Admin')}</span></a></li>
         )}
-        {admin && ([['dashboard', t('Dashboard'), '/scp/logs.php'], ['settings', t('Settings'), '/scp/settings.php'], ['manage', t('Manage'), '/scp/helptopics.php'], ['emails', t('Emails'), '/scp/emails.php']] as const).map(([k, name, href]) => (
-          <li key={k}><a href={href} title={name}><Icon d={NAV_ICONS[k] ?? NAV_ICONS.dot!} size={20} /><span>{name}</span></a></li>
-        ))}
-        {admin && (
-          <li className="active">
-            <a href="#/admin/agents" title={t('Agents')} aria-current="page"><Icon d={NAV_ICONS.users!} size={20} /><span>{t('Agents')}</span></a>
-            <ul className="sub">
-              {([['agents', t('Agents')], ['teams', t('Teams')], ['roles', t('Roles')], ['departments', t('Departments')]] as const).map(([k, name]) => (
-                <li key={k} className={admin === k ? 'on' : ''}><a href={'#/admin/' + k} aria-current={admin === k ? 'page' : undefined}><span>{name}</span></a></li>
-              ))}
-            </ul>
-          </li>
-        )}
+        {admin && ADMIN_TABS().map((tab) => {
+          const on = admin.startsWith(tab.key === 'manage' ? 'manage:' : 'agent') || (tab.key === 'staff' && ['teams', 'roles', 'departments'].includes(admin))
+          return (
+            <li key={tab.key} className={on ? 'active' : ''}>
+              <a href={tab.href} title={tab.name} aria-current={on ? 'page' : undefined}><Icon d={NAV_ICONS[tab.icon] ?? NAV_ICONS.dot!} size={20} /><span>{tab.name}</span></a>
+              {on && tab.subs && (
+                <ul className="sub">
+                  {tab.subs.map(([k, name, href]) => (
+                    <li key={k} className={admin === k ? 'on' : ''}><a href={href} aria-current={admin === k ? 'page' : undefined}><span>{name}</span></a></li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )
+        })}
         {!admin && shell?.canCreate && (
           <li className="new"><a href="#/new" title={t('Open a New Ticket')}><Icon d={PLUS} size={18} /><span>{t('New Ticket')}</span></a></li>
         )}
@@ -241,7 +261,7 @@ function SubBar({ shell, search, section, admin }: { shell: Shell | null; search
   useEffect(() => setText(search ?? ''), [search])
   return (
     <div className="subbar">
-      <div className="crumbs"><span>{admin ? t('Admin panel') : t('Agent panel')}</span><i aria-hidden="true">›</i>{admin ? <a href={'#/admin/' + admin}>{admin === 'agents' ? t('Agents') : admin === 'teams' ? t('Teams') : admin === 'roles' ? t('Roles') : t('Departments')}</a> : section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : section === 'issues' ? <a href="#/issues">{t('Issues')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
+      <div className="crumbs"><span>{admin ? t('Admin panel') : t('Agent panel')}</span><i aria-hidden="true">›</i>{admin ? <a href={admin.startsWith('manage:') ? '#/admin/manage/' + admin.slice(7) : '#/admin/' + admin}>{admin.startsWith('manage:') ? t('Manage') : admin === 'agents' ? t('Agents') : admin === 'teams' ? t('Teams') : admin === 'roles' ? t('Roles') : t('Departments')}</a> : section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : section === 'issues' ? <a href="#/issues">{t('Issues')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
       {!admin && section === 'tickets' && <>
       <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); location.hash = text.trim() ? link({ search: text.trim() }) : '#/' }}>
         <Icon d={SEARCH} />
@@ -468,10 +488,10 @@ export default function App() {
 
   return (
     <div className={'shell' + (open ? ' reading' : '')}>
-      <Rail admin={route.admin?.kind} sub={route.issues ? (route.issues.view === 'services' ? 'services' : 'issuelist') : route.dash ? 'dash' : route.dir ? 'dir' : route.profile ? 'profile' : route.kb ? (route.kb.view === 'cats' ? 'cats' : route.kb.view === 'canned' ? 'canned' : 'faqs') : route.orgs ? 'orgs' : 'users'} section={route.issues ? 'issues' : route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
+      <Rail admin={route.admin ? (route.admin.kind === 'manage' ? 'manage:' + route.admin.res : route.admin.kind) : undefined} sub={route.issues ? (route.issues.view === 'services' ? 'services' : 'issuelist') : route.dash ? 'dash' : route.dir ? 'dir' : route.profile ? 'profile' : route.kb ? (route.kb.view === 'cats' ? 'cats' : route.kb.view === 'canned' ? 'canned' : 'faqs') : route.orgs ? 'orgs' : 'users'} section={route.issues ? 'issues' : route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
       <div className="content">
       <Header shell={shell} />
-      <SubBar admin={route.admin?.kind} shell={shell} search={route.search} section={route.issues ? 'issues' : route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} />
+      <SubBar admin={route.admin ? (route.admin.kind === 'manage' ? 'manage:' + route.admin.res : route.admin.kind) : undefined} shell={shell} search={route.search} section={route.issues ? 'issues' : route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} />
       {route.admin ? <div className="body usersbody"><div className="dirmain">{adminScreen(route.admin)}</div></div> : route.issues ? <div className="body usersbody"><div className="dirmain">{
         route.issues.view === 'new' ? <IssueForm key="new" /> : route.issues.view === 'edit' && route.issues.id ? <IssueForm id={route.issues.id} key={'e' + route.issues.id} /> :
         route.issues.view === 'one' && route.issues.id ? <IssuePage id={route.issues.id} key={route.issues.id} /> : route.issues.view === 'services' ? <Services /> : <IssueListPage />}</div></div> : route.dash ? <div className="body usersbody"><div className="dirmain"><Dashboard /></div></div> : route.dir ? <div className="body usersbody"><div className="dirmain"><Directory /></div></div> : route.profile ? <div className="body usersbody"><div className="dirmain"><MyProfile onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} /></div></div> : route.kb ? <div className="body usersbody"><div className="dirmain">{

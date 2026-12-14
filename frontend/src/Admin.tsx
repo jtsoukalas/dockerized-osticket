@@ -51,14 +51,16 @@ function PermBoxes({ groups, value, onChange }: { groups: Group[]; value: string
 /* a list with sortable headings, tick boxes, mass actions and paging */
 type Col<R> = { key: string; label: string; sort?: string; cell: (r: R) => React.ReactNode }
 type Act = { id: string; label: string; danger?: boolean; ask?: string }
+type ServerList = { cols: { k: string; label: string; sort: string }[]; acts: { id: string; label: string; danger: boolean; ask: string }[]; title: string; add: string }
+const cellOf = (v: unknown): React.ReactNode => (v && typeof v === 'object' && 'badge' in (v as object) ? <Bool on={(v as { badge: boolean }).badge} yes={(v as { label: string }).label} no={(v as { label: string }).label} /> : (v as React.ReactNode) ?? '')
 type ListData<R> = { rows: R[]; total: number; page: number; pages: number; sort?: string; order?: string; csrf: string }
-function AdminList<R extends { id: number }>({ title, route, mass, cols, acts, newHref, newLabel, extra, filters, params, canPick, rowHref, empty, exportHref, children }: {
-  title: string; route: string; mass: string; cols: Col<R>[]; acts: Act[]; newHref: string; newLabel: string; extra?: (d: ListData<R>) => Record<string, unknown>
+function AdminList<R extends { id: number }>({ title, route, mass, cols, acts, newHref, newLabel, extra, filters, params, canPick, rowHref, empty, exportHref, fromServer, children }: {
+  fromServer?: boolean; title: string; route: string; mass: string; cols: Col<R>[]; acts: Act[]; newHref: string; newLabel: string; extra?: (d: ListData<R>) => Record<string, unknown>
   filters?: (set: (k: string, v: string) => void, p: Record<string, string>, d: ListData<R>) => React.ReactNode; params?: Record<string, string>; canPick?: (r: R) => boolean
   rowHref: (r: R) => string; empty: string; exportHref?: string; children?: (d: ListData<R>, reload: () => void, say: (n: { message?: string; warn?: string }) => void) => React.ReactNode
 }) {
   const [p, setP] = useState<Record<string, string>>({ page: '1', ...(params ?? {}) })
-  const { data, error, reload } = useLoad<ListData<R>>(() => adminGet<ListData<R>>(route, { p: p.page, sort: p.sort, order: p.order, did: p.did, tid: p.tid }), [route, JSON.stringify(p)])
+  const { data, error, reload } = useLoad<ListData<R>>(() => adminGet<ListData<R>>(route, { p: p.page, sort: p.sort, order: p.order, did: p.did, tid: p.tid, res: p.res }), [route, JSON.stringify(p)])
   const [sel, setSel] = useState<number[]>([])
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
@@ -66,7 +68,8 @@ function AdminList<R extends { id: number }>({ title, route, mass, cols, acts, n
   const [ask, setAsk] = useState<Act | null>(null)
   const say = (n: { message?: string; warn?: string }) => { const f = flash(n); setNote(f.note); setWarn(f.warn) }
   if (!data) return <Loading error={error} />
-  const d = data
+  const d = data as ListData<R> & ServerList
+  if (fromServer) { cols = d.cols.map((c) => ({ key: c.k, label: c.label, sort: c.sort || undefined, cell: (r: R) => cellOf((r as unknown as Record<string, unknown>)[c.k]) })); acts = d.acts.map((x) => ({ id: x.id, label: x.label, danger: x.danger, ask: x.ask ? t('Delete the selected items? This cannot be undone.') : undefined })); title = d.title; newLabel = d.add }
   const set = (k: string, v: string) => { setSel([]); setP((c) => ({ ...c, [k]: v, ...(k === 'page' ? {} : { page: '1' }) })) }
   const sort = (s: string) => { setSel([]); setP((c) => ({ ...c, sort: s, order: c.sort === s && c.order !== 'DESC' ? 'DESC' : 'ASC', page: '1' })) }
   const pickable = d.rows.filter((r) => !canPick || canPick(r))
@@ -496,3 +499,5 @@ export function DeptPage({ id }: { id?: number }) {
     </FormPage>
   )
 }
+
+export { AdminList, FormPage, Notice, Fe, Loading, useLoad, useForm, useNote, Tabs }
