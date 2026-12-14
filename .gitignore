@@ -29,3 +29,4 @@ osTicket/upload/include/plugins/*
 # React staff screens: built by the release workflow (frontend/ -> scp/app/)
 frontend/node_modules
 osTicket/upload/scp/app/
+frontend/public/strings.json

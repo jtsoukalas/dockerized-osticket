@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "strings": "node scripts/extract-strings.mjs",
+    "build": "node scripts/extract-strings.mjs && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },

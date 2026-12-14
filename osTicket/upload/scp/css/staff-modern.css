@@ -474,6 +474,7 @@ body:has(#views-panel) #customQ_nav li.top-queue { display: none; }
     cursor: pointer;
 }
 #views-panel .views-add:hover { text-decoration: none; background: var(--st-bg); border-radius: 6px; }
+#views-panel .views-new { margin-top: 0; border-top: 0; color: var(--st-muted); }
 
 /* ---- Search / toolbar --------------------------------------------------- */
 

@@ -50,6 +50,15 @@ def found():
             else:
                 key = unq(m.group(2))
             out.setdefault(key, set()).add(f)
+    # the React screens: every t('...') text in frontend/src (translated by the server, r=strings)
+    fe = os.path.join(ROOT, 'frontend', 'src')
+    if os.path.isdir(fe):
+        for name in sorted(os.listdir(fe)):
+            if not name.endswith(('.ts', '.tsx')) or name == 'i18n.ts':
+                continue
+            src = open(os.path.join(fe, name), encoding='utf-8').read()
+            for m in re.finditer(r"\bt\(\s*" + STR, src):
+                out.setdefault(unq(m.group(1)), set()).add('frontend/src/' + name)
     for t in EXTRA:
         out.setdefault(t, set()).add('(data)')
     # labels kept in arrays and translated when shown: static $stages / $severities / $states

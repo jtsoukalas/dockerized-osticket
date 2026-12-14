@@ -12,6 +12,7 @@
         scp/app-api.php?r=ticket&id=1
         POST scp/app-api.php?r=post   {id, kind: reply|note, text, replyTo: all|user|none}
                                       (needs the X-CSRFToken header, same as the classic panel)
+        GET  scp/app-api.php?r=strings          the app's texts in the agent's language
         GET  scp/app-api.php?r=options&id=1     statuses and assignable agents/teams for one ticket
         POST scp/app-api.php?r=change {id, field: status|assignee, value}
         scp/app-api.php?r=tickets&queue=1&p=1[&sort=qs-3&dir=0][&filter=...]
@@ -248,6 +249,15 @@ if ($route === 'ticket') {
         'thread' => $thread,
         'csrf' => $ost->getCSRFToken(),
     ) + app_ticket_state($ticket));
+}
+
+if ($route === 'strings') {
+    // scp/app/strings.json is written at build time: every text the React code passes to t()
+    $keys = json_decode((string) @file_get_contents(__DIR__ . '/app/strings.json'), true);
+    $out = array();
+    foreach ((is_array($keys) ? $keys : array()) as $k)
+        $out[$k] = __($k);
+    app_json(array('strings' => (object) $out));
 }
 
 if ($route === 'options') {

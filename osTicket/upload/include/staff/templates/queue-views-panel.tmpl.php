@@ -69,6 +69,11 @@ if ($hasPrivate) echo "  </ul>\n";
       $.dialog('ajax.php/tickets/search?parent_id=0', 201);">
     <i class="icon-plus-sign" aria-hidden="true"></i> <?php echo __('Add personal queue'); ?>
   </a>
+<?php if (is_file(ROOT_DIR.'scp/app/index.html')) { ?>
+  <a class="views-add views-new" href="app/">
+    <i class="icon-bolt" aria-hidden="true"></i> <?php echo __('Try the new ticket screens'); ?>
+  </a>
+<?php } ?>
 </aside>
 <script type="text/javascript">
 +function() {

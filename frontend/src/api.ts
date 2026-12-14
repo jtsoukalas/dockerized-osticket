@@ -1,3 +1,4 @@
+import { t } from './i18n'
 // Talks to osTicket's scp/app-api.php with the agent's own session cookie.
 
 export type QueueNode = { id: number; name: string; children: QueueNode[] }
@@ -35,7 +36,7 @@ async function get<T>(params: Record<string, string | number | undefined>): Prom
   if (res.status === 401) throw new AuthError('Session expired')
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null
-    throw new Error(body?.message || `Request failed (${res.status})`)
+    throw new Error(body?.message || t('Request failed (%s)', res.status))
   }
   return res.json() as Promise<T>
 }
@@ -97,7 +98,7 @@ async function send<T>(route: string, csrf: string, payload: unknown): Promise<T
   })
   if (res.status === 401) throw new AuthError('Session expired')
   const body = (await res.json().catch(() => null)) as (T & { message?: string }) | null
-  if (!res.ok || !body) throw new Error(body?.message || `Request failed (${res.status})`)
+  if (!res.ok || !body) throw new Error(body?.message || t('Request failed (%s)', res.status))
   return body
 }
 

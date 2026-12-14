@@ -1,3 +1,4 @@
+import { t } from './i18n'
 import { useEffect, useState } from 'react'
 import { AuthError, fetchQueues, fetchTickets, type QueueNode, type TicketList } from './api'
 import TicketPage from './TicketPage'
@@ -24,8 +25,8 @@ function Views({ queues, current, onPick }: { queues: QueueNode[]; current?: num
     </ul>
   )
   return (
-    <aside className="views" aria-label="Views">
-      <h2>Views</h2>
+    <aside className="views" aria-label={t('Views')}>
+      <h2>{t('Views')}</h2>
       {render(queues)}
     </aside>
   )
@@ -36,10 +37,10 @@ function FiltersMenu({ sorts, onSort }: { sorts: TicketList['sorts']; onSort: (i
   if (!sorts.length) return null
   return (
     <div className="menu">
-      <button onClick={() => setOpen(!open)} aria-expanded={open}>▾ Filters</button>
+      <button onClick={() => setOpen(!open)} aria-expanded={open}>▾ {t('Filters')}</button>
       {open && (
         <div className="pop">
-          <div className="label">Sort</div>
+          <div className="label">{t('Sort')}</div>
           {sorts.map((s) => (
             <button key={s.id} onClick={() => { setOpen(false); onSort(s.id) }}>{s.name}</button>
           ))}
@@ -59,7 +60,7 @@ function TicketListPage({ initialQueue }: { initialQueue?: number }) {
 
   const fail = (e: unknown) => {
     if (e instanceof AuthError) location.href = '/scp/login.php'
-    else setError(e instanceof Error ? e.message : 'Something went wrong')
+    else setError(e instanceof Error ? e.message : t('Something went wrong'))
   }
 
   useEffect(() => { fetchQueues().then(setQueues).catch(fail) }, [])
@@ -82,29 +83,29 @@ function TicketListPage({ initialQueue }: { initialQueue?: number }) {
           <h1>{data?.queue.name ?? '…'}{data && <span className="count">({data.total})</span>}</h1>
           <span className="spacer" />
           {data && <FiltersMenu sorts={data.sorts} onSort={(s) => { setPage(1); setSort(s) }} />}
-          <a href={CLASSIC}>Classic view</a>
+          <a href={CLASSIC}>{t('Classic view')}</a>
         </div>
         {error && <div className="state err">{error}</div>}
-        {!data && !error && <div className="state">Loading…</div>}
-        {data && !data.rows.length && <div className="state">Query returned 0 results.</div>}
+        {!data && !error && <div className="state">{t('Loading…')}</div>}
+        {data && !data.rows.length && <div className="state">{t('Query returned 0 results.')}</div>}
         {data && data.rows.length > 0 && (
           <table>
             <thead><tr>{data.columns.map((c) => <th key={c.id}>{c.heading}</th>)}</tr></thead>
             <tbody>
               {data.rows.map((r) => (
                 <tr key={r.id}>
-                  {r.cells.map((t, i) => {
+                  {r.cells.map((cell, i) => {
                     const href = `#/ticket/${r.id}`
-                    if (i === numberCol) return <td key={i} className="num"><a href={href}>{t}</a></td>
+                    if (i === numberCol) return <td key={i} className="num"><a href={href}>{cell}</a></td>
                     if (i === subjectCol) return (
                       <td key={i} className="subject">
-                        {r.overdue && <span className="overdue" title="Overdue">●</span>}
+                        {r.overdue && <span className="overdue" title={t('Overdue')}>●</span>}
                         <a href={href}>{r.subject}</a>
                         {r.threads > 1 && <span className="meta">💬 {r.threads}</span>}
                         {r.attachments > 0 && <span className="meta">📎 {r.attachments}</span>}
                       </td>
                     )
-                    return <td key={i}>{t}</td>
+                    return <td key={i}>{cell}</td>
                   })}
                 </tr>
               ))}
@@ -113,10 +114,10 @@ function TicketListPage({ initialQueue }: { initialQueue?: number }) {
         )}
         {data && (
           <div className="foot">
-            <span>{data.total ? `${(data.page - 1) * data.pageSize + 1}–${Math.min(data.total, data.page * data.pageSize)} of ${data.total}` : ''}</span>
+            <span>{data.total ? t('%1$s–%2$s of %3$s', (data.page - 1) * data.pageSize + 1, Math.min(data.total, data.page * data.pageSize), data.total) : ''}</span>
             <span className="pager">
-              <button disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-              <button disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
+              <button disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous')}</button>
+              <button disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</button>
             </span>
           </div>
         )}
