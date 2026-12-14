@@ -62,6 +62,10 @@ if(jQuery) (function($) {
 				left: -offset.left + absLeft,
 				top: -offset.top + trigger.offset().top + trigger.outerHeight()
 			}).show();
+		// the little pointer sits under the middle of the button, wherever the menu ended up
+		var ax = trigger.offset().left + trigger.outerWidth() / 2 - dropdown.offset().left;
+		ax = Math.max(14, Math.min(ax, dropdown.outerWidth() - 14));
+		dropdown.addClass('has-arrow').get(0).style.setProperty('--arrow-x', ax + 'px');
 		trigger.addClass('dropdown-open');
 	}
 
