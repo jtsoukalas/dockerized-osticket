@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AdminList, Fe, FormPage, Loading, Tabs, useForm, useLoad, useNote, Notice } from './Admin'
-import { adminGet, adminSend } from './api'
+import { adminGet, adminSend, adminSendForm } from './api'
 import RichEditor from './RichEditor'
 import { t } from './i18n'
 
@@ -8,7 +8,7 @@ import { t } from './i18n'
    (columns, actions, fields), so a help topic, an SLA plan, an API key or a page differ only on the server. */
 type Cond = [string, unknown, boolean?]
 type Opt = { id: number | string; name: string; group?: string }
-type Field = { k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time'; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: Cond | Cond[] }
+type Field = { disabled?: boolean; k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time'; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: Cond | Cond[] }
 type Item = { note?: string; isNew: boolean; title: string; fields: Field[]; values: Record<string, unknown>; tabs?: [string, string][]; extra?: { forms: { id: number; title: string; type?: string; fields: { id: number; label: string; type: string; visibility: string; name: string }[] }[] }; csrf: string }
 type Row = { id: number; locked?: boolean }
 
@@ -24,8 +24,8 @@ export function ManageList({ res }: { res: string }) {
 const html = (s: string) => s.replace(/<[^>]+>/g, (m) => (/^<\/?(strong|em|b|i)>$/i.test(m) ? m : ''))
 const Label = ({ s }: { s: string }) => <span dangerouslySetInnerHTML={{ __html: html(s) }} />
 
-export type Sub = { kind: 'instance' | 'entry'; n: number }
-const SUB = { instance: { get: 'manageplugininstance', save: 'managepluginsaveinstance' }, entry: { get: 'managescheduleentry', save: 'managesaveentry' } }
+export type Sub = { kind: 'instance' | 'entry' | 'field' | 'item'; n: number }
+const SUB = { instance: { get: 'manageplugininstance', save: 'managepluginsaveinstance' }, entry: { get: 'managescheduleentry', save: 'managesaveentry' }, field: { get: 'managefieldconfig', save: 'managesavefieldconfig' }, item: { get: 'managelistitem', save: 'managesavelistitem' } }
 
 export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; sub?: Sub; clone?: number }) {
   const back = sub ? `#/admin/manage/${res}/${id}` : `#/admin/manage/${res}`
@@ -39,7 +39,7 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
   const set = (k: string, x: unknown) => setV((c) => (c ? { ...c, [k]: x } : c))
   const holds = ([k, x, not]: Cond) => (Array.isArray(x) ? x.includes(v[k]) : v[k] === x) !== !!not
   const shown = (fl: Field) => (!fl.when || (Array.isArray(fl.when[0]) ? (fl.when as Cond[]).every(holds) : holds(fl.when as Cond))) && (!d.tabs || fl.tab === tab)
-  const title = d.isNew ? d.title : String(v.name ?? v.topic ?? v.key ?? v.apikey ?? v.ipaddr ?? d.title)
+  const title = d.isNew ? d.title : String(v.name ?? v.title ?? v.topic ?? v.key ?? v.apikey ?? v.ipaddr ?? d.title)
   return (
     <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n } : { ...v, id })} saveLabel={d.isNew ? t('Create') : t('Save Changes')}>
       {d.note && <p className="muted">{d.note}</p>}
@@ -47,7 +47,7 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
       {d.fields.filter(shown).map((fl) => {
         const val = v[fl.k]
         const err = <Fe e={f.fe[fl.k]} />
-        if (fl.type === 'check') return <div key={fl.k} className="dfield">{fl.label && <span>{fl.label}</span>}<label className="check"><input type="checkbox" checked={!!val} onChange={(e) => set(fl.k, e.target.checked)} /> <Label s={fl.text ?? fl.label} /></label>{fl.help && <small className="muted">{fl.help}</small>}{err}</div>
+        if (fl.type === 'check') return <div key={fl.k} className="dfield">{fl.label && <span>{fl.label}</span>}<label className="check"><input type="checkbox" disabled={fl.disabled} checked={!!val} onChange={(e) => set(fl.k, e.target.checked)} /> <Label s={fl.text ?? fl.label} /></label>{fl.help && <small className="muted">{fl.help}</small>}{err}</div>
         if (fl.type === 'info') return <div key={fl.k} className="dfield"><strong>{fl.label}</strong>{fl.text && <small className="muted">{fl.text}</small>}</div>
         if (fl.type === 'multi') return <fieldset key={fl.k} className="dfield"><legend>{fl.label}</legend>{(fl.options ?? []).map((o) => { const cur = (val as string[]) ?? []; const key = String(o.id); return <label className="check" key={key}><input type="checkbox" checked={cur.includes(key)} onChange={(e) => set(fl.k, e.target.checked ? [...cur, key] : cur.filter((x) => x !== key))} /> {o.name}</label> })}{err}</fieldset>
         if (fl.type === 'password') return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type="password" autoComplete="new-password" value={String(val ?? '')} placeholder={v['_keep_' + fl.k] ? t('Unchanged') : ''} onChange={(e) => set(fl.k, e.target.value)} />{fl.help && <small className="muted">{fl.help}</small>}{err}</label>
@@ -68,6 +68,9 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
       })}
       {d.tabs && tab === 'forms' && d.extra?.forms && <TopicForms extra={d.extra as NonNullable<Item['extra']>} v={v} set={set} />}
       {res === 'plugin' && !sub && !d.isNew && d.extra && <Instances pid={id!} extra={d.extra as unknown as { instances: { id: number; name: string; enabled: boolean }[]; warn: string }} csrf={d.csrf} />}
+      {(res === 'form' || res === 'list') && !sub && d.extra && (d.extra as unknown as EditorExtra).editor && <FieldsEditor res={res} id={id} extra={d.extra as unknown as EditorExtra} v={v} set={set} fe={f.fe} />}
+      {(res === 'form' || res === 'list') && !sub && d.extra && (d.extra as unknown as EditorExtra).notes && <div className="dfield"><span>{t('Internal Notes')}</span><RichEditor initial={String(v.notes ?? '')} onChange={(h) => set('notes', h)} placeholder={t('Internal Notes')} label={t('Internal Notes')} /></div>}
+      {res === 'list' && !sub && !d.isNew && d.extra && (d.extra as unknown as EditorExtra).items && <ListItems lid={id!} extra={d.extra as unknown as EditorExtra} csrf={d.csrf} />}
       {res === 'schedule' && !sub && !d.isNew && d.extra && <ScheduleExtras sid={id!} extra={d.extra as unknown as SchedExtra} v={v} set={set} csrf={d.csrf} />}
     </FormPage>
   )
@@ -210,6 +213,117 @@ function Diagnostic({ sid }: { sid: number }) {
       </div>
       {err && <p className="error" role="alert">{err}</p>}
       {out && <><strong>{t('Working Hours Timeline')}</strong><ul>{out.map((l, i) => <li key={i}><code>{l.replace(/\s+/g, ' ')}</code></li>)}</ul></>}
+    </div>
+  )
+}
+
+/* the fields of a custom form, or the properties of a custom list: label, type, name, and the settings of each field */
+type FRow = { id: number; label: string; type: string; name: string; sort: number; vis: string; can: boolean; typeLocked: boolean; nameLocked: boolean; config: boolean; remove?: boolean; deldata?: boolean }
+type NRow = { label: string; type: string; name: string; vis: string }
+type EditorExtra = { editor: boolean; fields: FRow[]; types: { id: string; name: string; group: string; add: boolean }[]; modes: { id: string; name: string }[]; isList: boolean; notes: boolean; newCount: number; items?: boolean; abbrev?: boolean; allowAdd?: boolean; manual?: boolean; plural?: string }
+function FieldsEditor({ res, id, extra, v, set, fe }: { res: string; id?: number; extra: EditorExtra; v: Record<string, unknown>; set: (k: string, x: unknown) => void; fe: Record<string, string> }) {
+  useEffect(() => {
+    if (v.fieldrows === undefined) {
+      set('fieldrows', extra.fields)
+      set('newfields', Array.from({ length: extra.newCount }, () => ({ label: '', type: 'text', name: '', vis: 'a' })))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // the server reads "fields" (the rows) and "newfields"; keep a copy under that name
+  const rows = ((v.fieldrows as FRow[]) ?? []).slice().sort((a, b) => a.sort - b.sort)
+  const news = (v.newfields as NRow[]) ?? []
+  const save = (next: FRow[]) => { set('fieldrows', next); set('fields', next.map((r) => ({ ...r, del: !!r.remove }))) }
+  const put = (rid: number, p: Partial<FRow>) => save(((v.fieldrows as FRow[]) ?? []).map((r) => (r.id === rid ? { ...r, ...p } : r)))
+  const move = (rid: number, dir: -1 | 1) => {
+    const i = rows.findIndex((r) => r.id === rid); const j = i + dir
+    if (j < 0 || j >= rows.length) return
+    const a = rows[i], b = rows[j]
+    const next = ((v.fieldrows as FRow[]) ?? []).map((r) => (r.id === a.id ? { ...r, sort: b.sort === a.sort ? b.sort + dir : b.sort } : r.id === b.id ? { ...r, sort: a.sort } : r))
+    save(next)
+  }
+  const putNew = (i: number, p: Partial<NRow>) => set('newfields', news.map((r, k) => (k === i ? { ...r, ...p } : r)))
+  const groups = [...new Set(extra.types.map((x) => x.group))]
+  const typeOpts = (all: boolean) => groups.map((g) => <optgroup key={g} label={g}>{extra.types.filter((x) => x.group === g && (all || x.add)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)
+  return (
+    <div className="dfield">
+      <h3>{extra.isList ? t('Item Properties') : t('Form Fields')}</h3>
+      <p className="muted">{extra.isList ? t('properties definable for each item') : t('fields available where this form is used')}</p>
+      <table className="utable"><thead><tr><th /><th>{t('Label')}</th><th>{t('Type')}</th><th>{t('Visibility')}</th><th>{t('Variable')}</th><th>{t('Delete')}</th></tr></thead><tbody>
+        {rows.map((r) => (
+          <tr key={r.id}>
+            <td><button type="button" className="btn" aria-label={t('Move up')} onClick={() => move(r.id, -1)}>↑</button><button type="button" className="btn" aria-label={t('Move down')} onClick={() => move(r.id, 1)}>↓</button></td>
+            <td><input type="text" aria-label={t('Label')} value={r.label} onChange={(e) => put(r.id, { label: e.target.value })} /></td>
+            <td><select aria-label={t('Type')} value={r.type} disabled={r.typeLocked} onChange={(e) => put(r.id, { type: e.target.value })}>{typeOpts(true)}</select>{r.config && <> <a className="btn" href={`#/admin/manage/${res}/${id}/field/${r.id}`}>{t('Config')}</a></>}</td>
+            <td>{r.vis}</td>
+            <td><input type="text" aria-label={t('Variable')} value={r.name} disabled={r.nameLocked} onChange={(e) => put(r.id, { name: e.target.value })} /></td>
+            <td><input type="checkbox" aria-label={t('Delete')} disabled={!r.can} checked={!!r.remove} onChange={(e) => put(r.id, { remove: e.target.checked })} />
+              {!extra.isList && r.remove && <label className="check"><input type="checkbox" checked={!!r.deldata} onChange={(e) => put(r.id, { deldata: e.target.checked })} /> {t('Also remove the data entered for this field')}</label>}
+              <Fe e={fe['f' + r.id]} /></td>
+          </tr>))}
+        {news.map((r, i) => (
+          <tr key={'n' + i}>
+            <td><em>＋</em></td>
+            <td><input type="text" aria-label={t('Label')} value={r.label} onChange={(e) => putNew(i, { label: e.target.value })} /></td>
+            <td><select aria-label={t('Type')} value={r.type} onChange={(e) => putNew(i, { type: e.target.value })}>{typeOpts(false)}</select></td>
+            <td>{!extra.isList && <select aria-label={t('Visibility')} value={r.vis} onChange={(e) => putNew(i, { vis: e.target.value })}>{extra.modes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>}</td>
+            <td><input type="text" aria-label={t('Variable')} value={r.name} onChange={(e) => putNew(i, { name: e.target.value })} /><Fe e={fe['n' + i]} /></td>
+            <td />
+          </tr>))}
+      </tbody></table>
+      <button type="button" className="btn" onClick={() => set('newfields', [...news, { label: '', type: 'text', name: '', vis: 'a' }])}>＋ {t('Add a field')}</button>
+    </div>
+  )
+}
+
+type LItem = { id: number; value: string; abbrev: string; enabled: boolean; sort: number; props: string[]; deletable: boolean }
+function ListItems({ lid, extra, csrf }: { lid: number; extra: EditorExtra; csrf: string }) {
+  const [p, setP] = useState(1)
+  const { data, reload } = useLoad<{ rows: LItem[]; heads: string[]; total: number; pages: number }>(() => adminGet('managelistitems', { id: lid, p }), [lid, p])
+  const [sel, setSel] = useState<number[]>([])
+  const [sorts, setSorts] = useState<Record<number, string>>({})
+  const [err, setErr] = useState('')
+  const [info, setInfo] = useState('')
+  const [imp, setImp] = useState(false)
+  const [pasted, setPasted] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const run = async (fn: () => Promise<unknown>, ok = '') => { setErr(''); setInfo(''); try { await fn(); setInfo(ok); setSel([]); reload() } catch (e) { setErr(e instanceof Error ? e.message : t('Something went wrong')) } }
+  const mass = (action: string) => {
+    if (action === 'delete' && !confirm(t('Delete the selected items? This cannot be undone.'))) return
+    void run(() => adminSend('managelistitemsmass', csrf, { id: lid, action, ids: sel }))
+  }
+  if (!data) return <div className="state">{t('Loading…')}</div>
+  return (
+    <div className="dfield">
+      <h3>{t('Items (%d)', data.total)}</h3>
+      {err && <p className="error" role="alert">{err}</p>}{info && <p className="muted">{info}</p>}
+      <table className="utable"><thead><tr><th className="ck" /><th>{t('Value')}</th>{extra.abbrev && <th>{t('Abbreviation')}</th>}{data.heads.map((h) => <th key={h}>{h}</th>)}<th>{t('Status')}</th>{extra.manual && <th>{t('Sort')}</th>}</tr></thead><tbody>
+        {data.rows.map((r) => (
+          <tr key={r.id}>
+            <td className="ck"><input type="checkbox" aria-label={t('Select')} checked={sel.includes(r.id)} onChange={(e) => setSel(e.target.checked ? [...sel, r.id] : sel.filter((x) => x !== r.id))} /></td>
+            <td><a href={`#/admin/manage/list/${lid}/item/${r.id}`}><strong>{r.value}</strong></a></td>
+            {extra.abbrev && <td>{r.abbrev}</td>}
+            {r.props.map((x, i) => <td key={i}>{x}</td>)}
+            <td>{r.enabled ? t('Enabled') : t('Disabled')}</td>
+            {extra.manual && <td><input type="number" style={{ width: 70 }} aria-label={t('Sort')} value={sorts[r.id] ?? r.sort} onChange={(e) => setSorts({ ...sorts, [r.id]: e.target.value })} /></td>}
+          </tr>))}
+        {!data.rows.length && <tr><td colSpan={6} className="muted">{t('Nothing here yet')}</td></tr>}
+      </tbody></table>
+      {data.pages > 1 && <div className="row"><button type="button" className="btn" disabled={p <= 1} onClick={() => setP(p - 1)}>‹</button><span>{p} / {data.pages}</span><button type="button" className="btn" disabled={p >= data.pages} onClick={() => setP(p + 1)}>›</button></div>}
+      <div className="row">
+        {extra.allowAdd && <a className="btn" href={`#/admin/manage/list/${lid}/item/new`}>＋ {t('Add New Item')}</a>}
+        {extra.allowAdd && <button type="button" className="btn" onClick={() => setImp(!imp)}>{t('Import Items')}</button>}
+        <button type="button" className="btn" disabled={!sel.length} onClick={() => mass('enable')}>{t('Enable')}</button>
+        <button type="button" className="btn" disabled={!sel.length} onClick={() => mass('disable')}>{t('Disable')}</button>
+        <button type="button" className="btn danger" disabled={!sel.length} onClick={() => mass('delete')}>{t('Delete')}</button>
+        {extra.manual && <button type="button" className="btn" onClick={() => run(() => adminSend('managelistitemsmass', csrf, { id: lid, action: 'sort', sorts }), t('Saved'))}>{t('Save order')}</button>}
+      </div>
+      {imp && (
+        <div className="issue-card">
+          <p className="muted">{t('Paste one item per line (value, abbreviation, properties), or choose a CSV file.')}</p>
+          <textarea rows={5} value={pasted} onChange={(e) => setPasted(e.target.value)} aria-label={t('Import Items')} />
+          <input type="file" accept=".csv,text/csv,text/plain" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          <button type="button" className="btn" disabled={!pasted && !file} onClick={() => run(async () => { const r = await adminSendForm<{ message?: string }>('managelistimport', csrf, { id: lid, pasted }, file ? [file] : []); setInfo(r.message ?? ''); setPasted(''); setFile(null); setImp(false) }, '')}>{t('Import')}</button>
+        </div>)}
     </div>
   )
 }

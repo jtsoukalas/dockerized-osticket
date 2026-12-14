@@ -453,4 +453,5 @@ export const issueServiceAct = (csrf: string, p: Record<string, unknown>) => sen
 
 /* ---- admin panel: agents, teams, roles, departments ---- */
 export const adminGet = <T,>(r: string, params: Record<string, string | number | undefined> = {}) => get<T>({ r, ...params })
+export const adminSendForm = <T = { ok: boolean; message?: string }>(r: string, csrf: string, payload: unknown, files: File[]) => sendForm<T>(r, csrf, payload, files)
 export const adminSend = <T = { ok: boolean; id?: number; message?: string; warn?: string }>(r: string, csrf: string, payload: unknown) => send<T>(r, csrf, payload)

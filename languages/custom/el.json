@@ -643,5 +643,11 @@
  "Hours": "Ώρες",
  "Repeats": "Επαναλαμβάνεται",
  "Timeline Diagnostics": "Διαγνωστικά χρονοδιαγράμματος",
- "Working Hours Timeline": "Χρονοδιάγραμμα ωρών εργασίας"
+ "Working Hours Timeline": "Χρονοδιάγραμμα ωρών εργασίας",
+ "Add New Item": "Προσθήκη νέου στοιχείου",
+ "Add a field": "Προσθήκη πεδίου",
+ "Also remove the data entered for this field": "Διαγραφή και των δεδομένων που έχουν καταχωρηθεί σε αυτό το πεδίο",
+ "Paste one item per line (value, abbreviation, properties), or choose a CSV file.": "Επικολλήστε ένα στοιχείο ανά γραμμή (τιμή, συντομογραφία, ιδιότητες) ή επιλέξτε αρχείο CSV.",
+ "Save order": "Αποθήκευση σειράς",
+ "Saved": "Αποθηκεύτηκε"
 }

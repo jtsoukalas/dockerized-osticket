@@ -45,7 +45,7 @@ function parse(hash: string): Route {
     return { issues: { view: 'list' } }
   }
   if (p[0] === 'admin') {
-    if (p[1] === 'manage') return { admin: { kind: 'manage', res: p[2] || 'topic', id: Number(p[3]) || undefined, isNew: p[3] === 'new', sub: p[4] === 'instance' || p[4] === 'entry' ? { kind: p[4], n: p[5] === 'new' ? 0 : Number(p[5]) || 0 } : undefined, clone: p[4] === 'clone' ? Number(p[5]) || undefined : undefined } }
+    if (p[1] === 'manage') return { admin: { kind: 'manage', res: p[2] || 'topic', id: Number(p[3]) || undefined, isNew: p[3] === 'new', sub: p[4] === 'instance' || p[4] === 'entry' || p[4] === 'field' || p[4] === 'item' ? { kind: p[4], n: p[5] === 'new' ? 0 : Number(p[5]) || 0 } : undefined, clone: p[4] === 'clone' ? Number(p[5]) || undefined : undefined } }
     const kind = (['agents', 'teams', 'roles', 'departments'].includes(p[1] ?? '') ? p[1] : 'agents') as 'agents' | 'teams' | 'roles' | 'departments'
     return { admin: { kind, id: Number(p[2]) || undefined, isNew: p[2] === 'new' } }
   }
@@ -137,7 +137,7 @@ const ADMIN_TABS = (): AdminTab[] => [
   { key: 'manage', name: t('Manage'), href: '#/admin/manage/topic', icon: 'manage', subs: [
     ['manage:topic', t('Help Topics'), '#/admin/manage/topic'], ['manage:filter', t('Filters'), '/scp/filters.php'], ['manage:sla', t('SLA'), '#/admin/manage/sla'],
     ['manage:schedule', t('Schedules'), '#/admin/manage/schedule'], ['manage:apikey', t('API'), '#/admin/manage/apikey'], ['manage:page', t('Pages'), '#/admin/manage/page'],
-    ['manage:form', t('Forms'), '/scp/forms.php'], ['manage:list', t('Lists'), '/scp/lists.php'], ['manage:plugin', t('Plugins'), '#/admin/manage/plugin'],
+    ['manage:form', t('Forms'), '#/admin/manage/form'], ['manage:list', t('Lists'), '#/admin/manage/list'], ['manage:plugin', t('Plugins'), '#/admin/manage/plugin'],
   ] },
   { key: 'emails', name: t('Emails'), href: '/scp/emails.php', icon: 'emails' },
   { key: 'staff', name: t('Agents'), href: '#/admin/agents', icon: 'users', subs: [

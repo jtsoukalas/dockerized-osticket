@@ -108,6 +108,15 @@ function fb_fields($form, $tab = null) {
         $c = $f->getConfiguration();
         $e = array('k' => fb_key($f), 'label' => (string) $f->getLocal('label'), 'type' => $t, 'required' => (bool) $f->get('required'), 'help' => (string) $f->getLocal('hint'));
         if ($tab) $e['tab'] = $tab;
+        // shown only while another field has a given value
+        if (($vc = $f->get('visibility')) instanceof VisibilityConstraint && !empty($vc->constraint->constraints)) {
+            $when = array();
+            foreach ($vc->constraint->constraints as $ck => $cv) {
+                if (!is_string($ck) || !is_scalar($cv) || !preg_match('/^(.+)__(n?eq)$/', $ck, $m)) { $when = array(); break; }
+                $when[] = array($m[1], is_string($cv) && strpos($cv, '|') !== false ? explode('|', $cv) : (is_bool($cv) ? $cv : (string) $cv), $m[2] === 'neq');
+            }
+            if ($when) $e['when'] = $when;
+        }
         if ($t === 'select' || $t === 'multi') {
             $e['options'] = array();
             foreach ((array) $f->getChoices() as $k => $v) {
@@ -255,6 +264,78 @@ function sc_entry_process($sch, $in, $eid, &$errors) {
     // columns this kind of entry does not use are cleared
     return $vars + array('stops_on' => null, 'day' => null, 'week' => null, 'month' => null);
 }
+
+/* ---- the field editor shared by custom forms and the properties of custom lists ---- */
+function fe_types() {
+    $out = array();
+    foreach (FormField::allTypes() as $group => $types)
+        foreach ($types as $type => $nfo)
+            $out[] = array('id' => (string) $type, 'name' => (string) __($nfo[0]), 'group' => (string) __($group), 'add' => !(isset($nfo[2]) && !$nfo[2]));
+    return $out;
+}
+function fe_modes() {
+    $out = array();
+    foreach (DynamicFormField::allRequirementModes() as $m => $I) $out[] = array('id' => (string) $m, 'name' => (string) $I['desc']);
+    return $out;
+}
+function fe_rows($fields) {
+    $rows = array();
+    foreach ($fields as $f) {
+        $rows[] = array('id' => (int) $f->get('id'), 'label' => (string) $f->get('label'), 'type' => (string) $f->get('type'), 'name' => (string) $f->get('name'), 'sort' => (int) $f->get('sort'),
+            'vis' => (string) $f->getVisibilityDescription(), 'can' => (bool) $f->isDeletable(), 'typeLocked' => !$f->getImpl()->isChangeable() || !$f->isChangeable(), 'nameLocked' => (bool) $f->isNameForced(), 'config' => (bool) $f->isConfigurable());
+    }
+    return $rows;
+}
+function fe_msgs($f) {
+    return implode(' ', array_map(function ($m) { return is_array($m) ? implode(' ', $m) : (string) $m; }, $f->errors())) ?: __('Field has validation errors');
+}
+// reads the rows the page sent and changes the fields in memory; nothing is stored until fe_commit
+function fe_apply($form, $in, $isList, &$errors, &$ops) {
+    $rows = array();
+    foreach ((array) (isset($in['fields']) ? $in['fields'] : array()) as $r) if (is_array($r) && isset($r['id'])) $rows[(int) $r['id']] = $r;
+    $ops = array('delete' => array(), 'save' => array(), 'new' => array());
+    $names = array(); $max = 0;
+    $bad = function ($name) { return preg_match('/[.{}\'"`; ]/u', $name); };
+    foreach ($form->getDynamicFields() as $field) {
+        $id = (int) $field->get('id');
+        $max = max($max, (int) $field->get('sort'));
+        if (!isset($rows[$id])) { if ($field->get('name')) $names[] = strtolower($field->get('name')); continue; }
+        $r = $rows[$id];
+        if (!empty($r['del']) && $field->isDeletable()) { $ops['delete'][] = array($field, !$isList && !empty($r['deldata'])); continue; }
+        if (isset($r['type']) && $field->isChangeable() && $field->getImpl()->isChangeable()) $field->set('type', mg_s($r, 'type'));
+        if (isset($r['name']) && !$field->isNameForced()) $field->set('name', trim(mg_s($r, 'name')));
+        foreach (array('sort', 'label') as $k) if (isset($r[$k])) $field->set($k, mg_s($r, $k));
+        if (in_array(strtolower($field->get('name')), $names)) $field->addError(__('Field variable name is not unique'), 'name');
+        if ($isList && $bad($field->get('name'))) $field->addError(__('Invalid character in variable name. Please use letters and numbers only.'), 'name');
+        if (!$isList && $form->get('type') == 'T' && $field->get('name') == 'subject' && ($impl = $field->getField(false)->getImpl()) && !$impl->hasData())
+            $field->addError(__('The issue summary must be a field that supports user input, such as short answer'), 'type');
+        if ($field->get('name')) $names[] = strtolower($field->get('name'));
+        if ($field->isValid()) $ops['save'][] = $field;
+        else $errors['f' . $id] = fe_msgs($field);
+        $max = max($max, (int) $field->get('sort'));
+    }
+    foreach ((array) (isset($in['newfields']) ? $in['newfields'] : array()) as $i => $r) {
+        if (!is_array($r) || trim(mg_s($r, 'label')) === '') continue;
+        $field = DynamicFormField::create(array('sort' => (int) mg_s($r, 'sort') ?: ++$max, 'label' => mg_s($r, 'label'), 'type' => mg_s($r, 'type'), 'name' => trim(mg_s($r, 'name')),
+            'flags' => $isList ? DynamicFormField::FLAG_ENABLED | DynamicFormField::FLAG_AGENT_VIEW | DynamicFormField::FLAG_AGENT_EDIT : 0));
+        if (!$isList) $field->setRequirementMode(mg_s($r, 'vis') ?: 'a');
+        if (in_array(strtolower($field->get('name')), $names)) $field->addError(__('Field variable name is not unique'), 'name');
+        if ($isList && $bad($field->get('name'))) $field->addError(__('Invalid character in variable name. Please use letters and numbers only.'), 'name');
+        if ($field->isValid()) { $ops['new'][] = $field; if ($field->get('name')) $names[] = strtolower($field->get('name')); }
+        else $errors['n' . $i] = fe_msgs($field);
+    }
+}
+function fe_commit($form, $ops) {
+    foreach ($ops['delete'] as $d) {
+        if ($d[1]) DynamicFormEntryAnswer::objects()->filter(array('field_id' => $d[0]->get('id')))->delete();
+        $d[0]->delete();
+    }
+    foreach ($ops['save'] as $f) $f->save();
+    foreach ($ops['new'] as $f) { $f->form = $form; $f->save(); }
+}
+// property fields get a prefix so they can not clash with the item's own fields
+function fb_prefix($rows, $p) { foreach ($rows as &$r) $r['k'] = $p . $r['k']; return $rows; }
+function fb_unprefix($in, $p) { $o = array(); foreach ($in as $k => $v) if (strpos($k, $p) === 0) $o[substr($k, strlen($p))] = $v; return $o; }
 
 $mg_status = array(array('id' => 1, 'name' => __('Active')), array('id' => 0, 'name' => __('Disabled')));
 
@@ -439,6 +520,77 @@ function mg_res($name) {
             },
             'delete' => function ($o) { $id = (int) $o->getId(); if (!$o->delete()) return false; db_query('DELETE FROM ' . CONFIG_TABLE . ' WHERE namespace=' . db_input('schedule.' . $id)); return true; },
             'lookup' => function ($id) { return Schedule::lookup($id); },
+        );
+
+    case 'form':
+        $sorts = array('name' => 'title', 'type' => 'type', 'updated' => 'updated');
+        $builtin = array('U', 'T', 'A', 'C', 'O');
+        return array('title' => __('Custom Forms'), 'add' => __('Add New Custom Form'), 'one' => 'selected custom form', 'many' => 'selected custom forms', 'what' => __('this custom form'), 'sorts' => $sorts, 'defsort' => 'type',
+            'cols' => array(array('name', __('Name'), 'name'), array('type', __('Type'), 'type'), array('updated', __('Last Updated'), 'updated')),
+            'query' => function () use ($builtin) { return DynamicForm::objects()->filter(array('type__in' => array_merge($builtin, array('G'))))->exclude(array('flags__hasbit' => DynamicForm::FLAG_DELETED)); },
+            'row' => function ($o) use ($builtin) {
+                return array('id' => (int) $o->get('id'), 'locked' => $o->get('type') != 'G' || !$o->isDeletable(), 'name' => (string) $o->get('title'), 'type' => in_array($o->get('type'), $builtin) ? __('Built-in Forms') : __('Custom Forms'), 'updated' => (string) Format::datetime($o->get('updated')));
+            },
+            'acts' => array(array('delete', __('Delete'), true, '1')),
+            'fields' => function ($o) {
+                return array(array('k' => 'title', 'label' => __('Title'), 'type' => 'text'), array('k' => 'instructions', 'label' => __('Instructions'), 'type' => 'rich'));
+            },
+            'values' => function ($o) { return $o ? array('title' => (string) $o->get('title'), 'instructions' => (string) $o->get('instructions'), 'notes' => (string) $o->get('notes')) : array('title' => '', 'instructions' => '', 'notes' => ''); },
+            'extra' => function ($o) { return array('editor' => true, 'fields' => $o ? fe_rows($o->getDynamicFields()) : array(), 'types' => fe_types(), 'modes' => fe_modes(), 'isList' => false, 'notes' => true, 'newCount' => $o ? 2 : 4); },
+            'save' => function ($in, &$errors, $o) {
+                $form = $o ?: DynamicForm::create();
+                if (trim(mg_s($in, 'title')) === '') $errors['title'] = sprintf(__('%s is required'), __('Title'));
+                foreach (array('title', 'instructions', 'notes') as $k) if (isset($in[$k]) && !$errors) $form->set($k, mg_s($in, $k));
+                $ops = array(); fe_apply($form, $in, false, $errors, $ops);
+                if ($errors) return false;
+                if (!$form->save(true)) return false;
+                fe_commit($form, $ops);
+                return $form;
+            },
+            'delete' => function ($o) { return $o->get('type') == 'G' && $o->isDeletable() && $o->delete(); },
+            'lookup' => function ($id) { return DynamicForm::lookup($id); },
+        );
+
+    case 'list':
+        $sorts = array('name' => 'name', 'created' => 'created', 'updated' => 'updated');
+        return array('title' => __('Custom Lists'), 'add' => __('Add New Custom List'), 'one' => 'selected custom list', 'many' => 'selected custom lists', 'what' => __('this custom list'), 'sorts' => $sorts, 'defsort' => 'name',
+            'cols' => array(array('name', __('List Name'), 'name'), array('created', __('Created'), 'created'), array('updated', __('Last Updated'), 'updated')),
+            'query' => function () { return DynamicList::objects(); },
+            'row' => function ($o) { return array('id' => (int) $o->getId(), 'locked' => !$o->isDeleteable(), 'name' => $o->getName() . ' (' . $o->getNumItems() . ')', 'created' => (string) Format::date($o->get('created')), 'updated' => (string) Format::datetime($o->get('updated'))); },
+            'acts' => array(array('delete', __('Delete'), true, '1')),
+            'fields' => function ($o) {
+                $modes = DynamicList::sortModes();
+                $ed = !$o || $o->isEditable();
+                return array(
+                    array('k' => 'name', 'label' => __('Name'), 'type' => $ed ? 'text' : 'readonly'),
+                    array('k' => 'name_plural', 'label' => __('Plural Name'), 'type' => $ed ? 'text' : 'readonly'),
+                    array('k' => 'sort_mode', 'label' => __('Sort Order'), 'type' => 'select', 'options' => mg_opts($modes, true)),
+                    array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'rich'));
+            },
+            'values' => function ($o) {
+                if (!$o) return array('name' => '', 'name_plural' => '', 'sort_mode' => 'Alpha', 'notes' => '');
+                return array('name' => (string) $o->getName(), 'name_plural' => (string) $o->get('name_plural'), 'sort_mode' => (string) $o->get('sort_mode'), 'notes' => (string) $o->get('notes'));
+            },
+            'extra' => function ($o) {
+                if (!$o) return array('editor' => false);
+                $f = $o->getForm();
+                return array('editor' => true, 'fields' => $f ? fe_rows($f->getDynamicFields()) : array(), 'types' => fe_types(), 'modes' => array(), 'isList' => true, 'notes' => false, 'newCount' => 2,
+                    'items' => true, 'abbrev' => (bool) $o->hasAbbrev(), 'allowAdd' => (bool) $o->allowAdd(), 'manual' => $o->getSortMode() == 'SortCol', 'plural' => (string) $o->getPluralName());
+            },
+            'save' => function ($in, &$errors, $o) {
+                $vars = Format::htmlchars(array('name' => mg_s($in, 'name'), 'name_plural' => mg_s($in, 'name_plural'), 'sort_mode' => mg_s($in, 'sort_mode'), 'notes' => mg_s($in, 'notes')), true);
+                if (!isset(DynamicList::sortModes()[mg_s($in, 'sort_mode')])) $vars['sort_mode'] = 'Alpha';
+                if ($o) {
+                    $form = $o->getForm(); $ops = array();
+                    if ($form) fe_apply($form, $in, true, $errors, $ops);
+                    if (!$o->update($vars, $errors) || $errors) return false;
+                    if ($form) fe_commit($form, $ops);
+                    return $o;
+                }
+                return DynamicList::add($vars, $errors);
+            },
+            'delete' => function ($o) { return $o->isDeleteable() && $o->delete(); },
+            'lookup' => function ($id) { $l = DynamicList::lookup($id); return $l ? CustomListHandler::forList($l) : null; },
         );
 
     case 'plugin':
@@ -658,6 +810,145 @@ if ($route === 'managescheduleentry' || $route === 'managesaveentry' || $route =
     $timeline = array();
     $bh->addWorkingHours($dt, (float) $hours, $timeline);
     app_json(array('timeline' => array_map(function ($l) { return html_entity_decode(strip_tags((string) $l), ENT_QUOTES, 'UTF-8'); }, array_values($timeline))));
+}
+
+/* ---- the settings of one field (forms and list properties), the items of a list ---- */
+if (in_array($route, array('managefieldconfig', 'managesavefieldconfig', 'managelistitems', 'managelistitem', 'managesavelistitem', 'managelistitemsmass', 'managelistimport'))) {
+    $post = !in_array($route, array('managefieldconfig', 'managelistitems', 'managelistitem'));
+    if ($post && $_SERVER['REQUEST_METHOD'] !== 'POST') app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = $post ? app_body() : $_GET;
+    $xid = (int) mg_s($in, 'xid');
+    if ($route === 'managefieldconfig' || $route === 'managesavefieldconfig') {
+        $field = DynamicFormField::lookup($xid);
+        if (!$field) app_json(array('error' => 'item', 'message' => __('No such field')), 404);
+        $flagmap = array('enabled' => DynamicFormField::FLAG_ENABLED, 'cview' => DynamicFormField::FLAG_CLIENT_VIEW, 'aview' => DynamicFormField::FLAG_AGENT_VIEW, 'creq' => DynamicFormField::FLAG_CLIENT_REQUIRED, 'areq' => DynamicFormField::FLAG_AGENT_REQUIRED,
+            'cedit' => DynamicFormField::FLAG_CLIENT_EDIT, 'aedit' => DynamicFormField::FLAG_AGENT_EDIT, 'close' => DynamicFormField::FLAG_CLOSE_REQUIRED);
+        $cf = $field->getConfigurationForm();
+        if ($route === 'managesavefieldconfig') {
+            $DFF = 'DynamicFormField';
+            $mask = $DFF::MASK_MASK_ALL;
+            if ($field->isPrivacyForced()) $mask |= $DFF::FLAG_CLIENT_VIEW | $DFF::FLAG_AGENT_VIEW;
+            if ($field->isRequirementForced()) $mask |= $DFF::FLAG_CLIENT_REQUIRED | $DFF::FLAG_AGENT_REQUIRED;
+            if ($field->hasFlag($DFF::FLAG_MASK_DISABLE)) $mask |= $DFF::FLAG_ENABLED;
+            $keep = $field->flags & $mask; $flags = 0;
+            foreach ($flagmap as $k => $bit) if (mg_b($in, 'f_' . $k)) $flags |= $bit;
+            $field->flags = $flags | $keep;
+            $vars = fb_source($cf, $in);
+            $cf->data($vars);
+            $errors = array();
+            if (!$field->setConfiguration($vars, $errors)) {
+                $errors = fb_errors($cf);
+                app_json(array('error' => 'invalid', 'message' => __('Correct any errors below and try again.'), 'errors' => (object) $errors), 422);
+            }
+            $field->save();
+            app_json(array('ok' => true, 'id' => (int) $field->get('form_id'), 'message' => __('Field successfully updated')));
+        }
+        $impl = $field->getImpl();
+        $fields = fb_fields($cf, 'setup'); $values = fb_values($cf);
+        $mk = function ($k, $label, $text, $disabled) { return array('k' => 'f_' . $k, 'label' => $label, 'type' => 'check', 'text' => $text, 'disabled' => (bool) $disabled, 'tab' => 'settings'); };
+        $fields[] = $mk('enabled', __('Enabled'), __('Enabled'), $field->hasFlag(DynamicFormField::FLAG_MASK_DISABLE));
+        $fields[] = $mk('cview', __('Visible'), __('For EndUsers'), $field->isPrivacyForced());
+        $fields[] = $mk('aview', '', __('For Agents'), $field->isPrivacyForced());
+        if ($impl->hasData()) {
+            $fields[] = $mk('creq', __('Required'), __('For EndUsers'), $field->isRequirementForced());
+            $fields[] = $mk('areq', '', __('For Agents'), $field->isRequirementForced());
+            $fields[] = $mk('cedit', __('Editable'), __('For EndUsers'), false);
+            $fields[] = $mk('aedit', '', __('For Agents'), false);
+            if (in_array($field->get('form')->get('type'), array('G', 'T', 'A')))
+                $fields[] = $mk('close', __('Data Integrity'), __('Require entry to close a thread'), false);
+        }
+        foreach ($flagmap as $k => $bit) $values['f_' . $k] = (bool) $field->hasFlag($bit);
+        app_json(array('isNew' => false, 'title' => __('Field Configuration') . ' — ' . $field->get('label'), 'tabs' => array(array('setup', __('Field Setup')), array('settings', __('Settings'))), 'fields' => $fields, 'values' => $values, 'csrf' => $ost->getCSRFToken()));
+    }
+
+    $list = DynamicList::lookup((int) mg_s($in, 'id'));
+    if (!$list || !($list = CustomListHandler::forList($list))) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('custom list'))), 404);
+    $item = null;
+    if ($xid && !($item = $list->getItem($xid))) app_json(array('error' => 'item', 'message' => __('No such list item')), 404);
+
+    if ($route === 'managelistitems') {
+        $per = max(1, (int) $cfg->getPageSize());
+        $q = $list->getAllItems();
+        $count = $q->count();
+        $pages = max(1, (int) ceil($count / $per));
+        $p = min($pages, max(1, (int) mg_s($in, 'p')));
+        $q->limit($per)->offset(($p - 1) * $per);
+        $props = $list->getSummaryFields();
+        $rows = array();
+        foreach ($q as $it) {
+            $cfg2 = $it->getConfiguration();
+            $cols = array();
+            foreach ($props as $pf) { $v = isset($cfg2[$pf->get('id')]) ? $cfg2[$pf->get('id')] : ''; $cols[] = is_scalar($v) ? (string) $v : ''; }
+            $rows[] = array('id' => (int) $it->getId(), 'value' => (string) $it->getValue(), 'abbrev' => (string) $it->getAbbrev(), 'enabled' => (bool) $it->isEnabled(), 'sort' => (int) $it->getSortOrder(), 'props' => $cols, 'deletable' => (bool) $it->isDeletable());
+        }
+        $heads = array(); foreach ($props as $pf) $heads[] = (string) $pf->get('label');
+        app_json(array('rows' => $rows, 'heads' => $heads, 'total' => (int) $count, 'page' => $p, 'pages' => $pages));
+    }
+    if ($route === 'managelistitem') {
+        $it = $item ?: new DynamicListItem(array('list_id' => $list->getId(), 'status' => 1));
+        $fields = array(array('k' => 'value', 'label' => __('Value'), 'type' => 'text'));
+        $values = array('value' => $item ? (string) $item->getValue() : '', 'extra' => $item ? (string) $item->getAbbrev() : '');
+        if ($list->hasAbbrev()) $fields[] = array('k' => 'extra', 'label' => __('Abbreviation'), 'type' => 'text');
+        $cf = $it->getConfigurationForm();
+        if ($cf) { $fields = array_merge($fields, fb_prefix(fb_fields($cf), 'p_')); foreach (fb_values($cf) as $k => $v) $values['p_' . $k] = $v; }
+        app_json(array('isNew' => !$item, 'title' => $item ? $item->getValue() : sprintf(__('%s — Add New Item'), $list->getName()), 'tabs' => null, 'fields' => $fields, 'values' => $values, 'csrf' => $ost->getCSRFToken()));
+    }
+    if ($route === 'managesavelistitem') {
+        $errors = array();
+        $value = trim(mg_s($in, 'value'));
+        if ($value === '') $errors['value'] = __('Value required');
+        elseif (($dup = $list->getItem($value)) && (!$item || $dup->getId() != $item->getId())) $errors['value'] = __('Value already in use');
+        if (!$item && !$list->allowAdd()) $errors['value'] = __('Access Denied');
+        if ($errors) app_json(array('error' => 'invalid', 'message' => __('Correct any errors below and try again.'), 'errors' => (object) $errors), 422);
+        if (!$item) {
+            $item = $list->addItem(array('value' => $value, 'extra' => $list->hasAbbrev() ? mg_s($in, 'extra') : '', 'sort' => 0), $errors);
+            if (!$item) app_json(array('error' => 'invalid', 'message' => sprintf(__('Unable to add %s.'), __('this custom list'))), 422);
+        } elseif (!$item->update(array('value' => $value, 'abbrev' => $list->hasAbbrev() ? mg_s($in, 'extra') : '', 'sort' => $item->getSortOrder()), $errors)) {
+            app_json(array('error' => 'invalid', 'message' => __('Correct any errors below and try again.'), 'errors' => (object) $errors), 422);
+        }
+        $cf = $item->getConfigurationForm();
+        if ($cf && count($cf->getFields())) {
+            // property forms read the request itself: name the fields once, then build the form again from a request that holds them
+            $vars = fb_source($cf, fb_unprefix($in, 'p_'));
+            $_POST = $vars;
+            $item = $list->getItem((int) $item->getId());
+            $cf = $item->getConfigurationForm();
+            // what was stored must not win over what was sent
+            $sent = fb_unprefix($in, 'p_');
+            foreach ($cf->getFields() as $pf) {
+                $pk = fb_key($pf); $pt = fb_type($pf);
+                $pf->_clean = null;
+                $pf->value = $pt === 'check' ? !empty($sent[$pk]) : (isset($sent[$pk]) && is_scalar($sent[$pk]) ? (string) $sent[$pk] : null);
+            }
+            if (!$item->setConfiguration($vars, $errors)) {
+                $errs = array(); foreach (fb_errors($cf) as $k => $m) $errs['p_' . $k] = $m;
+                app_json(array('error' => 'invalid', 'message' => __('Correct any errors below and try again.'), 'errors' => (object) $errs), 422);
+            }
+        }
+        app_json(array('ok' => true, 'id' => (int) $list->getId(), 'message' => sprintf(__('Successfully updated %s.'), __('this custom list'))));
+    }
+    if ($route === 'managelistitemsmass') {
+        $act = mg_s($in, 'action'); $n = 0;
+        if ($act === 'sort') {
+            foreach ((array) (isset($in['sorts']) ? $in['sorts'] : array()) as $iid => $so) if (is_numeric($iid) && is_numeric($so) && ($it = $list->getItem((int) $iid))) { $it->sort = (int) $so; $it->save(); $n++; }
+            app_json(array('ok' => true, 'count' => $n));
+        }
+        $ids = mg_ids($in);
+        foreach ($ids as $iid) {
+            if (!($it = $list->getItem((int) $iid))) continue;
+            if ($act === 'enable') { $it->enable(); $it->save(); $n++; }
+            elseif ($act === 'disable') { $it->disable(); $it->save(); $n++; }
+            elseif ($act === 'delete' && $it->isDeletable()) { $it->delete(); $n++; }
+        }
+        app_json(array('ok' => true, 'count' => $n));
+    }
+    // import: a file or pasted lines
+    $stuff = null;
+    if (!empty($_FILES['files']['tmp_name'][0])) $stuff = array('tmp_name' => $_FILES['files']['tmp_name'][0], 'error' => $_FILES['files']['error'][0]);
+    elseif (mg_s($in, 'pasted') !== '') $stuff = mg_s($in, 'pasted');
+    $status = $stuff ? $list->importFromPost($stuff) : __('Unable to parse submitted items');
+    if (is_numeric($status) && $status) app_json(array('ok' => true, 'count' => (int) $status, 'message' => sprintf(__('Successfully imported %1$d %2$s'), $status, _N('list item', 'list items', $status))));
+    app_json(array('error' => 'invalid', 'message' => is_string($status) ? $status : __('Unable to parse submitted items')), 422);
 }
 
 $R = mg_res(isset($_GET['res']) ? (string) $_GET['res'] : '');
