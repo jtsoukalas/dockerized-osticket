@@ -21,18 +21,20 @@ elseif (strpos($_GET['sort'], 'qs-') === 0) {
   data-toggle="tooltip" title="<?php
     if (is_object($queuesort)) echo Format::htmlchars($queuesort->getName()); ?>">
   <i class="icon-caret-down pull-right"></i>
-  <span><i class="icon-sort-by-attributes-alt <?php if ($sort_dir) echo 'icon-flip-vertical'; ?>"></i> <?php echo __('Sort');?></span>
+  <span><i class="icon-filter"></i> <?php echo __('Filters');?></span>
 </span>
 <div id="sort-dropdown" class="action-dropdown anchor-right"
 onclick="javascript:
-var $et = $(event.target),
-    query = addSearchParam({'sort': $et.data('mode'), 'dir': $et.data('dir')});
+var $et = $(event.target).closest('a');
+if (!$et.data('mode')) return false;
+var query = addSearchParam({'sort': $et.data('mode'), 'dir': $et.data('dir')});
 $.pjax({
     url: '?' + query,
     timeout: 2000,
     container: '#pjax-container'});
 return false;">
   <ul class="bleed-left">
+    <li class="menu-head"><?php echo __('Sort'); ?></li>
     <?php foreach ($queue->getSortOptions() as $qs) {
     $desc = $qs->getName();
     $icon = '';

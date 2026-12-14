@@ -350,6 +350,18 @@ foreach ($tickets as $T) {
     });
   }
   paint();
+  // the layout switches live in the top bar, next to Create Ticket
+  function dockTools() {
+    var $ul = $('#sub_nav');
+    $ul.find('li.sn-view').remove();
+    var $btns = $('.views-main .list-density');
+    if (!$ul.length || !$btns.length) return;
+    var $li = $('<li class="sn-view"></li>').append($btns);
+    var $create = $ul.find('li:has(> a.create-btn)');
+    if ($create.length) $li.insertBefore($create); else $ul.append($li);
+  }
+  dockTools();
+  $(document).off('pjax:end.dock').on('pjax:end.dock', dockTools);
   // Sort sits in the title row (the empty search card above it is gone)
   $('.views-main #basic_search > .pull-right').addClass('q-sort').appendTo('.views-main .sticky.bar .content');
   // bulk actions only appear in the split layout once a ticket is ticked

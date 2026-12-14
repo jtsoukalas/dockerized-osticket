@@ -70,6 +70,7 @@ $info = $nav->getSubNavInfo();
     if ($('#split-pane iframe').length && $sel.length) num = $.trim($sel.find('td.c-number').text());
     else if (!$('.views-main').length && (m = /#\d+/.exec($('#content .sticky.bar h2').first().text() || ''))) num = m[0];
     if (num && num.charAt(0) !== '#') num = '#' + num;
+    if (!$('.views-main').length) $('#sub_nav li.sn-view').remove();
     $('.sn-current').text(num);
     $('.sn-crumbs').toggleClass('no-cur', !num);
   }

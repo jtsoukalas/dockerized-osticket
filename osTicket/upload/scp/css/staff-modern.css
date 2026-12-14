@@ -2501,7 +2501,6 @@ html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; l
     html[data-split="on"] #content .sticky.bar .content .pull-left { order: 1; flex: 0 1 auto; }
     html[data-split="on"] #content .sticky.bar .content .configureQ { order: 2; }
     html[data-split="on"] #content .sticky.bar .content .pull-right.q-sort { order: 3; flex: 0 0 auto; margin-left: auto; display: block; height: auto !important; }
-    html[data-split="on"] #content .sticky.bar .content .list-split { order: 4; margin-left: 0; }
     html[data-split="on"] #content .sticky.bar .content .pull-right { order: 5; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
     html[data-split="on"] #content .sticky.bar .content .pull-right > * { float: none !important; }
     /* the open ticket is the main view now: the list header keeps only the title, and the bulk actions show up when tickets are ticked */
@@ -2622,7 +2621,7 @@ html[data-rail="wide"] #sub_nav.has-tools > li:has(> a[href*="a=open"]) { displa
 html[data-theme="dark"] .tix-people .av-a { background: #26335f; color: #b9c7ff; }
 html[data-theme="dark"] .tix-people .av-b { background: #1d4030; color: #a8e6c0; }
 /* the queue tabs of the old top bar are in the Views panel; only breadcrumb, search and Create Ticket stay up here */
-#sub_nav.has-tools > li:not(.sn-crumbs):not(.sn-search):not(:has(> a.create-btn)) { display: none !important; }
+#sub_nav.has-tools > li:not(.sn-crumbs):not(.sn-search):not(.sn-view):not(:has(> a.create-btn)) { display: none !important; }
 
 /* menu entries and form section headers were inheriting osTicket's dark grey (#555) and looked washed out */
 .action-dropdown li a, .action-dropdown li { color: var(--st-text); }
@@ -2637,4 +2636,17 @@ html .action-dropdown ul li > a:hover, html .noclick-dropdown ul li > a:hover { 
 
 /* a little air between the toolbar buttons (and their menus) and the table below */
 #content .sticky.bar:not(.fixed):not(.stop) .content { display: flow-root; padding-bottom: 8px; }
-html[data-split="on"] #content .sticky.bar .content { display: flex; }
+html[data-split="on"] #content .sticky.bar:not(.fixed):not(.stop) .content { display: flex; }
+
+/* Filters button like the design: funnel + label, plain, on the title row */
+.views-main .sticky.bar .q-sort .action-button { background: transparent; border: 0; box-shadow: none; color: var(--st-text); font-size: 15px; font-weight: 500; }
+.views-main .sticky.bar .q-sort .action-button:hover { background: var(--st-hover); }
+.views-main .sticky.bar .q-sort .action-button .icon-caret-down { display: none; }
+.views-main .sticky.bar .q-sort .action-button i.icon-filter { font-size: 17px; margin-right: 4px; }
+.action-dropdown li.menu-head { padding: 6px 14px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--st-muted); pointer-events: none; }
+/* layout switches in the top bar */
+#sub_nav.has-tools > li.sn-view { display: flex; gap: 6px; margin-left: auto; }
+#sub_nav.has-tools > li.sn-view + li { margin-left: 0; }
+#sub_nav.has-tools > li.sn-view .list-density { margin: 0; }
+
+html[data-split="on"] #content .sticky.bar .content .pull-left, html[data-split="on"] #content .sticky.bar .content .configureQ { width: auto !important; flex: 0 0 auto; }
