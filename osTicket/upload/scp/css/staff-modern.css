@@ -2473,6 +2473,12 @@ html.embedded #container { margin: 0; }
 html.embedded body { padding: 0; }
 html.embedded #content .sticky.bar, html.embedded .sticky.bar { position: static !important; width: auto !important; }
 html.embedded #content { padding-top: 8px; }
+/* ticket header inside the split pane: title on the left, action buttons on the right, wrapping under it when the pane is narrow */
+html.embedded #content .sticky.bar:not(.stop) .content { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; width: auto !important; margin: 0; padding: 0 4px; }
+html.embedded #content .sticky.bar:not(.stop) .content > .pull-left { float: none; order: 1; min-width: 0; margin: 0; }
+html.embedded #content .sticky.bar:not(.stop) .content > .pull-right { float: none; order: 2; display: flex; flex-direction: row-reverse; flex-wrap: wrap; gap: 6px; margin: 0 0 0 auto; }
+html.embedded #content .sticky.bar:not(.stop) .content > .pull-right > * { float: none !important; margin: 0; }
+html.embedded #content .sticky.bar:not(.stop) .content h2 { margin: 0; font-size: 20px; }
 /* pop-up dialogs must fit the narrow pane instead of being centred on a width they do not have */
 html.embedded .dialog { width: calc(100% - 24px) !important; max-width: 650px; left: 50% !important; transform: translateX(-50%); }
 .list-split, #split-pane { display: none; }
