@@ -6,9 +6,10 @@ import { t } from './i18n'
 
 /* The Manage menu: one list and one form that are drawn from what the server describes
    (columns, actions, fields), so a help topic, an SLA plan, an API key or a page differ only on the server. */
+type Cond = [string, unknown, boolean?]
 type Opt = { id: number | string; name: string; group?: string }
-type Field = { k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time'; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: [string, unknown] }
-type Item = { isNew: boolean; title: string; fields: Field[]; values: Record<string, unknown>; tabs?: [string, string][]; extra?: { forms: { id: number; title: string; type?: string; fields: { id: number; label: string; type: string; visibility: string; name: string }[] }[] }; csrf: string }
+type Field = { k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time'; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: Cond | Cond[] }
+type Item = { note?: string; isNew: boolean; title: string; fields: Field[]; values: Record<string, unknown>; tabs?: [string, string][]; extra?: { forms: { id: number; title: string; type?: string; fields: { id: number; label: string; type: string; visibility: string; name: string }[] }[] }; csrf: string }
 type Row = { id: number; locked?: boolean }
 
 export function ManageList({ res }: { res: string }) {
@@ -23,21 +24,25 @@ export function ManageList({ res }: { res: string }) {
 const html = (s: string) => s.replace(/<[^>]+>/g, (m) => (/^<\/?(strong|em|b|i)>$/i.test(m) ? m : ''))
 const Label = ({ s }: { s: string }) => <span dangerouslySetInnerHTML={{ __html: html(s) }} />
 
-export function ManageForm({ res, id, instance }: { res: string; id?: number; instance?: number }) {
-  const inst = instance !== undefined
-  const back = inst ? `#/admin/manage/${res}/${id}` : `#/admin/manage/${res}`
-  const { data, error } = useLoad<Item>(() => (inst ? adminGet<Item>('manageplugininstance', { id, xid: instance || undefined }) : adminGet<Item>('manageitem', { res, id })), [res, id, instance])
+export type Sub = { kind: 'instance' | 'entry'; n: number }
+const SUB = { instance: { get: 'manageplugininstance', save: 'managepluginsaveinstance' }, entry: { get: 'managescheduleentry', save: 'managesaveentry' } }
+
+export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; sub?: Sub; clone?: number }) {
+  const back = sub ? `#/admin/manage/${res}/${id}` : `#/admin/manage/${res}`
+  const { data, error } = useLoad<Item>(() => (sub ? adminGet<Item>(SUB[sub.kind].get, { id, xid: sub.n || undefined }) : adminGet<Item>('manageitem', { res, id, clone })), [res, id, sub?.kind, sub?.n, clone])
   const [v, setV] = useState<Record<string, unknown> | null>(null)
   const [tab, setTab] = useState('')
-  const f = useForm(inst ? 'managepluginsaveinstance' : `managesave&res=${res}`, data?.csrf, back)
+  const f = useForm(sub ? SUB[sub.kind].save : `managesave&res=${res}`, data?.csrf, back)
   useEffect(() => { if (data) { setV(data.values); setTab(data.tabs?.[0]?.[0] ?? '') } }, [data])
   if (!data || !v) return <Loading error={error} />
   const d = data
   const set = (k: string, x: unknown) => setV((c) => (c ? { ...c, [k]: x } : c))
-  const shown = (fl: Field) => (!fl.when || v[fl.when[0]] === fl.when[1]) && (!d.tabs || fl.tab === tab)
+  const holds = ([k, x, not]: Cond) => (Array.isArray(x) ? x.includes(v[k]) : v[k] === x) !== !!not
+  const shown = (fl: Field) => (!fl.when || (Array.isArray(fl.when[0]) ? (fl.when as Cond[]).every(holds) : holds(fl.when as Cond))) && (!d.tabs || fl.tab === tab)
   const title = d.isNew ? d.title : String(v.name ?? v.topic ?? v.key ?? v.apikey ?? v.ipaddr ?? d.title)
   return (
-    <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(inst ? { ...v, id, xid: instance } : { ...v, id })} saveLabel={d.isNew ? t('Create') : t('Save Changes')}>
+    <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n } : { ...v, id })} saveLabel={d.isNew ? t('Create') : t('Save Changes')}>
+      {d.note && <p className="muted">{d.note}</p>}
       {d.tabs && <Tabs cur={tab} onPick={setTab} tabs={d.tabs} />}
       {d.fields.filter(shown).map((fl) => {
         const val = v[fl.k]
@@ -62,7 +67,8 @@ export function ManageForm({ res, id, instance }: { res: string; id?: number; in
         return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type={fl.type === 'number' ? 'number' : fl.type === 'date' ? 'date' : fl.type === 'time' ? 'time' : 'text'} step="any" readOnly={fl.readonly && !d.isNew} value={String(val ?? '')} onChange={(e) => set(fl.k, e.target.value)} />{fl.help && <small className="muted">{fl.help}</small>}{err}</label>
       })}
       {d.tabs && tab === 'forms' && d.extra?.forms && <TopicForms extra={d.extra as NonNullable<Item['extra']>} v={v} set={set} />}
-      {res === 'plugin' && !inst && !d.isNew && d.extra && <Instances pid={id!} extra={d.extra as unknown as { instances: { id: number; name: string; enabled: boolean }[]; warn: string }} csrf={d.csrf} />}
+      {res === 'plugin' && !sub && !d.isNew && d.extra && <Instances pid={id!} extra={d.extra as unknown as { instances: { id: number; name: string; enabled: boolean }[]; warn: string }} csrf={d.csrf} />}
+      {res === 'schedule' && !sub && !d.isNew && d.extra && <ScheduleExtras sid={id!} extra={d.extra as unknown as SchedExtra} v={v} set={set} csrf={d.csrf} />}
     </FormPage>
   )
 }
@@ -139,6 +145,71 @@ function Instances({ pid, extra, csrf }: { pid: number; extra: { instances: { id
         <button type="button" className="btn" disabled={!sel.length} onClick={() => act('disable')}>{t('Disable')}</button>
         <button type="button" className="btn danger" disabled={!sel.length} onClick={() => act('delete')}>{t('Delete')}</button>
       </div>
+    </div>
+  )
+}
+
+/* a schedule: its entries (when it is open), the holiday schedules it follows, a copy of it, and the working-hours diagnostic */
+type SchedExtra = { entries: { id: number; name: string; desc: string; updated: string }[]; bizhrs: boolean; holidays: { id: number; name: string; n: number }[]; tz: string }
+function ScheduleExtras({ sid, extra, v, set, csrf }: { sid: number; extra: SchedExtra; v: Record<string, unknown>; set: (k: string, x: unknown) => void; csrf: string }) {
+  const [sel, setSel] = useState<number[]>([])
+  const [err, setErr] = useState('')
+  const [open, setOpen] = useState(false)
+  const hol = ((v.holidays as number[]) ?? [])
+  async function del() {
+    if (!confirm(t('Delete the selected items? This cannot be undone.'))) return
+    setErr('')
+    try { await adminSend('managescheduleentries', csrf, { id: sid, ids: sel }); location.reload() } catch (e) { setErr(e instanceof Error ? e.message : t('Something went wrong')) }
+  }
+  return (
+    <>
+      <div className="dfield">
+        <h3>{t('Entries')} ({extra.entries.length})</h3>
+        <p className="muted">{t('All times are in %s timezone', extra.tz || t('Floating'))}</p>
+        {err && <p className="error" role="alert">{err}</p>}
+        <table className="utable"><thead><tr><th className="ck" /><th>{t('Name')}</th><th>{t('Repeats')}</th><th>{t('Updated')}</th></tr></thead><tbody>
+          {extra.entries.map((e) => (
+            <tr key={e.id}><td className="ck"><input type="checkbox" aria-label={t('Select')} checked={sel.includes(e.id)} onChange={(x) => setSel(x.target.checked ? [...sel, e.id] : sel.filter((y) => y !== e.id))} /></td>
+              <td><a href={`#/admin/manage/schedule/${sid}/entry/${e.id}`}><strong>{e.name}</strong></a></td><td>{e.desc}</td><td>{e.updated}</td></tr>))}
+          {!extra.entries.length && <tr><td colSpan={4} className="muted">{t('Nothing here yet')}</td></tr>}
+        </tbody></table>
+        <div className="row">
+          <a className="btn" href={`#/admin/manage/schedule/${sid}/entry/new`}>＋ {t('Add New Entry')}</a>
+          <button type="button" className="btn danger" disabled={!sel.length} onClick={del}>{t('Delete')}</button>
+          <a className="btn" href={`#/admin/manage/schedule/new/clone/${sid}`}>{t('Clone')}</a>
+          {extra.bizhrs && <button type="button" className="btn" onClick={() => setOpen(!open)}>{t('Diagnostic')}</button>}
+        </div>
+      </div>
+      {open && <Diagnostic sid={sid} />}
+      {extra.bizhrs && (
+        <fieldset className="dfield"><legend>{t('Check all Holiday Schedules applicable to this schedule')}</legend>
+          {extra.holidays.map((h) => (
+            <label className="check" key={h.id}><input type="checkbox" checked={hol.includes(h.id)} onChange={(e) => set('holidays', e.target.checked ? [...hol, h.id] : hol.filter((x) => x !== h.id))} /> <a href={`#/admin/manage/schedule/${h.id}`}>{h.name}</a> <span className="muted">({h.n})</span></label>))}
+          {!extra.holidays.length && <p className="muted">{t('Nothing here yet')}</p>}
+        </fieldset>)}
+    </>
+  )
+}
+
+function Diagnostic({ sid }: { sid: number }) {
+  const now = new Date(); const pad = (n: number) => String(n).padStart(2, '0')
+  const [date, setDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`)
+  const [hours, setHours] = useState('24')
+  const [out, setOut] = useState<string[] | null>(null)
+  const [err, setErr] = useState('')
+  async function run() {
+    setErr('')
+    try { setOut((await adminGet<{ timeline: string[] }>('managediagnostic', { id: sid, date, hours })).timeline) } catch (e) { setOut(null); setErr(e instanceof Error ? e.message : t('Something went wrong')) }
+  }
+  return (
+    <div className="dfield"><h3>{t('Timeline Diagnostics')}</h3>
+      <div className="row">
+        <label>{t('Date Time')} <input type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label>{t('Hours')} <input type="number" min="0" step="any" value={hours} onChange={(e) => setHours(e.target.value)} /></label>
+        <button type="button" className="btn" onClick={run}>{t('Apply')}</button>
+      </div>
+      {err && <p className="error" role="alert">{err}</p>}
+      {out && <><strong>{t('Working Hours Timeline')}</strong><ul>{out.map((l, i) => <li key={i}><code>{l.replace(/\s+/g, ' ')}</code></li>)}</ul></>}
     </div>
   )
 }

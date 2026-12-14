@@ -632,5 +632,16 @@
  "Instances (%d)": "Στιγμιότυπα (%d)",
  "No instances yet": "Δεν υπάρχουν στιγμιότυπα ακόμη",
  "Requires osTicket %s+": "Απαιτεί osTicket %s+",
- "To add a plugin into the system, download and place the plugin into the include/plugins folder. Once in there, it will show up in this list.": "Για να προσθέσετε ένα πρόσθετο στο σύστημα, κατεβάστε το και τοποθετήστε το στον φάκελο include/plugins. Μόλις μπει εκεί, θα εμφανιστεί σε αυτή τη λίστα."
+ "To add a plugin into the system, download and place the plugin into the include/plugins folder. Once in there, it will show up in this list.": "Για να προσθέσετε ένα πρόσθετο στο σύστημα, κατεβάστε το και τοποθετήστε το στον φάκελο include/plugins. Μόλις μπει εκεί, θα εμφανιστεί σε αυτή τη λίστα.",
+ "Add New Entry": "Προσθήκη νέας εγγραφής",
+ "All times are in %s timezone": "Όλες οι ώρες είναι στη ζώνη ώρας %s",
+ "Check all Holiday Schedules applicable to this schedule": "Επιλέξτε όλα τα προγράμματα αργιών που ισχύουν για αυτό το πρόγραμμα",
+ "Clone": "Κλωνοποίηση",
+ "Date Time": "Ημερομηνία και ώρα",
+ "Entries": "Εγγραφές",
+ "Floating": "Κυμαινόμενη",
+ "Hours": "Ώρες",
+ "Repeats": "Επαναλαμβάνεται",
+ "Timeline Diagnostics": "Διαγνωστικά χρονοδιαγράμματος",
+ "Working Hours Timeline": "Χρονοδιάγραμμα ωρών εργασίας"
 }

@@ -1,4 +1,4 @@
-import { ManageForm, ManageList } from './Manage'
+import { ManageForm, ManageList, type Sub } from './Manage'
 import { AgentList, AgentPage, DeptList, DeptPage, RoleList, RolePage, TeamList, TeamPage } from './Admin'
 import { useEffect, useState } from 'react'
 import NewTicket from './NewTicket'
@@ -23,9 +23,9 @@ export function applyTheme(set?: string) {
 
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage'; res?: string; id?: number; isNew?: boolean; instance?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
 function adminScreen(a: NonNullable<Route['admin']>) {
-  if (a.kind === 'manage') { const k = 'm' + a.res + (a.id ?? (a.isNew ? 'new' : '')); return a.isNew || a.id ? <ManageForm res={a.res!} id={a.id} instance={a.instance} key={k + (a.instance ?? '')} /> : <ManageList res={a.res!} key={k} /> }
+  if (a.kind === 'manage') { const k = 'm' + a.res + (a.id ?? (a.isNew ? 'new' : '')); return a.isNew || a.id ? <ManageForm res={a.res!} id={a.id} sub={a.sub} clone={a.clone} key={k + (a.sub ? a.sub.kind + a.sub.n : '') + (a.clone ?? '')} /> : <ManageList res={a.res!} key={k} /> }
   const key = a.kind + (a.id ?? (a.isNew ? 'new' : ''))
   if (a.kind === 'teams') return a.isNew ? <TeamPage key={key} /> : a.id ? <TeamPage id={a.id} key={key} /> : <TeamList />
   if (a.kind === 'roles') return a.isNew ? <RolePage key={key} /> : a.id ? <RolePage id={a.id} key={key} /> : <RoleList />
@@ -45,7 +45,7 @@ function parse(hash: string): Route {
     return { issues: { view: 'list' } }
   }
   if (p[0] === 'admin') {
-    if (p[1] === 'manage') return { admin: { kind: 'manage', res: p[2] || 'topic', id: Number(p[3]) || undefined, isNew: p[3] === 'new', instance: p[4] === 'instance' ? (p[5] === 'new' ? 0 : Number(p[5]) || 0) : undefined } }
+    if (p[1] === 'manage') return { admin: { kind: 'manage', res: p[2] || 'topic', id: Number(p[3]) || undefined, isNew: p[3] === 'new', sub: p[4] === 'instance' || p[4] === 'entry' ? { kind: p[4], n: p[5] === 'new' ? 0 : Number(p[5]) || 0 } : undefined, clone: p[4] === 'clone' ? Number(p[5]) || undefined : undefined } }
     const kind = (['agents', 'teams', 'roles', 'departments'].includes(p[1] ?? '') ? p[1] : 'agents') as 'agents' | 'teams' | 'roles' | 'departments'
     return { admin: { kind, id: Number(p[2]) || undefined, isNew: p[2] === 'new' } }
   }
@@ -136,7 +136,7 @@ const ADMIN_TABS = (): AdminTab[] => [
   { key: 'settings', name: t('Settings'), href: '/scp/settings.php', icon: 'settings' },
   { key: 'manage', name: t('Manage'), href: '#/admin/manage/topic', icon: 'manage', subs: [
     ['manage:topic', t('Help Topics'), '#/admin/manage/topic'], ['manage:filter', t('Filters'), '/scp/filters.php'], ['manage:sla', t('SLA'), '#/admin/manage/sla'],
-    ['manage:schedule', t('Schedules'), '/scp/schedules.php'], ['manage:apikey', t('API'), '#/admin/manage/apikey'], ['manage:page', t('Pages'), '#/admin/manage/page'],
+    ['manage:schedule', t('Schedules'), '#/admin/manage/schedule'], ['manage:apikey', t('API'), '#/admin/manage/apikey'], ['manage:page', t('Pages'), '#/admin/manage/page'],
     ['manage:form', t('Forms'), '/scp/forms.php'], ['manage:list', t('Lists'), '/scp/lists.php'], ['manage:plugin', t('Plugins'), '#/admin/manage/plugin'],
   ] },
   { key: 'emails', name: t('Emails'), href: '/scp/emails.php', icon: 'emails' },

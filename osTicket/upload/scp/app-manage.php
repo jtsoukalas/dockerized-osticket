@@ -161,6 +161,101 @@ function fb_errors($form) {
     foreach ($form->getFields() as $f) if (($m = $f->errors())) $e[fb_key($f)] = is_array($m) ? implode(' ', $m) : (string) $m;
     return $e;
 }
+
+/* ---- schedules: plain values for the entry form (the classic one went through date widgets) ---- */
+function sc_clean_time($v) { $t = DateTime::createFromFormat('!H:i', trim((string) $v)); return $t ? $t : null; }
+// the entry as the form shows it
+function sc_entry_values($e) {
+    $i = $e->getInfo();
+    $starts = $e->getStartsDatetime(); $ends = $e->getEndsDatetime();
+    $v = array('name' => (string) $e->getName(), 'repeats' => (string) $i['repeats'], 'starts_on' => $starts->format('Y-m-d'), 'starts_at' => $starts->format('H:i'), 'ends_at' => $ends->format('H:i'),
+        'allday' => (bool) $e->isFullDay(), 'stops_on' => $i['stops_on'] ? $e->getStopsDatetime()->format('Y-m-d') : '',
+        'weekly_day' => '', 'monthly' => 'day', 'monthly_day' => '', 'yearly' => 'date', 'yearly_month' => '', 'yearly_day' => '');
+    switch ($i['repeats']) {
+    case 'weekly': $v['weekly_day'] = (string) $i['day']; break;
+    case 'weekdays': case 'weekends': $v['weekly_day'] = $i['repeats']; $v['repeats'] = 'weekly'; break;
+    case 'monthly': $v['monthly'] = $i['week'] ? (string) $i['week'] : 'day'; $v['monthly_day'] = (string) $i['day']; break;
+    case 'yearly': $v['yearly'] = $i['week'] ? (string) $i['week'] : 'date'; $v['yearly_month'] = (string) $i['month']; $v['yearly_day'] = (string) $i['day']; break;
+    }
+    return $v;
+}
+function sc_entry_fields($tz, $holidays) {
+    $req = __('Selection required');
+    $weeks = array('1' => __('First'), '2' => __('Second'), '3' => __('Third'), '4' => __('Fourth'), '5' => __('Fifth'), '-1' => __('Last'));
+    $days = mg_opts(ScheduleEntry::getTranslatedDays(), true);
+    $rep = array('repeats', 'weekly'); 
+    return array(
+        array('k' => 'name', 'label' => __('Name'), 'type' => 'text'),
+        array('k' => 'starts_on', 'label' => __('Starts on'), 'type' => 'date'),
+        array('k' => 'allday', 'label' => __('All Day'), 'type' => 'check', 'text' => __('Full 24-hour day')),
+        array('k' => 'starts_at', 'label' => __('Starts at'), 'type' => 'time', 'when' => array('allday', false)),
+        array('k' => 'ends_at', 'label' => __('Ends at'), 'type' => 'time', 'when' => array('allday', false)),
+        array('k' => 'repeats', 'label' => __('Repeats'), 'type' => 'select', 'options' => mg_opts(ScheduleEntry::getFrequencies(), true)),
+        array('k' => 'stops_on', 'label' => __('Until'), 'type' => 'date', 'help' => __('Forever'), 'when' => array('repeats', array('daily', 'weekly', 'monthly', 'yearly'))),
+        array('k' => 'weekly_day', 'label' => __('Day of the Week'), 'type' => 'select', 'options' => array_merge($days, array(array('id' => 'weekdays', 'name' => sprintf('%s (%s)', __('Weekdays'), __('Mon-Fri'))), array('id' => 'weekends', 'name' => sprintf('%s (%s)', __('Weekends'), __('Sat-Sun'))))), 'none' => __('Select Day of the Week'), 'when' => array('repeats', 'weekly')),
+        array('k' => 'monthly', 'label' => __('On the'), 'type' => 'select', 'options' => mg_opts(array('day' => __('Day of the Month Entered')) + $weeks, true), 'when' => array('repeats', 'monthly')),
+        array('k' => 'monthly_day', 'label' => __('Day'), 'type' => 'select', 'options' => $days, 'none' => __('Day'), 'when' => array(array('repeats', 'monthly'), array('monthly', 'day', true))),
+        array('k' => 'yearly', 'label' => __('On the'), 'type' => 'select', 'options' => mg_opts(array('date' => __('Date Entered')) + $weeks, true), 'when' => array('repeats', 'yearly')),
+        array('k' => 'yearly_day', 'label' => __('Day'), 'type' => 'select', 'options' => $days, 'none' => __('Day'), 'when' => array(array('repeats', 'yearly'), array('yearly', 'date', true))),
+        array('k' => 'yearly_month', 'label' => __('In'), 'type' => 'select', 'options' => mg_opts(ScheduleEntry::getMonths(), true), 'none' => __('Month'), 'when' => array(array('repeats', 'yearly'), array('yearly', 'date', true))));
+}
+// the same checks and the same columns as ScheduleEntryForm::process()
+function sc_entry_process($sch, $in, $eid, &$errors) {
+    $req = __('Selection required'); $need = __('This is a required field');
+    $name = trim(mg_s($in, 'name')); $rep = mg_s($in, 'repeats'); $all = mg_b($in, 'allday');
+    if ($name === '') $errors['name'] = $need;
+    if (!isset(ScheduleEntry::getFrequencies()[$rep])) $errors['repeats'] = $req;
+    $startsOn = DateTime::createFromFormat('!Y-m-d', mg_s($in, 'starts_on'));
+    if (!$startsOn) $errors['starts_on'] = __('Valid Start Date required');
+    $stopsOn = null;
+    if ($rep !== 'never' && mg_s($in, 'stops_on') !== '') {
+        $stopsOn = DateTime::createFromFormat('!Y-m-d', mg_s($in, 'stops_on'));
+        if (!$stopsOn) $errors['stops_on'] = __('Valid Start Date required');
+        elseif ($startsOn && $stopsOn->getTimestamp() <= $startsOn->getTimestamp()) $errors['stops_on'] = __('Must be in the future');
+    }
+    $sa = '00:00'; $ea = '23:59';
+    if (!$all) {
+        $a = sc_clean_time(mg_s($in, 'starts_at')); $b = sc_clean_time(mg_s($in, 'ends_at'));
+        if (!$a) $errors['starts_at'] = $need;
+        if (!$b) $errors['ends_at'] = $need;
+        if ($a && $b) { if ($a->getTimestamp() >= $b->getTimestamp() + 59) $errors['ends_at'] = __('Invalid time span'); $sa = $a->format('H:i'); $ea = $b->format('H:i'); }
+    }
+    $wd = mg_s($in, 'weekly_day'); $mo = mg_s($in, 'monthly'); $yr = mg_s($in, 'yearly');
+    if ($rep === 'weekly' && !in_array($wd, array('1', '2', '3', '4', '5', '6', '7', 'weekdays', 'weekends'), true)) $errors['weekly_day'] = $req;
+    if ($rep === 'monthly') { if ($mo === '') $errors['monthly'] = $req; elseif ($mo !== 'day' && !isset(ScheduleEntry::getTranslatedDays()[(int) mg_s($in, 'monthly_day')])) $errors['monthly_day'] = $req; }
+    if ($rep === 'yearly') {
+        if ($yr === '') $errors['yearly'] = $req;
+        elseif ($yr !== 'date') {
+            if (!isset(ScheduleEntry::getTranslatedDays()[(int) mg_s($in, 'yearly_day')])) $errors['yearly_day'] = $req;
+            if (!isset(ScheduleEntry::getMonths()[(int) mg_s($in, 'yearly_month')])) $errors['yearly_month'] = $req;
+        }
+    }
+    if ($errors) return false;
+    $vars = array('name' => $name, 'repeats' => $rep);
+    $dt = DateTimeImmutable::createFromMutable($startsOn);
+    list($h, $m) = explode(':', $sa); $starts = $dt->setTime($h, $m, 0);
+    list($h, $m) = explode(':', $ea); $ends = $dt->setTime($h, $m, $m == '00' ? 0 : 59);
+    $vars['starts_on'] = $starts->format('Y-m-d'); $vars['starts_at'] = $starts->format('H:i:s');
+    $vars['ends_on'] = $ends->format('Y-m-d'); $vars['ends_at'] = $ends->format('H:i:s');
+    if ($stopsOn) $vars['stops_on'] = $stopsOn->format('Y-m-d H:i:s');
+    switch ($rep) {
+    case 'weekly':
+        if ($wd === 'weekdays' || $wd === 'weekends') $vars['repeats'] = $wd; else $vars['day'] = (int) $wd;
+        break;
+    case 'monthly':
+        if ($mo === 'day') $vars['day'] = (int) $startsOn->format('d'); else { $vars['week'] = (int) $mo; $vars['day'] = (int) mg_s($in, 'monthly_day'); }
+        break;
+    case 'yearly':
+        if ($yr === 'date') { $vars['day'] = (int) $startsOn->format('d'); $vars['month'] = (int) $startsOn->format('m'); }
+        else { $vars['week'] = (int) $yr; $vars['day'] = (int) mg_s($in, 'yearly_day'); $vars['month'] = (int) mg_s($in, 'yearly_month'); }
+        break;
+    }
+    $chk = $vars; if ($eid) $chk['id'] = $eid;
+    if (!$sch->isEntryUnique($chk, $errors)) return false;
+    // columns this kind of entry does not use are cleared
+    return $vars + array('stops_on' => null, 'day' => null, 'week' => null, 'month' => null);
+}
+
 $mg_status = array(array('id' => 1, 'name' => __('Active')), array('id' => 0, 'name' => __('Disabled')));
 
 /* One description per resource.
@@ -282,6 +377,68 @@ function mg_res($name) {
             'lookup' => function ($id) { return Page::lookup($id); },
             'enable' => function ($ids) { return Page::objects()->filter(array('id__in' => $ids))->update(array('isactive' => 1)); },
             'disable' => function ($ids) { global $cfg; $n = 0; foreach (Page::objects()->filter(array('id__in' => $ids)) as $p) if (!in_array($p->getId(), $cfg->getDefaultPages()) && $p->disable()) $n++; return $n; },
+        );
+
+    case 'schedule':
+        $sorts = array('name' => 'name', 'type' => 'flags', 'created' => 'created', 'updated' => 'updated');
+        return array('title' => __('Schedules'), 'add' => __('Add New Schedule'), 'one' => 'selected schedule', 'many' => 'selected schedules', 'what' => __('this schedule'), 'sorts' => $sorts, 'defsort' => 'name',
+            'cols' => array(array('name', __('Name'), 'name'), array('type', __('Type'), 'type'), array('created', __('Created'), 'created'), array('updated', __('Last Updated'), 'updated')),
+            'query' => function () { return Schedule::objects(); },
+            'row' => function ($o) {
+                return array('id' => (int) $o->getId(), 'locked' => false, 'name' => $o->getName() . ' (' . $o->getNumEntries() . ')', 'type' => (string) $o->getTypeDesc(), 'created' => (string) Format::date($o->getCreated()), 'updated' => (string) Format::datetime($o->getUpdated()));
+            },
+            'acts' => array(array('delete', __('Delete'), true, '1')),
+            'fields' => function ($o) {
+                $tz = array(); foreach (DateTimeZone::listIdentifiers() as $z) $tz[] = array('id' => $z, 'name' => str_replace('/', ' / ', $z));
+                return array(
+                    array('k' => 'name', 'label' => __('Name'), 'type' => 'text'),
+                    $o ? array('k' => 'type', 'label' => __('Type'), 'type' => 'readonly') : array('k' => 'type', 'label' => __('Type'), 'type' => 'select', 'options' => mg_opts(Schedule::getTypes(), true)),
+                    array('k' => 'timezone', 'label' => __('Timezone'), 'type' => 'select', 'options' => $tz, 'none' => __("Schedule's timezone"), 'zero' => '', 'help' => __('Leave selection empty for Floating Timezone')),
+                    array('k' => 'description', 'label' => __('Description'), 'type' => 'textarea'));
+            },
+            'values' => function ($o) {
+                if (!$o) return array('name' => '', 'type' => 'bizhrs', 'timezone' => '', 'description' => '', 'holidays' => array());
+                return array('name' => (string) $o->getName(), 'type' => (string) $o->getTypeDesc(), 'timezone' => (string) $o->timezone, 'description' => (string) $o->description, 'holidays' => array_map('intval', $o->getHolidays() ?: array()));
+            },
+            'clone' => function ($src, $v) { $v['type'] = $src->isBusinessHours() ? 'bizhrs' : 'hdays'; $v['timezone'] = (string) $src->timezone; $v['description'] = 'Copy of ' . $src->getName(); $v['clone_from'] = (int) $src->getId(); return $v; },
+            'extra' => function ($o) {
+                if (!$o) return array('entries' => array(), 'bizhrs' => false);
+                $ents = array();
+                foreach (ScheduleEntry::objects()->filter(array('schedule_id' => $o->getId()))->order_by('sort', 'name') as $e)
+                    $ents[] = array('id' => (int) $e->getId(), 'name' => (string) $e->getName(), 'desc' => html_entity_decode(strip_tags($e->getDesc()), ENT_QUOTES, 'UTF-8'), 'updated' => (string) Format::datetime($e->getUpdated()));
+                $hol = array();
+                if ($o->isBusinessHours()) foreach (HolidaysSchedule::getSchedules() as $h) $hol[] = array('id' => (int) $h->getId(), 'name' => (string) $h->getName(), 'n' => (int) $h->getNumEntries());
+                return array('entries' => $ents, 'bizhrs' => (bool) $o->isBusinessHours(), 'holidays' => $hol, 'tz' => (string) $o->getTimezone());
+            },
+            'save' => function ($in, &$errors, $o) {
+                $name = trim(mg_s($in, 'name')); $tz = mg_s($in, 'timezone');
+                if ($name === '') $errors['name'] = __('This is a required field');
+                elseif (($same = Schedule::getIdByName($name)) && (!$o || $same != $o->getId())) $errors['name'] = __('Name already in use');
+                if ($tz !== '' && !in_array($tz, DateTimeZone::listIdentifiers(), true)) $errors['timezone'] = __('Selection required');
+                $type = mg_s($in, 'type'); $src = null;
+                if (!$o) {
+                    if (!isset(Schedule::getTypes()[$type])) $errors['type'] = __('Selection required');
+                    if (($cid = (int) mg_s($in, 'clone_from')) && ($src = Schedule::lookup($cid)) && !$errors && strcasecmp($src->getType(), $type))
+                        $errors['type'] = sprintf(__('Type must be of %s to clone this Schedule'), $src->getTypeDesc());
+                }
+                if ($errors) return false;
+                $hol = array(); foreach ((array) (isset($in['holidays']) ? $in['holidays'] : array()) as $h) if (is_numeric($h)) $hol[] = (int) $h;
+                if ($o) {
+                    foreach (array('name' => $name, 'timezone' => $tz ?: null, 'description' => mg_s($in, 'description')) as $k => $v) $o->set($k, $v);
+                    if (!$o->save(true)) return false;
+                    if ($o->isBusinessHours()) $o->saveConfiguration(array('holidays' => $hol));
+                    return $o;
+                }
+                $s = Schedule::create(array('name' => $name, 'timezone' => $tz ?: null, 'description' => mg_s($in, 'description')));
+                if (!$s) return false;
+                $s->setFlag(Schedule::FLAG_BIZHRS, $type == 'bizhrs');
+                if (!$s->save()) return false;
+                if ($s->isBusinessHours()) $s->saveConfiguration(array('holidays' => $hol));
+                if ($src) $s->cloneEntries($src);
+                return $s;
+            },
+            'delete' => function ($o) { $id = (int) $o->getId(); if (!$o->delete()) return false; db_query('DELETE FROM ' . CONFIG_TABLE . ' WHERE namespace=' . db_input('schedule.' . $id)); return true; },
+            'lookup' => function ($id) { return Schedule::lookup($id); },
         );
 
     case 'plugin':
@@ -458,6 +615,51 @@ if (in_array($route, array('manageplugininstance', 'managepluginsaveinstance', '
     app_json(array('ok' => true, 'message' => __('Successfully updated')));
 }
 
+/* ---- schedules: entries and the diagnostic ---- */
+if ($route === 'managescheduleentry' || $route === 'managesaveentry' || $route === 'managescheduleentries' || $route === 'managediagnostic') {
+    $in = $route === 'managesaveentry' || $route === 'managescheduleentries' ? app_body() : $_GET;
+    if (in_array($route, array('managesaveentry', 'managescheduleentries')) && $_SERVER['REQUEST_METHOD'] !== 'POST') app_json(array('error' => 'method', 'message' => 'Wrong method'), 405);
+    $sch = Schedule::lookup((int) mg_s($in, 'id'));
+    if (!$sch) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('Schedule'))), 404);
+    $eid = (int) mg_s($in, 'xid'); $e = null;
+    if ($eid && (!($e = ScheduleEntry::lookup($eid)) || $e->getScheduleId() != $sch->getId())) app_json(array('error' => 'item', 'message' => __('Unknown Entry')), 404);
+    if ($route === 'managescheduleentry') {
+        $v = $e ? sc_entry_values($e) : array('name' => '', 'repeats' => 'weekly', 'starts_on' => date('Y-m-d'), 'starts_at' => $sch->isBusinessHours() ? '08:00' : '00:00', 'ends_at' => $sch->isBusinessHours() ? '17:00' : '23:59', 'allday' => !$sch->isBusinessHours(),
+            'stops_on' => '', 'weekly_day' => '', 'monthly' => 'day', 'monthly_day' => '', 'yearly' => 'date', 'yearly_month' => '', 'yearly_day' => '');
+        app_json(array('isNew' => !$e, 'title' => $e ? $e->getName() : __('Add New Entry'), 'tabs' => null, 'fields' => sc_entry_fields($sch->getTimezone(), !$sch->isBusinessHours()), 'values' => $v,
+            'note' => sprintf(__('All times are in %s timezone'), $sch->getTimezone() ?: __('Floating')), 'csrf' => $ost->getCSRFToken()));
+    }
+    if ($route === 'managesaveentry') {
+        $errors = array();
+        if (!($vars = sc_entry_process($sch, $in, $eid, $errors))) {
+            if (isset($errors['error'])) { $errors['err'] = $errors['error']; unset($errors['error']); }
+            app_json(array('error' => 'invalid', 'message' => isset($errors['err']) ? $errors['err'] : __('Correct any errors below and try again.'), 'errors' => (object) $errors), 422);
+        }
+        if ($e) { foreach ($vars as $k => $val) $e->set($k, $val); $ok = $e->save(); }
+        else { $vars['schedule_id'] = $sch->getId(); $e = ScheduleEntry::create($vars); $ok = (bool) $e; }
+        if (!$ok) app_json(array('error' => 'invalid', 'message' => sprintf(__('Unable to update %s.'), __('this schedule'))), 422);
+        app_json(array('ok' => true, 'id' => (int) $sch->getId(), 'message' => sprintf(__('Successfully updated %s.'), $sch->getName())));
+    }
+    if ($route === 'managescheduleentries') {
+        $ids = mg_ids($in);
+        $n = $sch->entries->filter(array('id__in' => $ids))->delete();
+        app_json(array('ok' => true, 'count' => (int) $n));
+    }
+    // the diagnostic: the working hours counted from a moment
+    if (!$sch->isBusinessHours()) app_json(array('error' => 'item', 'message' => __('No such schedule')), 404);
+    $bh = BusinessHoursSchedule::lookup($sch->getId());
+    $when = trim(str_replace('T', ' ', mg_s($in, 'date'))); $hours = mg_s($in, 'hours');
+    $errors = array();
+    $dt = null;
+    try { $dt = $when !== '' ? new DateTime($when, $bh->getDatetimeZone()) : null; } catch (Exception $x) { }
+    if (!$dt) $errors['date'] = __('Valid Start Date required');
+    if (!is_numeric($hours) || $hours < 0) $errors['hours'] = __('Enter a valid number');
+    if ($errors) app_json(array('error' => 'invalid', 'message' => __('Correct any errors below and try again.'), 'errors' => (object) $errors), 422);
+    $timeline = array();
+    $bh->addWorkingHours($dt, (float) $hours, $timeline);
+    app_json(array('timeline' => array_map(function ($l) { return html_entity_decode(strip_tags((string) $l), ENT_QUOTES, 'UTF-8'); }, array_values($timeline))));
+}
+
 $R = mg_res(isset($_GET['res']) ? (string) $_GET['res'] : '');
 $one = $R['one']; $many = $R['many'];
 $pick = function ($count) use ($one, $many) { return _N($one, $many, $count); };
@@ -495,7 +697,9 @@ if ($route === 'manageitem') {
     $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
     $o = null;
     if ($id && !($o = $R['lookup']($id))) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), $R['what'])), 404);
-    $out = array('isNew' => !$id, 'title' => $id ? $R['what'] : $R['add'], 'tabs' => isset($R['tabs']) ? $R['tabs'] : null, 'fields' => $R['fields']($o), 'values' => $R['values']($o), 'csrf' => $ost->getCSRFToken());
+    $values = $R['values']($o);
+    if (!$id && isset($R['clone']) && ($cid = (int) (isset($_GET['clone']) ? $_GET['clone'] : 0)) && ($cs = $R['lookup']($cid))) $values = $R['clone']($cs, $values);
+    $out = array('isNew' => !$id, 'title' => $id ? $R['what'] : $R['add'], 'tabs' => isset($R['tabs']) ? $R['tabs'] : null, 'fields' => $R['fields']($o), 'values' => $values, 'csrf' => $ost->getCSRFToken());
     if (isset($R['extra'])) $out['extra'] = $R['extra']($o);
     app_json($out);
 }
