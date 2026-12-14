@@ -1677,6 +1677,10 @@ if ($route === 'cannedact') {
     app_json(array('ok' => true, 'done' => $done, 'failed' => count($ids) - $done));
 }
 
+// ---- the admin panel's screens (agents, teams, roles, departments)
+if (strncmp($route, 'admin', 5) === 0)
+    require(__DIR__ . '/app-admin.php');
+
 // ---- issues and system status
 function app_issue_staff($id) {
     static $c = array();

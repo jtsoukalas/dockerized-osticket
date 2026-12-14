@@ -18,59 +18,6 @@ class StaffAjaxAPI extends AjaxController {
    * 403 - Not an administrator
    * 404 - No such agent exists
    */
-  function setPassword($id) {
-      global $ost, $thisstaff;
-
-      if (!$thisstaff)
-          Http::response(403, 'Agent login required');
-      if (!$thisstaff->isAdmin())
-          Http::response(403, 'Access denied');
-      if ($id && !($staff = Staff::lookup($id)))
-          Http::response(404, 'No such agent');
-
-      $form = new PasswordResetForm($_POST);
-      $errors = array();
-      if (!$_POST && isset($_SESSION['new-agent-passwd']))
-          $form->data($_SESSION['new-agent-passwd']);
-
-      if ($_POST && $form->isValid()) {
-          $clean = $form->getClean();
-          try {
-              // Validate password
-              if (!$clean['welcome_email'])
-                  Staff::checkPassword($clean['passwd1'], null);
-              if ($id == 0) {
-                  // Stash in the session later when creating the user
-                  $_SESSION['new-agent-passwd'] = $clean;
-                  Http::response(201, 'Carry on');
-              }
-              if ($clean['welcome_email']) {
-                  $staff->sendResetEmail();
-              }
-              else {
-                  $staff->setPassword($clean['passwd1'], null);
-                  if ($clean['change_passwd'])
-                      $staff->change_passwd = 1;
-              }
-              if ($staff->save())
-                  Http::response(201, 'Successfully updated');
-          }
-          catch (BadPassword $ex) {
-              if ($passwd1 = $form->getField('passwd1'))
-                  $passwd1->addError($ex->getMessage());
-          }
-          catch (PasswordUpdateFailed $ex) {
-              $errors['err'] = __('Password update failed:').' '.$ex->getMessage();
-          }
-      }
-
-      $title = __("Set Agent Password");
-      $verb = $id == 0 ? __('Set') : __('Update');
-      $path = ltrim(Osticket::get_path_info(), '/');
-
-      include STAFFINC_DIR . 'templates/quick-add.tmpl.php';
-  }
-
     function changePassword($id) {
         global $cfg, $ost, $thisstaff;
 
@@ -121,92 +68,6 @@ class StaffAjaxAPI extends AjaxController {
 
         $title = __("Change Password");
         $verb = __('Update');
-        $path = ltrim(Osticket::get_path_info(), '/');
-
-        include STAFFINC_DIR . 'templates/quick-add.tmpl.php';
-    }
-
-    function getAgentPerms($id) {
-        global $thisstaff;
-
-        if (!$thisstaff)
-            Http::response(403, 'Agent login required');
-        if (!$thisstaff->isAdmin())
-            Http::response(403, 'Access denied');
-        if (!($staff = Staff::lookup($id)))
-            Http::response(404, 'No such agent');
-
-        return $this->encode($staff->getPermissionInfo());
-    }
-
-    function resetPermissions() {
-        global $ost, $thisstaff;
-
-        if (!$thisstaff)
-            Http::response(403, 'Agent login required');
-        if (!$thisstaff->isAdmin())
-            Http::response(403, 'Access denied');
-
-        $form = new ResetAgentPermissionsForm($_POST);
-
-        if (@is_array($_GET['ids'])) {
-            $perms = new RolePermission(null);
-            $selected = Staff::objects()->filter(array('staff_id__in' => $_GET['ids']));
-            foreach ($selected as $staff)
-                // XXX: This maybe should be intersection rather than union
-                $perms->merge($staff->getPermission());
-            $form->getField('perms')->setValue($perms->getInfo());
-        }
-
-        if ($_POST && $form->isValid()) {
-            $clean = $form->getClean();
-            Http::response(201, $this->encode(array('perms' => $clean['perms'])));
-        }
-
-        $title = __("Reset Agent Permissions");
-        $verb = __("Continue");
-        $path = ltrim(Osticket::get_path_info(), '/');
-
-        include STAFFINC_DIR . 'templates/reset-agent-permissions.tmpl.php';
-    }
-
-    function changeDepartment() {
-        global $ost, $thisstaff;
-
-        if (!$thisstaff)
-            Http::response(403, 'Agent login required');
-        if (!$thisstaff->isAdmin())
-            Http::response(403, 'Access denied');
-
-        $form = new ChangeDepartmentForm($_POST);
-
-        // Preselect reasonable dept and role based on the current  settings
-        // of the received staff ids
-        if (@is_array($_GET['ids'])) {
-            $dept_id = null;
-            $role_id = null;
-            $selected = Staff::objects()->filter(array('staff_id__in' => $_GET['ids']));
-            foreach ($selected as $staff) {
-                if (!isset($dept_id)) {
-                    $dept_id = $staff->dept_id;
-                    $role_id = $staff->role_id;
-                }
-                elseif ($dept_id != $staff->dept_id)
-                    $dept_id = 0;
-                elseif ($role_id != $staff->role_id)
-                    $role_id = 0;
-            }
-            $form->getField('dept_id')->setValue($dept_id);
-            $form->getField('role_id')->setValue($role_id);
-        }
-
-        if ($_POST && $form->isValid()) {
-            $clean = $form->getClean();
-            Http::response(201, $this->encode($clean));
-        }
-
-        $title = __("Change Primary Department");
-        $verb = __("Continue");
         $path = ltrim(Osticket::get_path_info(), '/');
 
         include STAFFINC_DIR . 'templates/quick-add.tmpl.php';
@@ -311,18 +172,4 @@ class StaffAjaxAPI extends AjaxController {
         include STAFFINC_DIR . 'templates/2fas.tmpl.php';
     }
 
-    function reset2fA($staffId) {
-        global $thisstaff;
-
-        if (!$thisstaff)
-            Http::response(403, 'Agent login required');
-        if (!$thisstaff->isAdmin())
-            Http::response(403, 'Access denied');
-
-        $default_2fa = ConfigItem::getConfigsByNamespace('staff.'.$staffId, 'default_2fa');
-
-        if ($default_2fa && $default_2fa->delete()
-                && ($staff = Staff::lookup((int) $staffId)))
-            Signal::send('auth.clean', $staff, $thisstaff);
-    }
 }
