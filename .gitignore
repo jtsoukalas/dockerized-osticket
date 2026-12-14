@@ -28,6 +28,9 @@ osTicket/upload/include/plugins/*
 
 # migrate-to-docker.sh working files (generated on the server)
 /docker-compose.migrate.yml
-/Dockerfile.migrate
-/migrate-assets/
 /.migrate-state
+
+# plugin files copied from an old install by migrate-to-docker.sh
+osTicket/upload/include/plugins/*
+!osTicket/upload/include/plugins/.keep
+!osTicket/upload/include/plugins/updates.pem
