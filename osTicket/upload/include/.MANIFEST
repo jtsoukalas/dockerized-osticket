@@ -1919,8 +1919,6 @@ f5ad701e320206f3a1f6526df1abb1d70f248e11 include/staff/helptopics.inc.php
 f9518a67ebc4a50b4c9b59f7920221c245a6b0dc include/staff/index.php
 92e698673112b0be3595574c63f74fb92779454c:rewrite include/staff/login.header.php
 edd968d778d649f4bc6f15bfb3ed0b9cb04617d7:rewrite include/staff/login.tpl.php
-1c20cb92a07e9b172565a9334eb9d695beb1b445 include/staff/org-view.inc.php
-d3bda0d9d44ad6ad545836e68112caf299c3eca9 include/staff/orgs.inc.php
 80dfc849dcd75401a0d21a4bda70e1c3b5022fa3 include/staff/page.inc.php
 76f7a4c3a1ff048e4f2925578d3c0dd9b38db554 include/staff/pages.inc.php
 540240cca34ab099ef43e8242beeff31c2b45c0d include/staff/plugin-add.inc.php
@@ -1993,7 +1991,6 @@ b08b3e8244b91682bcbcf7a9369cdc0adc518413 include/staff/templates/merge-preview.t
 4510bf1e626b82ab40fc88ccf21474ad9b13a909 include/staff/templates/merge-tickets.tmpl.php
 23e9a962c91b458478541ae9ba836409d3bc89ef include/staff/templates/navigation.tmpl.php
 4ceae8f1bd7d68655cdef2b451691fb45e60a701 include/staff/templates/note.tmpl.php
-4ae5e1a9ee45880d0071bb5b951283092e31a334 include/staff/templates/notes.tmpl.php
 fe32251e36743842eef8539282569f1669e70677 include/staff/templates/org-delete.tmpl.php
 21a3f55fc018f968df6f9c9b88be5574d90d5e00 include/staff/templates/org-lookup.tmpl.php
 c430f7d7baf777ad2c335ce6a9ed6f4742866c00 include/staff/templates/org-profile.tmpl.php
@@ -2065,15 +2062,7 @@ a1c47340b131e4487dbcae4e21451c381175f84d include/staff/templates/user-import.tmp
 a5908e0c0a6aa023d97d8488a63b8bb15e854e20 include/staff/templates/user-lookup.tmpl.php
 4e21e789d817420ede801557d367fc71602ba955 include/staff/templates/user-register.tmpl.php
 b1debfd90653b08fb1669c8a410c09460af73630 include/staff/templates/user.tmpl.php
-22eb67f25746a58937dd64f2d690f5666e1e6cda include/staff/templates/users.tmpl.php
-f58b049e958051e960bc0140c8199d9607fdf403 include/staff/ticket-edit.inc.php
-bb28016aab263e23a9538e8dd4c82fd5f6d5c813 include/staff/ticket-open.inc.php
-c06f9638cd4379e46df011a695bbd5ffe29015bd include/staff/ticket-relations.inc.php
-b6f4b65b2289b6dcbb87fa9dce294636b882f3cb include/staff/ticket-tasks.inc.php
-fc48c5a9c8d0cadb8061c5deae357869c1ad8a19 include/staff/ticket-view.inc.php
 d9dab8c11c10c67ae1459f183655eebc26244898 include/staff/tpl.inc.php
-de9466384f397af2b646bb5a804e5aa36055b502 include/staff/user-view.inc.php
-54807064d203c8e62532f595f382709bd346a743 include/staff/users.inc.php
 3554210f2d95272c4e7731e1550f575572a28542 include/tnef_decoder.php
 e253a266587608edc126a1f0caafbc6f38c0cd10 include/upgrader/aborted.inc.php
 7bdac00505e64bb2ff415dfb438c56e268e8f814 include/upgrader/done.inc.php
