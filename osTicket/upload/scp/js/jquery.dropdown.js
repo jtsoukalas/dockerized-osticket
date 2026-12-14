@@ -53,9 +53,13 @@ if(jQuery) (function($) {
         if (rtl && dropdown.hasClass('anchor-right'))
             dropdown.removeClass('anchor-right');
 
+		var absLeft = dropdown.hasClass('anchor-right') ?
+				trigger.offset().left - (dropdown.outerWidth() - trigger.outerWidth() - 4) : trigger.offset().left;
+		// keep the menu on screen and clear of the sidebar: a menu that would stick out on the left opens to the right of its button instead
+		var minLeft = Math.max(8, ($('#content').length ? $('#content').offset().left : 0) + 4);
+		if (absLeft < minLeft) absLeft = Math.max(minLeft, Math.min(trigger.offset().left, $(window).width() - dropdown.outerWidth() - 8));
 		dropdown.css({
-				left: -offset.left + (dropdown.hasClass('anchor-right') ?
-				trigger.offset().left - (dropdown.outerWidth() - trigger.outerWidth() - 4) : trigger.offset().left),
+				left: -offset.left + absLeft,
 				top: -offset.top + trigger.offset().top + trigger.outerHeight()
 			}).show();
 		trigger.addClass('dropdown-open');
