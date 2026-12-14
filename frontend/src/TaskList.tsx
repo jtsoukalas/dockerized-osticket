@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { actTaskBulk, AuthError, fetchOptions, fetchTaskList, taskListExportUrl, type Options, type TaskList as TaskListData } from './api'
+import { actTaskBulk, AuthError, fetchDepts, fetchOptions, fetchTaskList, taskListExportUrl, type Options, type TaskList as TaskListData } from './api'
 import { Dialog } from './Actions'
-import { TaskView } from './Tasks'
+import { NewTask, TaskView } from './Tasks'
 import { t } from './i18n'
 
 const QUEUES: { id: string; label: () => string; stat: 'open' | 'assigned' | 'overdue' | 'closed' }[] = [
@@ -29,7 +29,7 @@ export default function TaskList({ queue, task }: { queue: string; task?: number
   const [note, setNote] = useState('')
   const [picked, setPicked] = useState<number[]>([])
   const [reload, setReload] = useState(0)
-  const [dlg, setDlg] = useState<null | 'assign' | 'delete'>(null)
+  const [dlg, setDlg] = useState<null | 'assign' | 'delete' | 'transfer' | 'new'>(null)
 
   useEffect(() => { setPage(1); setPicked([]) }, [queue, applied])
   useEffect(() => {
@@ -50,12 +50,12 @@ export default function TaskList({ queue, task }: { queue: string; task?: number
   }
   const base = '#/tasks' + (queue !== 'open' ? '/' + queue : '')
 
-  async function run(action: 'assign' | 'delete', assignee?: string) {
+  async function run(action: 'assign' | 'delete' | 'transfer', assignee?: string, deptId?: number) {
     if (!data) return
     setDlg(null); setError('')
     try {
-      const r = await actTaskBulk(data.csrf, { action, ids: picked, assignee })
-      setNote(r.failed ? t('Not all selected items were updated') : action === 'delete' ? t('Successfully deleted selected tasks') : t('Successfully assigned selected tasks'))
+      const r = await actTaskBulk(data.csrf, { action, ids: picked, assignee, deptId })
+      setNote(r.failed ? t('Not all selected items were updated') : action === 'delete' ? t('Successfully deleted selected tasks') : action === 'transfer' ? t('Successfully transferred selected tasks') : t('Successfully assigned selected tasks'))
       setPicked([]); setReload((n) => n + 1)
     } catch (e) {
       if (e instanceof AuthError) location.href = '/scp/login.php'
@@ -74,7 +74,9 @@ export default function TaskList({ queue, task }: { queue: string; task?: number
       <div className="usershead">
         <h1>{applied ? t('Search Results') : QUEUES.find((x) => x.id === queue)?.label() ?? t('Tasks')}{data && <span className="count">({data.total})</span>}</h1>
         <div className="toolbar">
+          {data?.can.create && <button className="btn" onClick={() => setDlg('new')}>＋ {t('New Task')}</button>}
           {data?.can.assign && <button className="btn" disabled={!picked.length} onClick={() => setDlg('assign')}>{t('Assign')}{picked.length > 0 && <span className="count"> {picked.length}</span>}…</button>}
+          {data?.can.transfer && <button className="btn" disabled={!picked.length} onClick={() => setDlg('transfer')}>{t('Transfer')}…</button>}
           {data?.can.delete && <button className="btn danger" disabled={!picked.length} onClick={() => setDlg('delete')}>{t('Delete')}…</button>}
         </div>
       </div>
@@ -136,6 +138,8 @@ export default function TaskList({ queue, task }: { queue: string; task?: number
       )}
 
       {task && <TaskView id={task} onClose={() => { location.hash = base }} onChanged={() => setReload((n) => n + 1)} />}
+      {dlg === 'new' && data && <NewTask ticket={null} csrf={data.csrf} onClose={() => setDlg(null)} onChanged={(id) => { setNote(t('Task created')); setReload((n) => n + 1); location.hash = `${base}/task/${id}` }} />}
+      {dlg === 'transfer' && <TransferDialog count={picked.length} onClose={() => setDlg(null)} onGo={(d) => run('transfer', undefined, d)} />}
       {dlg === 'assign' && <AssignDialog count={picked.length} onClose={() => setDlg(null)} onGo={(a) => run('assign', a)} />}
       {dlg === 'delete' && (
         <Dialog title={t('Delete')} onClose={() => setDlg(null)}>
@@ -166,6 +170,23 @@ function AssignDialog({ count, onGo, onClose }: { count: number; onGo: (assignee
       <div className="dfoot">
         <button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button>
         <button type="button" className="send" disabled={!who} onClick={() => onGo(who)}>{t('Assign')}</button>
+      </div>
+    </Dialog>
+  )
+}
+
+function TransferDialog({ count, onGo, onClose }: { count: number; onGo: (deptId: number) => void; onClose: () => void }) {
+  const [depts, setDepts] = useState<{ id: number; name: string }[]>([])
+  const [dept, setDept] = useState(0)
+  useEffect(() => { fetchDepts().then((d) => { setDepts(d); setDept(d[0]?.id ?? 0) }).catch(() => {}) }, [])
+  return (
+    <Dialog title={t('Transfer Tasks')} onClose={onClose}>
+      <label className="dfield"><span>{t('Department')} <small className="muted">({count})</small></span>
+        <select value={dept} onChange={(e) => setDept(Number(e.target.value))} autoFocus>{depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+      </label>
+      <div className="dfoot">
+        <button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button>
+        <button type="button" className="send" disabled={!dept} onClick={() => onGo(dept)}>{t('Transfer')}</button>
       </div>
     </Dialog>
   )

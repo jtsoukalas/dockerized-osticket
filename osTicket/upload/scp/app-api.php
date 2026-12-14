@@ -954,7 +954,8 @@ if ($route === 'tasklist') {
     }
     app_json(array('rows' => $rows, 'total' => (int) $total, 'page' => (int) $page, 'pageSize' => (int) PAGE_LIMIT,
         'queue' => $queue, 'q' => $q, 'sort' => $sort, 'dir' => $desc ? 'desc' : 'asc', 'stats' => app_task_stats(),
-        'can' => array('delete' => (bool) $thisstaff->hasPerm(Task::PERM_DELETE, false), 'assign' => (bool) $thisstaff->hasPerm(Task::PERM_ASSIGN, false)),
+        'can' => array('delete' => (bool) $thisstaff->hasPerm(Task::PERM_DELETE, false), 'assign' => (bool) $thisstaff->hasPerm(Task::PERM_ASSIGN, false),
+            'transfer' => (bool) $thisstaff->hasPerm(Task::PERM_TRANSFER, false), 'create' => (bool) $thisstaff->hasPerm(Task::PERM_CREATE, false)),
         'csrf' => $ost->getCSRFToken()));
 }
 
@@ -964,9 +965,9 @@ if ($route === 'taskbulk') {
     $in = app_body();
     $act = isset($in['action']) ? $in['action'] : '';
     $ids = isset($in['ids']) && is_array($in['ids']) ? array_slice(array_unique(array_map('intval', $in['ids'])), 0, 200) : array();
-    if (!$ids || !in_array($act, array('assign', 'delete'), true))
-        app_json(array('error' => 'invalid', 'message' => 'ids and action (assign, delete) required'), 400);
-    $perm = $act === 'delete' ? Task::PERM_DELETE : Task::PERM_ASSIGN;
+    if (!$ids || !in_array($act, array('assign', 'delete', 'transfer'), true))
+        app_json(array('error' => 'invalid', 'message' => 'ids and action (assign, transfer, delete) required'), 400);
+    $perm = $act === 'delete' ? Task::PERM_DELETE : ($act === 'transfer' ? Task::PERM_TRANSFER : Task::PERM_ASSIGN);
     if (!$thisstaff->hasPerm($perm, false))
         app_json(array('error' => 'perm', 'message' => __('Permission denied')), 403);
     $key = '';
@@ -976,6 +977,9 @@ if ($route === 'taskbulk') {
         if ($key === '')
             app_json(array('error' => 'invalid', 'message' => __('Unknown assignee')), 422);
     }
+    $dept = null;
+    if ($act === 'transfer' && !($dept = Dept::lookup((int) (isset($in['deptId']) ? $in['deptId'] : 0))))
+        app_json(array('error' => 'invalid', 'message' => __('Department selection is required')), 422);
     $done = $failed = 0;
     foreach ($ids as $id) {
         $task = Task::lookup($id);
@@ -983,7 +987,10 @@ if ($route === 'taskbulk') {
         $errors = array();
         if ($act === 'delete')
             $ok = $task->delete();
-        else {
+        elseif ($act === 'transfer') {
+            $form = $task->getTransferForm(array('dept' => array($dept->getId()), 'comments' => ''));
+            $ok = $form->isValid() && $task->transfer($form, $errors);
+        } else {
             $form = AssignmentForm::instantiate(array('assignee' => $key, 'comments' => ''));
             $ok = $task->isOpen() && $form->isValid() && $task->assign($form, $errors);
         }
@@ -1021,7 +1028,10 @@ function app_task_page($task) {
         'open' => (bool) $task->isOpen(),
         'status' => $task->isOpen() ? __('Open') : __('Closed'),
         'department' => $dept ? (string) $dept->getName() : null,
+        'deptId' => $dept ? (int) $dept->getId() : 0,
         'assignee' => ($a = $task->getAssigned()) ? (string) $a : null,
+        'assigned' => (bool) $task->isAssigned(),
+        'mine' => (bool) ($task->getStaffId() && $task->getStaffId() == $thisstaff->getId()),
         'created' => Format::datetime($task->getCreateDate()),
         'due' => $task->getDueDate() ? Format::datetime($task->getDueDate()) : null,
         'closed' => $task->getCloseDate() ? Format::datetime($task->getCloseDate()) : null,
@@ -1033,9 +1043,56 @@ function app_task_page($task) {
             'close' => $has(Task::PERM_CLOSE),
             'reopen' => $has(Task::PERM_CREATE),
             'assign' => $has(Task::PERM_ASSIGN),
+            'edit' => $has(Task::PERM_EDIT),
+            'transfer' => $has(Task::PERM_TRANSFER),
+            'delete' => $has(Task::PERM_DELETE),
         ),
         'csrf' => $GLOBALS['ost']->getCSRFToken(),
     );
+}
+
+// the editable fields of a task (title, description and any custom fields), grouped by form
+function app_task_fields($task) {
+    $groups = array();
+    foreach (DynamicFormEntry::forObject($task->getId(), ObjectModel::OBJECT_TYPE_TASK) as $entry) {
+        $entry->addMissingFields();
+        $list = array();
+        foreach ($entry->getFields() as $f) {
+            if (!$f->isVisibleToStaff() || !$f->isEditableToStaff()) continue;
+            $info = app_field_info(null, $f, $f->get('id'), $f->getAnswer());
+            $info['editable'] = true;
+            $list[] = $info;
+        }
+        if ($list) $groups[] = array('title' => (string) $entry->getTitle(), 'fields' => $list);
+    }
+    return $groups;
+}
+
+if ($route === 'taskfields') {
+    $task = app_find_task(isset($_GET['id']) ? $_GET['id'] : 0, Task::PERM_EDIT);
+    app_json(array('groups' => app_task_fields($task)));
+}
+
+if ($route === 'taskset') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $task = app_find_task(isset($in['id']) ? $in['id'] : 0, Task::PERM_EDIT);
+    $forms = DynamicFormEntry::forObject($task->getId(), ObjectModel::OBJECT_TYPE_TASK);
+    $vars = app_org_source($forms, (array) (isset($in['values']) ? $in['values'] : array()));
+    $note = trim((string) (isset($in['note']) ? $in['note'] : ''));
+    if ($note !== '') $vars['note'] = new TextThreadEntryBody($note);
+    $errors = array();
+    if (!$forms || !$task->update($forms, $vars, $errors))
+        app_json(array('error' => 'invalid', 'message' => app_org_error($errors, sprintf(__('Unable to update %s.'), __('this task')))), 422);
+    app_json(array('ok' => true, 'task' => app_task_page(Task::lookup($task->getId()))));
+}
+
+if ($route === 'taskprint') {
+    $task = app_find_task(isset($_GET['id']) ? $_GET['id'] : 0);
+    $size = isset($_GET['psize']) && in_array($_GET['psize'], array('Letter', 'Legal', 'A4', 'A3'), true) ? $_GET['psize'] : null;
+    $task->pdfExport($size ? array('psize' => $size) : array());
+    exit;
 }
 
 if ($route === 'task') {
@@ -1048,13 +1105,14 @@ if ($route === 'taskcreate') {
     if (!$thisstaff->hasPerm(Task::PERM_CREATE, false))
         app_json(array('error' => 'perm', 'message' => __('Permission denied')), 403);
     $in = app_body();
-    $ticket = app_find_ticket(isset($in['ticket']) ? $in['ticket'] : 0);
+    // a task usually belongs to a ticket, but it can also stand alone (then it needs a department)
+    $ticket = !empty($in['ticket']) ? app_find_ticket($in['ticket']) : null;
     $title = trim((string) (isset($in['title']) ? $in['title'] : ''));
     $text = trim((string) (isset($in['description']) ? $in['description'] : ''));
     $errors = array();
     if ($title === '') $errors['title'] = __('Title is required');
     if ($text === '') $errors['description'] = __('Description is required');
-    $deptId = !empty($in['deptId']) ? (int) $in['deptId'] : (int) $ticket->getDeptId();
+    $deptId = !empty($in['deptId']) ? (int) $in['deptId'] : ($ticket ? (int) $ticket->getDeptId() : 0);
     if (!($dept = Dept::lookup($deptId)) || !$dept->isActive())
         $errors['dept'] = __('Select an active department');
     $due = null;
@@ -1073,7 +1131,7 @@ if ($route === 'taskcreate') {
     if ($errors)
         app_json(array('error' => 'invalid', 'message' => reset($errors), 'errors' => $errors), 422);
     $vars = array(
-        'object_id' => $ticket->getId(), 'object_type' => 'T',
+        'object_id' => $ticket ? $ticket->getId() : 0, 'object_type' => $ticket ? 'T' : '',
         'title' => $title, 'description' => new TextThreadEntryBody($text),
         'default_formdata' => array('title' => $title, 'description' => $text),
         'internal_formdata' => array('dept_id' => $deptId, 'duedate' => $due, 'assignee' => $assignee),
@@ -1142,10 +1200,38 @@ if ($route === 'taskact') {
             if (!$form->isValid() || !$task->assign($form, $errors))
                 $errors['err'] = isset($errors['err']) ? $errors['err'] : __('Unable to assign task');
         }
+    } elseif ($act === 'transfer') {
+        $task = app_find_task(isset($in['id']) ? $in['id'] : 0, Task::PERM_TRANSFER);
+        $dept = Dept::lookup((int) (isset($in['deptId']) ? $in['deptId'] : 0));
+        if (!$dept)
+            app_json(array('error' => 'invalid', 'message' => __('Department selection is required')), 422);
+        $comments = trim((string) (isset($in['comments']) ? $in['comments'] : ''));
+        $form = $task->getTransferForm(array(
+            'dept' => array($dept->getId()),
+            'refer' => !empty($in['refer']),
+            'comments' => $comments === '' ? '' : '<p>' . nl2br(Format::htmlchars($comments)) . '</p>',
+        ));
+        if (!$form->isValid() || !$task->transfer($form, $errors))
+            $errors['err'] = reset($errors) ?: __('Unable to transfer task');
+    } elseif ($act === 'claim') {
+        $task = app_find_task(isset($in['id']) ? $in['id'] : 0, Task::PERM_ASSIGN);
+        if ($task->isAssigned())
+            $errors['err'] = sprintf(__('%s is currently assigned to <b>%s</b>'), __('This task'), $task->getAssigned());
+        elseif (!($form = $task->getClaimForm(array('assignee' => array('s' . $thisstaff->getId()))))
+                || !$form->isValid() || !$task->claim($form, $errors))
+            $errors['err'] = isset($errors['err']) ? $errors['err'] : __('Unable to claim task');
+    } elseif ($act === 'delete') {
+        $task = app_find_task(isset($in['id']) ? $in['id'] : 0, Task::PERM_DELETE);
+        $comments = trim((string) (isset($in['comments']) ? $in['comments'] : ''));
+        if (!$task->delete($comments))
+            app_json(array('error' => 'invalid', 'message' => __('Unable to delete task')), 422);
+        $thisstaff->resetStats();
+        app_json(array('ok' => true, 'deleted' => true));
     } else
         app_json(array('error' => 'action', 'message' => 'Unknown action'), 400);
     if ($errors)
-        app_json(array('error' => 'invalid', 'message' => reset($errors)), 422);
+        app_json(array('error' => 'invalid', 'message' => strip_tags((string) reset($errors))), 422);
+    $thisstaff->resetStats();
     app_json(array('ok' => true, 'task' => app_task_page(Task::lookup($task->getId()))));
 }
 

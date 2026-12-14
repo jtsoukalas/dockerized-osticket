@@ -114,16 +114,22 @@ export type Options = {
 export const fetchOptions = (id?: number) => get<Options>({ r: 'options', id })
 export type TaskPage = {
   id: number; number: string; title: string; open: boolean; status: string; department: string | null; assignee: string | null
+  deptId: number; assigned: boolean; mine: boolean
   created: string; due: string | null; closed: string | null; overdue: boolean; ticket: { id: number; number: string } | null
-  thread: Entry[]; can: { reply: boolean; close: boolean; reopen: boolean; assign: boolean }; csrf: string
+  thread: Entry[]; can: { reply: boolean; close: boolean; reopen: boolean; assign: boolean; edit: boolean; transfer: boolean; delete: boolean }; csrf: string
 }
 export const fetchTask = (id: number) => get<TaskPage>({ r: 'task', id })
-export const createTask = (csrf: string, p: { ticket: number; title: string; description: string; deptId?: number; assignee?: string; duedate?: string }) =>
+export const createTask = (csrf: string, p: { ticket?: number; title: string; description: string; deptId?: number; assignee?: string; duedate?: string }) =>
   send<{ ok: boolean; id: number }>('taskcreate', csrf, p)
 export const postTask = (csrf: string, p: { id: number; kind: 'reply' | 'note'; text: string; status?: 'open' | 'closed' }) =>
   send<{ task: TaskPage }>('taskpost', csrf, p).then((r) => r.task)
-export const actTask = (csrf: string, p: { id: number; action: 'close' | 'reopen' | 'assign'; assignee?: string; comments?: string }) =>
+export const actTask = (csrf: string, p: { id: number; action: 'close' | 'reopen' | 'assign' | 'claim' | 'transfer'; assignee?: string; deptId?: number; refer?: boolean; comments?: string }) =>
   send<{ task: TaskPage }>('taskact', csrf, p).then((r) => r.task)
+export const deleteTask = (csrf: string, id: number, comments = '') => send<{ ok: boolean }>('taskact', csrf, { id, action: 'delete', comments })
+export const fetchTaskFields = (id: number) => get<{ groups: { title: string; fields: FieldInfo[] }[] }>({ r: 'taskfields', id })
+export const saveTaskFields = (csrf: string, id: number, values: Record<string, string>, note: string) =>
+  send<{ task: TaskPage }>('taskset', csrf, { id, values, note }).then((r) => r.task)
+export const taskPrintUrl = (id: number, psize = '') => `${API}?r=taskprint&id=${id}` + (psize ? `&psize=${psize}` : '')
 export const fetchTicket = (id: number) => get<Ticket>({ r: 'ticket', id })
 
 export type PostPayload = {
@@ -321,11 +327,11 @@ export type TaskRow = {
 }
 export type TaskList = {
   rows: TaskRow[]; total: number; page: number; pageSize: number; queue: string; q: string; sort: string; dir: 'asc' | 'desc'
-  stats: { open: number; assigned: number; overdue: number; closed: number }; can: { delete: boolean; assign: boolean }; csrf: string
+  stats: { open: number; assigned: number; overdue: number; closed: number }; can: { delete: boolean; assign: boolean; transfer: boolean; create: boolean }; csrf: string
 }
 export const fetchTaskList = (p: { queue?: string; q?: string; page?: number; sort?: string; dir?: string }) =>
   get<TaskList>({ r: 'tasklist', queue: p.queue, q: p.q, p: p.page, sort: p.sort, dir: p.dir })
 export const taskListExportUrl = (queue: string, q: string, sort: string, dir: string) =>
   `${API}?` + new URLSearchParams({ r: 'tasklist', export: '1', queue, sort, dir, ...(q ? { q } : {}) }).toString()
-export const actTaskBulk = (csrf: string, p: { action: 'assign' | 'delete'; ids: number[]; assignee?: string }) =>
+export const actTaskBulk = (csrf: string, p: { action: 'assign' | 'delete' | 'transfer'; ids: number[]; assignee?: string; deptId?: number }) =>
   send<{ ok: boolean; done: number; failed: number }>('taskbulk', csrf, p)

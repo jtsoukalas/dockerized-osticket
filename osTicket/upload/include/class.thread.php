@@ -3546,10 +3546,6 @@ abstract class ThreadEntryAction {
     function getTicketsAPI() {
         return new TicketsAjaxAPI();
     }
-
-    function getTasksAPI() {
-        return new TasksAjaxAPI();
-    }
 }
 
 interface Threadable {

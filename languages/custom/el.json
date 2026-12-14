@@ -529,5 +529,10 @@
  "Search tasks by number or title": "Αναζήτηση εργασιών με αριθμό ή τίτλο",
  "Successfully assigned selected tasks": "Οι επιλεγμένες εργασίες ανατέθηκαν",
  "Successfully deleted selected tasks": "Οι επιλεγμένες εργασίες διαγράφηκαν",
- "There are no tasks here.": "Δεν υπάρχουν εργασίες εδώ."
+ "There are no tasks here.": "Δεν υπάρχουν εργασίες εδώ.",
+ "Are you sure you want to DELETE this task?": "Θέλετε σίγουρα να ΔΙΑΓΡΑΨΕΤΕ αυτή την εργασία;",
+ "Comments": "Σχόλια",
+ "Optional reason for deleting this task": "Προαιρετικός λόγος διαγραφής αυτής της εργασίας",
+ "Successfully transferred selected tasks": "Οι επιλεγμένες εργασίες μεταφέρθηκαν",
+ "Task created": "Η εργασία δημιουργήθηκε"
 }
