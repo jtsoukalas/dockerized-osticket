@@ -190,6 +190,9 @@ function app_ticket_state($ticket) {
             'assign' => (bool) ($role && $role->hasPerm(Ticket::PERM_ASSIGN)),
             'close' => (bool) ($role && $role->hasPerm(Ticket::PERM_CLOSE)),
             'status' => (bool) $role,
+            'transfer' => (bool) ($role && $role->hasPerm(Ticket::PERM_TRANSFER)),
+            'delete' => (bool) ($role && $role->hasPerm(Ticket::PERM_DELETE)),
+            'edit' => (bool) ($role && $role->hasPerm(Ticket::PERM_EDIT)),
         ),
     );
 }
@@ -431,7 +434,9 @@ if ($route === 'ticket') {
         'source' => (string) $ticket->getSource(),
         'requester' => array('name' => $name($ticket->getOwner()), 'email' => (string) $ticket->getEmail()),
         'created' => Format::datetime($ticket->getCreateDate()),
+        'answered' => (bool) $ticket->isAnswered(),
         'due' => $due ? Format::datetime($due) : null,
+        'answered' => (bool) $ticket->isAnswered(),
         'thread' => $thread,
         'csrf' => $ost->getCSRFToken(),
     ) + app_ticket_state($ticket));
@@ -504,6 +509,60 @@ if ($route === 'bulk') {
             $done++;
     }
     app_json(array('ok' => !$failed, 'done' => $done, 'failed' => $failed));
+}
+
+if ($route === 'depts') {
+    // departments a ticket can be transferred to
+    $out = array();
+    foreach (Dept::getDepartments(array('activeonly' => true)) as $id => $name)
+        $out[] = array('id' => (int) $id, 'name' => (string) $name);
+    app_json(array('depts' => $out));
+}
+
+if ($route === 'act') {
+    // one-off ticket actions: transfer, mark answered / unanswered, delete
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $ticket = app_find_ticket(isset($in['id']) ? $in['id'] : 0);
+    $role = $ticket->getRole($thisstaff);
+    $action = isset($in['action']) ? $in['action'] : '';
+    $denied = array('error' => 'perm', 'message' => __('Action denied. Contact admin for access'));
+    $errors = array();
+
+    if ($action === 'transfer') {
+        if (!$role || !$role->hasPerm(Ticket::PERM_TRANSFER))
+            app_json($denied, 403);
+        $dept = Dept::lookup((int) (isset($in['deptId']) ? $in['deptId'] : 0));
+        if (!$dept)
+            app_json(array('error' => 'invalid', 'message' => __('Department selection required')), 422);
+        $comments = trim((string) (isset($in['comments']) ? $in['comments'] : ''));
+        $form = $ticket->getTransferForm(array(
+            'dept' => array($dept->getId()),
+            'refer' => !empty($in['refer']),
+            'comments' => $comments === '' ? '' : '<p>' . nl2br(Format::htmlchars($comments)) . '</p>',
+        ));
+        if (!$form->isValid() || !$ticket->transfer($form, $errors))
+            app_json(array('error' => 'invalid', 'message' => reset($errors) ?: __('Unable to transfer ticket')), 422);
+    }
+    elseif ($action === 'answered' || $action === 'unanswered') {
+        if (!$role || !$role->hasPerm(Ticket::PERM_REPLY))
+            app_json($denied, 403);
+        if ($action === 'answered' ? !$ticket->markAnswered() : !$ticket->markUnAnswered())
+            app_json(array('error' => 'invalid', 'message' => sprintf(__('Unable to mark ticket as %s'), $action)), 422);
+    }
+    elseif ($action === 'delete') {
+        if (!$role || !$role->hasPerm(Ticket::PERM_DELETE))
+            app_json($denied, 403);
+        if (!$ticket->delete())
+            app_json(array('error' => 'invalid', 'message' => __('Unable to delete the ticket')), 422);
+        app_json(array('ok' => true, 'deleted' => true));
+    }
+    else
+        app_json(array('error' => 'invalid', 'message' => 'Unknown action'), 400);
+
+    $ticket = Ticket::lookup($ticket->getId());
+    app_json(array('ok' => true, 'department' => $ticket->getDept() ? (string) $ticket->getDept()->getName() : null) + app_ticket_state($ticket));
 }
 
 if ($route === 'replyopts') {

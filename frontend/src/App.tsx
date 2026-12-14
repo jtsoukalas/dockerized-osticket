@@ -331,6 +331,13 @@ export default function App() {
     return () => { live = false }
   }, [wanted, page, sort, route.search, reload])
 
+  // a change made on the ticket page (status, assignee, transfer, delete) refreshes the list at once
+  useEffect(() => {
+    const again = () => { setReload((n) => n + 1); fetchCounts(true).then(setCounts).catch(() => {}) }
+    window.addEventListener('st-changed', again)
+    return () => window.removeEventListener('st-changed', again)
+  }, [])
+
   // live refresh: the list and the counts follow changes made by others, every 30 seconds
   useEffect(() => {
     const timer = setInterval(() => {

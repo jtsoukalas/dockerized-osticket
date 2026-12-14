@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AuthError, changeTicket, fetchOptions, fetchTicket, type Entry, type Options, type Ticket } from './api'
+import { AuthError, announceChange, changeTicket, fetchOptions, fetchTicket, type Entry, type Options, type Ticket } from './api'
+import Actions from './Actions'
 import Composer, { size } from './Composer'
 import { t } from './i18n'
 
@@ -62,6 +63,7 @@ function Controls({ tk, onChange }: { tk: Ticket; onChange: (patch: Partial<Tick
     setError('')
     try {
       onChange(await changeTicket(tk.csrf, tk.id, field, value))
+      announceChange()
     } catch (e) {
       if (e instanceof AuthError) location.href = '/scp/login.php'
       else setError(e instanceof Error ? e.message : t('Something went wrong'))
@@ -121,8 +123,7 @@ export default function TicketPage({ id, embedded = false }: { id: number; embed
       .catch(fail)
 
     // live refresh: new messages and changes made by others appear on their own
-    const timer = setInterval(() => {
-      if (document.hidden) return
+    const refresh = () => {
       fetchTicket(id)
         .then((d) => {
           if (!live) return
@@ -135,8 +136,11 @@ export default function TicketPage({ id, embedded = false }: { id: number; embed
           })
         })
         .catch(() => {})
-    }, 30000)
-    return () => { live = false; clearInterval(timer) }
+    }
+    const timer = setInterval(() => { if (!document.hidden) refresh() }, 30000)
+    // after a change made here (status, assignee, transfer) the conversation shows the new event line
+    window.addEventListener('st-changed', refresh)
+    return () => { live = false; clearInterval(timer); window.removeEventListener('st-changed', refresh) }
   }, [id])
 
   return (
@@ -158,6 +162,7 @@ export default function TicketPage({ id, embedded = false }: { id: number; embed
             <div className="actions">
               {tk.status && <span className={`badge ${tk.state ?? ''}`}>{tk.status}</span>}
               {tk.overdue && <span className="badge overdue">{t('Overdue')}</span>}
+              <Actions tk={tk} onChange={(patch) => setT({ ...tk, ...patch })} />
               <a className="btn" href={`${CLASSIC}?id=${tk.id}`}>{t('Open in classic view')}</a>
             </div>
           </section>

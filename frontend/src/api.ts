@@ -89,7 +89,8 @@ export type Ticket = {
   thread: Entry[]
   statusId: number | null
   assigneeKey: string
-  can: { reply: boolean; note: boolean; assign: boolean; close: boolean; status: boolean }
+  answered: boolean
+  can: { reply: boolean; note: boolean; assign: boolean; close: boolean; status: boolean; transfer: boolean; delete: boolean; edit: boolean }
   csrf: string
 }
 export type TicketState = Pick<Ticket, 'status' | 'statusId' | 'state' | 'assignee' | 'assigneeKey' | 'updated' | 'overdue' | 'can'>
@@ -153,3 +154,11 @@ export const changeTicket = (csrf: string, id: number, field: 'status' | 'assign
 export type BulkResult = { ok: boolean; done: number; failed: { id: number; number: string; message: string }[] }
 export const bulkChange = (csrf: string, ids: number[], field: 'status' | 'assignee', value: string) =>
   send<BulkResult>('bulk', csrf, { ids, field, value })
+
+export const fetchDepts = () => get<{ depts: { id: number; name: string }[] }>({ r: 'depts' }).then((d) => d.depts)
+export type ActPayload = { id: number; action: 'transfer' | 'answered' | 'unanswered' | 'delete'; deptId?: number; comments?: string; refer?: boolean }
+export const actOnTicket = (csrf: string, payload: ActPayload) =>
+  send<Partial<TicketState> & { department?: string | null; deleted?: boolean }>('act', csrf, payload)
+
+// the list and the counts listen for this to refresh after a change made on the ticket page
+export const announceChange = () => window.dispatchEvent(new Event('st-changed'))

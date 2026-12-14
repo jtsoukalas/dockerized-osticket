@@ -246,3 +246,21 @@ button { font: inherit; color: inherit; }
 .sigprev { padding: 0 14px 12px; color: var(--muted); font-size: 13px; border-top: 1px dashed var(--line); padding-top: 10px; margin: 0 14px; padding-left: 0; padding-right: 0; }
 .composer .attach { border: 1px solid var(--border-strong); background: var(--card); color: var(--text); border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
 .event img { display: none; }
+
+/* ---- actions menu and dialogs ---- */
+.actions-menu { position: relative; display: inline-block; }
+.actions-menu .pop { right: 0; left: auto; min-width: 230px; padding: 6px; }
+.actions-menu .pop > * { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; cursor: pointer; text-decoration: none; }
+.actions-menu .pop > *:hover { background: var(--hover); text-decoration: none; }
+.actions-menu .pop .danger { color: #dc2626; }
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 16px; }
+.dialog { width: min(480px, 100%); background: var(--card); color: var(--text); border: 1px solid var(--border-strong); border-radius: 12px; padding: 20px; box-shadow: 0 16px 48px rgba(0,0,0,.35); }
+.dialog h2 { margin: 0 0 14px; font-size: 18px; }
+.dfield { display: grid; gap: 4px; margin-bottom: 12px; }
+.dfield span { color: var(--muted); font-size: 12.5px; }
+.dfield select, .dfield textarea { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 9px; width: 100%; }
+.dcheck { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; font-size: 13.5px; }
+.dfoot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.dfoot .send { border: 0; border-radius: 6px; padding: 8px 18px; background: var(--primary-solid); color: #fff; font-weight: 600; cursor: pointer; }
+.dfoot .send.danger { background: #dc2626; }
+.dfoot .send:disabled { opacity: .5; }
