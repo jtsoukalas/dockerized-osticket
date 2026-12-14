@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AuthError, createTicket, fetchCreateOptions, fetchOptions, findUsers, type CreateOptions, type Options } from './api'
+import { AuthError, createTicket, fetchCreateOptions, fetchOptions, fetchTopicForm, findUsers, type CreateOptions, type FieldInfo, type Options } from './api'
 import RichEditor from './RichEditor'
 import { t } from './i18n'
 
@@ -24,6 +24,10 @@ export default function NewTicket() {
   const [assignee, setAssignee] = useState('')
   const [notify, setNotify] = useState(true)
   const [note, setNote] = useState('')
+  const [due, setDue] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [groups, setGroups] = useState<{ title: string; fields: FieldInfo[] }[]>([])
+  const [extra, setExtra] = useState<Record<string, string | boolean>>({})
 
   useEffect(() => {
     const fail = (e: unknown) => {
@@ -38,6 +42,14 @@ export default function NewTicket() {
       if (o.canAssign) fetchOptions().then(setWho).catch(() => {})
     }).catch(fail)
   }, [])
+
+  // the fields a help topic adds to the form
+  useEffect(() => {
+    if (!topicId) { setGroups([]); return }
+    let live = true
+    fetchTopicForm(topicId).then((g) => { if (live) setGroups(g) }).catch(() => { if (live) setGroups([]) })
+    return () => { live = false }
+  }, [topicId])
 
   // known requesters appear while typing an address or a name
   useEffect(() => {
@@ -59,7 +71,8 @@ export default function NewTicket() {
         uid: user?.id, email, name, topicId, deptId: deptId || undefined, priority, source, subject,
         text: rich ? visible(body) : body, html: rich ? body : undefined,
         assignee: assignee || undefined, notify, note: note.trim() || undefined,
-      })
+        duedate: due ? due.replace('T', ' ') : undefined, fields: extra,
+      }, files)
       window.dispatchEvent(new Event('st-changed'))
       location.hash = `#/ticket/${r.id}`
     } catch (err) {
@@ -103,6 +116,29 @@ export default function NewTicket() {
           )}
         </fieldset>
 
+        {groups.map((g) => (
+          <fieldset key={g.title}>
+            <legend>{g.title}</legend>
+            {g.fields.map((f) => {
+              const v = extra[f.key]
+              const set = (x: string | boolean) => setExtra({ ...extra, [f.key]: x })
+              return f.kind === 'bool'
+                ? <label key={f.key} className="dcheck"><input type="checkbox" checked={Boolean(v)} onChange={(e) => set(e.target.checked)} /> {f.label}</label>
+                : (
+                  <label key={f.key} className="dfield"><span>{f.label}{f.required && ' *'}</span>
+                    {f.kind === 'memo'
+                      ? <textarea rows={3} value={String(v ?? '')} onChange={(e) => set(e.target.value)} />
+                      : f.kind === 'choice' && !f.multi
+                        ? <select value={String(v ?? '')} onChange={(e) => set(e.target.value)}><option value="">—</option>{f.choices.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select>
+                        : f.kind === 'date'
+                          ? <input type="datetime-local" value={String(v ?? '').replace(' ', 'T')} onChange={(e) => set(e.target.value.replace('T', ' '))} />
+                          : <input type="text" value={String(v ?? '')} onChange={(e) => set(e.target.value)} />}
+                  </label>
+                )
+            })}
+          </fieldset>
+        ))}
+
         <fieldset>
           <legend>{t('Ticket Information and Options')}</legend>
           <div className="grid2">
@@ -144,6 +180,10 @@ export default function NewTicket() {
             )}
           </div>
           <label className="dfield">
+            <span>{t('Due Date')}</span>
+            <input type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} />
+          </label>
+          <label className="dfield">
             <span>{t('Issue Summary')}</span>
             <input type="text" value={subject} onChange={(e) => setSubject(e.target.value)} />
           </label>
@@ -154,6 +194,15 @@ export default function NewTicket() {
                 ? <RichEditor initial="" onChange={setBody} placeholder="" label={t('Issue Details')} />
                 : <textarea rows={8} value={body} onChange={(e) => setBody(e.target.value)} aria-label={t('Issue Details')} />}
             </div>
+          </div>
+          <div className="dfield">
+            <span>{t('Attachments')}</span>
+            <input type="file" multiple onChange={(e) => { setFiles([...files, ...Array.from(e.target.files ?? [])]); e.target.value = '' }} />
+            {files.length > 0 && (
+              <ul className="filelist">
+                {files.map((f, i) => <li key={i}>{f.name} <small className="muted">({Math.max(1, Math.round(f.size / 1024))} KB)</small> <button type="button" className="link-btn" onClick={() => setFiles(files.filter((_, j) => j !== i))} aria-label={t('Remove')}>✕</button></li>)}
+              </ul>
+            )}
           </div>
           <label className="dfield">
             <span>{t('Internal Note')}</span>

@@ -270,6 +270,63 @@ function app_body() {
 
 $route = isset($_GET['r']) ? $_GET['r'] : '';
 
+// ---- advanced search: the dialog's choices become queue criteria, as the classic advanced search stores them
+function app_search_choices() {
+    global $thisstaff, $cfg;
+    $statuses = array();
+    foreach (TicketStatusList::getStatuses(array('states' => array('open', 'closed'))) as $st)
+        $statuses[] = array('id' => (string) $st->getId(), 'name' => (string) $st->getName());
+    $depts = array();
+    foreach (Dept::getDepartments(array('activeonly' => true)) as $id => $name) $depts[] = array('id' => (string) $id, 'name' => (string) $name);
+    $topics = array();
+    foreach (Topic::getHelpTopics(false, false) as $id => $name) $topics[] = array('id' => (string) $id, 'name' => (string) $name);
+    $prios = array();
+    foreach (Priority::getPriorities() as $id => $name) $prios[] = array('id' => (string) $id, 'name' => (string) $name);
+    $sources = array();
+    foreach (Ticket::getSources() as $k => $v) $sources[] = array('id' => (string) $k, 'name' => (string) $v);
+    $agents = array();
+    foreach (Staff::getStaffMembers(array('available' => true, 'staff' => $thisstaff)) as $id => $name) $agents[] = array('id' => (string) $id, 'name' => (string) $name);
+    $teams = array();
+    foreach (Team::getActiveTeams() as $id => $name) $teams[] = array('id' => (string) $id, 'name' => (string) $name);
+    $periods = array();
+    foreach (DatetimeField::periods() as $k => $v) $periods[] = array('id' => (string) $k, 'name' => (string) $v);
+    return array('statuses' => $statuses, 'depts' => $depts, 'topics' => $topics, 'priorities' => $prios, 'sources' => $sources,
+        'agents' => $agents, 'teams' => $teams, 'periods' => $periods);
+}
+
+function app_search_criteria($adv) {
+    $c = array();
+    if (!is_array($adv)) return $c;
+    $pick = function ($key, $field, $list) use (&$c, $adv) {
+        if (empty($adv[$key]) || !is_array($adv[$key])) return;
+        $names = array();
+        foreach ($list as $o) $names[$o['id']] = $o['name'];
+        $v = array();
+        foreach ($adv[$key] as $id) if (isset($names[(string) $id])) $v[(string) $id] = $names[(string) $id];
+        if ($v) $c[] = array($field, 'includes', $v);
+    };
+    $ch = app_search_choices();
+    if (!empty($adv['keywords']) && trim((string) $adv['keywords']) !== '')
+        $c[] = array(':keywords', null, trim((string) $adv['keywords']));
+    if (isset($adv['state']) && in_array($adv['state'], array('open', 'closed'), true))
+        $c[] = array('status__state', 'includes', array($adv['state'] => ucfirst($adv['state'])));
+    $pick('status', 'status__id', $ch['statuses']);
+    $pick('dept', 'dept_id', $ch['depts']);
+    $pick('topic', 'topic_id', $ch['topics']);
+    $pick('priority', 'priority', $ch['priorities']);
+    $pick('source', 'source', $ch['sources']);
+    $pick('agent', 'staff_id', $ch['agents']);
+    $pick('team', 'team_id', $ch['teams']);
+    foreach (array('overdue' => 'isoverdue', 'answered' => 'isanswered', 'assigned' => 'isassigned') as $k => $f)
+        if (isset($adv[$k]) && in_array($adv[$k], array('set', 'nset'), true))
+            $c[] = array($f, $adv[$k], null);
+    $periods = DatetimeField::periods();
+    foreach (array('created' => 'created', 'updated' => 'lastupdate', 'closed' => 'closed', 'due' => 'duedate') as $k => $f)
+        if (!empty($adv[$k]) && isset($periods[$adv[$k]]))
+            $c[] = array($f, 'period', $adv[$k]);
+    return $c;
+}
+
 if ($route === 'counts') {
     // the numbers next to the views, as in the classic Views panel (osTicket caches them for 5 minutes; fresh=1 skips that)
     app_json(array('counts' => (object) Format::number(SavedQueue::counts($thisstaff, empty($_GET['fresh']), array()))));
@@ -296,10 +353,83 @@ if ($route === 'shell') {
 }
 
 if ($route === 'queues') {
-    app_json(array('queues' => app_queue_tree($thisstaff)));
+    $saved = array();
+    foreach (SavedSearch::forStaff($thisstaff)->filter(array('staff_id' => $thisstaff->getId()))->order_by('title') as $q)
+        $saved[] = array('id' => (int) $q->getId(), 'name' => (string) $q->getName());
+    app_json(array('queues' => app_queue_tree($thisstaff), 'saved' => $saved));
 }
 
-if ($route === 'tickets') {
+if ($route === 'export') {
+    // CSV of the list on screen, with the queue's own export columns (as the classic export did)
+    $searchText = '';
+    $advSearch = false;
+    $queue = app_resolve_queue($searchText, $advSearch);
+    if (!$queue->checkAccess($thisstaff))
+        app_json(array('error' => 'denied', 'message' => __('Access denied')), 403);
+    $name = $searchText !== '' ? __('Search') : ($advSearch ? __('Advanced Search') : $queue->getName());
+    $exporter = new CsvExporter(array('filename' => sprintf('%s Tickets-%s.csv', $name, date('Ymd')), 'interval' => 5));
+    // done in this request: the file is built, then handed to the browser (the classic export ran in the background and was polled)
+    @set_time_limit(0);
+    $queue->export($exporter);
+    $exporter->download();
+    exit;
+}
+
+if ($route === 'print' || $route === 'zip') {
+    $ticket = app_find_ticket(isset($_GET['id']) ? $_GET['id'] : 0);
+    if ($route === 'print') {
+        if (!extension_loaded('mbstring'))
+            app_json(array('error' => 'failed', 'message' => sprintf('%s %s', 'mbstring', __('extension required to print ticket to PDF'))), 500);
+        if (!$ticket->pdfExport(isset($_GET['psize']) ? $_GET['psize'] : null, !empty($_GET['notes']), !empty($_GET['events'])))
+            app_json(array('error' => 'failed', 'message' => __('Unable to export the ticket to PDF for print.')), 500);
+        exit;
+    }
+    if (!$ticket->zipExport(!empty($_GET['notes']), !empty($_GET['tasks'])))
+        app_json(array('error' => 'failed', 'message' => __('Unable to export the ticket to ZIP.')), 500);
+    exit;
+}
+
+if ($route === 'searchopts') {
+    app_json(app_search_choices());
+}
+
+if ($route === 'savesearch') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $name = trim((string) (isset($in['name']) ? $in['name'] : ''));
+    $criteria = app_search_criteria(isset($in['adv']) ? $in['adv'] : null);
+    if ($name === '')
+        app_json(array('error' => 'invalid', 'message' => __('A title is required')), 422);
+    if (!$criteria)
+        app_json(array('error' => 'invalid', 'message' => __('No criteria specified')), 422);
+    if (SavedSearch::lookup(array('title' => Format::htmlchars($name), 'parent_id' => 0, 'staff_id' => $thisstaff->getId())))
+        app_json(array('error' => 'invalid', 'message' => __('Saved queue with same name exists')), 422);
+    $q = SavedSearch::create(array('root' => 'T', 'staff_id' => $thisstaff->getId(), 'title' => Format::htmlchars($name), 'parent_id' => 0,
+        'flags' => SavedQueue::FLAG_INHERIT_COLUMNS, 'path' => '', 'sort' => 0));
+    $q->config = JsonDataEncoder::encode(array('criteria' => $criteria, 'conditions' => array()));
+    if (!$q->save(true))
+        app_json(array('error' => 'invalid', 'message' => sprintf(__('Unable to create %s.'), __('saved search'))), 500);
+    $q->path = (string) $q->getId();
+    $q->save();
+    app_json(array('ok' => true, 'id' => (int) $q->getId()));
+}
+
+if ($route === 'delsearch') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $q = SavedSearch::lookup((int) (isset($in['id']) ? $in['id'] : 0));
+    if (!$q || $q->staff_id != $thisstaff->getId() || $q->isAQueue())
+        app_json(array('error' => 'invalid', 'message' => __('No such saved search')), 404);
+    if (!$q->delete())
+        app_json(array('error' => 'invalid', 'message' => __('Unable to delete')), 500);
+    app_json(array('ok' => true));
+}
+
+// the list a request asks for: a search ("q"), an advanced search ("adv") or a queue, else the default queue
+function app_resolve_queue(&$searchText = '', &$advSearch = false) {
+    global $cfg, $thisstaff;
     $queue = null;
     $searchText = isset($_GET['q']) ? trim((string) $_GET['q']) : '';
     if ($searchText !== '') {
@@ -316,6 +446,15 @@ if ($route === 'tickets') {
         $_SESSION['advsearch'][$key] = array($criteria);
         $queue = AdhocSearch::load($key);
     }
+    elseif (isset($_GET['adv']) && $_GET['adv'] !== '') {
+        $criteria = app_search_criteria(json_decode((string) $_GET['adv'], true));
+        if (!$criteria)
+            app_json(array('error' => 'invalid', 'message' => __('No criteria specified')), 422);
+        $key = substr(md5(json_encode($criteria)), -10);
+        $_SESSION['advsearch'][$key] = $criteria;
+        $queue = AdhocSearch::load($key);
+        $advSearch = true;
+    }
     elseif (isset($_GET['queue']) && (int) $_GET['queue'])
         $queue = SavedQueue::lookup((int) $_GET['queue']);
     if (!$queue && ($qid = $cfg->getDefaultTicketQueueId()))
@@ -326,6 +465,13 @@ if ($route === 'tickets') {
     }
     if (!$queue)
         app_json(array('error' => 'queue', 'message' => 'No queue'), 404);
+    return $queue;
+}
+
+if ($route === 'tickets') {
+    $searchText = '';
+    $advSearch = false;
+    $queue = app_resolve_queue($searchText, $advSearch);
 
     $quick = isset($_GET['filter']) ? $_GET['filter'] : null;
     $tickets = $queue->getQuery(false, $quick);
@@ -400,7 +546,7 @@ if ($route === 'tickets') {
         $sorts[] = array('id' => 'qs-'.$s->id, 'name' => $s->getName());
 
     app_json(array(
-        'queue' => array('id' => $searchText !== '' ? 0 : (int) $queue->getId(), 'name' => $searchText !== '' ? sprintf(__('Search: %s'), $searchText) : $queue->getName()),
+        'queue' => array('id' => ($searchText !== '' || $advSearch) ? 0 : (int) $queue->getId(), 'name' => $searchText !== '' ? sprintf(__('Search: %s'), $searchText) : ($advSearch ? __('Advanced Search') : $queue->getName())),
         'total' => (int) $total,
         'page' => (int) $page,
         'pageSize' => (int) PAGE_LIMIT,
@@ -420,6 +566,16 @@ if ($route === 'ticket') {
     $status = $ticket->getStatus();
     $priority = $ticket->getPriority();
     $due = $ticket->getEstDueDate();
+
+    // ticket locks as in the classic panel: opening a ticket takes the lock (mode "on view"), someone else's lock is shown
+    $lockInfo = null;
+    if ($cfg->isTicketLockEnabled()) {
+        $lock = $ticket->getLock();
+        if (!$lock && $cfg->getTicketLockMode() == Lock::MODE_ON_VIEW)
+            $lock = $ticket->acquireLock($thisstaff->getId());
+        if ($lock)
+            $lockInfo = array('mine' => $lock->getStaffId() == $thisstaff->getId(), 'by' => (string) $lock->getStaffName(), 'seconds' => (int) $lock->getTime());
+    }
 
     $thread = array();
     if (($t = $ticket->getThread())) {
@@ -454,6 +610,7 @@ if ($route === 'ticket') {
         'due' => $due ? Format::datetime($due) : null,
         'answered' => (bool) $ticket->isAnswered(),
         'thread' => $thread,
+        'lock' => $lockInfo,
         'csrf' => $ost->getCSRFToken(),
     ) + app_ticket_state($ticket));
 }
@@ -1444,6 +1601,37 @@ if ($route === 'orgnote') {
     app_json(app_org_page($org));
 }
 
+// the fields a help topic adds to the new-ticket form: its own forms, and custom fields of the ticket form
+if ($route === 'topicform') {
+    if (!$thisstaff->hasPerm(Ticket::PERM_CREATE, false))
+        app_json(array('error' => 'perm', 'message' => __('You do not have permission to create tickets')), 403);
+    $core = array('email', 'name', 'subject', 'message', 'priority');
+    $forms = array();
+    $topic = !empty($_GET['id']) ? Topic::lookup((int) $_GET['id']) : null;
+    $dfs = $topic ? $topic->getForms() : array(TicketForm::getInstance());
+    if ($topic && !$dfs) $dfs = array();
+    // the ticket form is always part of a new ticket
+    $hasT = false;
+    foreach ($dfs as $df) if ($df->get('type') == 'T') $hasT = true;
+    $list = array();
+    if (!$hasT) $list[] = TicketForm::objects()->one();
+    foreach ($dfs as $df) $list[] = $df;
+    foreach ($list as $df) {
+        if (!$df) continue;
+        $fields = array();
+        foreach ($df->getFields() as $f) {
+            if ($df->get('type') == 'T' && in_array($f->get('name'), $core, true)) continue;
+            if (!$f->isEnabled() || !$f->isVisibleToStaff() || !$f->isEditableToStaff()) continue;
+            $info = app_field_info(null, $f, $f->get('id'), null);
+            $info['editable'] = true;
+            if ($f->get('name') === 'duedate') continue;
+            $fields[] = $info;
+        }
+        if ($fields) $forms[] = array('title' => (string) $df->getTitle(), 'fields' => $fields);
+    }
+    app_json(array('groups' => $forms));
+}
+
 if ($route === 'createopts') {
     if (!$thisstaff->hasPerm(Ticket::PERM_CREATE, false))
         app_json(array('error' => 'perm', 'message' => __('You do not have permission to create tickets')), 403);
@@ -1515,6 +1703,16 @@ if ($route === 'create') {
     if (preg_match('/^(staff|team):(\d+)$/', $str('assignee'), $m))
         $vars['assignId'] = ($m[1] === 'staff' ? 's' : 't') . $m[2];
 
+    // custom fields of the ticket and of the help topic come in as {fieldId: value}; the form widgets look values up by id
+    foreach ((array) (isset($in['fields']) ? $in['fields'] : array()) as $fid => $val) {
+        if (!ctype_digit((string) $fid)) continue;
+        $df = DynamicFormField::lookup((int) $fid);
+        $impl = $df ? $df->getImpl() : null;
+        if ($impl && app_field_kind($impl) === 'bool') $val = $val ? array((int) $fid) : array();
+        $vars[(string) $fid] = $val;
+    }
+    if ($str('duedate') !== '') $vars['duedate'] = $str('duedate');
+
     $html = $str('html');
     // the message field takes the text as the classic form posts it: HTML with rich text on, plain text otherwise
     $vars['message'] = ($html !== '' && $cfg->isRichTextEnabled()) ? $html : $str('text');
@@ -1522,7 +1720,22 @@ if ($route === 'create') {
         $vars['note'] = $str('note');
     $vars['response'] = '';
 
+    $upErrors = array();
+    $files = app_uploads($upErrors);
+    if ($upErrors)
+        app_json(array('error' => 'invalid', 'message' => reset($upErrors), 'errors' => $upErrors), 422);
+
     $ticket = Ticket::open($vars, $errors);
+    if ($ticket && $files) {
+        // the files belong to the first message, as when a customer attaches them
+        if (($entry = ThreadEntry::lookup($ticket->getLastMsgId()))) {
+            $stored = array();
+            foreach ($files as $f)
+                if (($AF = AttachmentFile::create($f)))
+                    $stored[] = array('id' => $AF->getId(), 'file' => $AF, 'name' => $f['name'], 'inline' => false);
+            $entry->createAttachments($stored);
+        }
+    }
     if (!$ticket) {
         $msg = !empty($errors['err']) ? $errors['err'] : sprintf('%s %s', __('Unable to create the ticket.'), __('Correct any errors below and try again.'));
         app_json(array('error' => 'invalid', 'message' => $msg, 'errors' => $errors), 422);

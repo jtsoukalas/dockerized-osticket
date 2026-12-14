@@ -65,7 +65,7 @@ button { font: inherit; color: inherit; }
 .subbar .crumbs a { color: var(--text); font-weight: 600; }
 .subbar .search { flex: 1; max-width: 640px; display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: 10px; padding: 0 12px; background: var(--surface2); color: var(--muted); }
 .subbar .search input { flex: 1; border: 0; background: transparent; padding: 9px 0; font: inherit; color: var(--text); outline: none; min-width: 0; }
-.subbar .classic { margin-left: auto; color: var(--muted); }
+.subbar .create { margin-left: auto; }
 .subbar .create { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 14px; background: var(--card); color: var(--primary); font-weight: 600; }
 .subbar .create:hover { background: var(--hover); text-decoration: none; }
 
@@ -395,3 +395,23 @@ button { font: inherit; color: inherit; }
 .rail li.active ul.sub a:hover { background: var(--navy-hover); color: #fff; }
 .rail li.active ul.sub li.on a { background: var(--navy-hover); color: #fff; font-weight: 600; }
 :root[data-rail='narrow'] .rail ul.sub { display: none; }
+.filelist { list-style: none; margin: 6px 0 0; padding: 0; }
+.filelist li { padding: 2px 0; }
+
+/* advanced search, saved searches, density */
+.advbtn { margin-top: 14px; width: 100%; }
+.views .savedrow { display: flex; align-items: center; }
+.views .savedrow a.view { flex: 1; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipbox { border: 1px solid var(--border-strong); border-radius: 999px; padding: 3px 10px; font-size: 13px; cursor: pointer; }
+.chipbox.on { background: var(--sel2); color: var(--primary); border-color: var(--primary-solid); }
+.chipbox input { display: none; }
+fieldset.multi { border: 0; padding: 0; margin: 0 0 10px; }
+fieldset.multi legend { font-size: 13px; color: var(--muted); padding: 0; margin-bottom: 4px; }
+.lockbar { text-align: left; margin-bottom: 10px; }
+.cards.compact { gap: 6px; }
+.cards.compact .card { padding: 7px 12px 7px 10px; }
+.cards.compact .cardlink { gap: 2px; }
+.cards.compact .facts { display: none; }
+.cards.compact .top .num { font-size: 13px; }
+.head .btn { font-size: 13px; padding: 4px 10px; }

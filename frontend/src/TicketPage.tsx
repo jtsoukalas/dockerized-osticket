@@ -264,6 +264,7 @@ export default function TicketPage({ id, embedded = false }: { id: number; embed
       {!tk && !error && <div className="state">{t('Loading…')}</div>}
       {tk && (
         <>
+          {tk.lock && !tk.lock.mine && <div className="state err lockbar" role="alert">🔒 {t('This ticket is locked by %s', tk.lock.by)} <small>({t('about %s minutes left', Math.max(1, Math.ceil(tk.lock.seconds / 60)))})</small></div>}
           <section className="tix-head">
             <div className="titles">
               <h1><span className="num">#{tk.number}</span> {tk.subject}</h1>

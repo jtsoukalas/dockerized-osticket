@@ -54,9 +54,19 @@ async function get<T>(params: Record<string, string | number | undefined>): Prom
 
 export const fetchCounts = (fresh = false) => get<{ counts: Record<string, string> }>({ r: 'counts', fresh: fresh ? 1 : undefined }).then((d) => d.counts)
 export const fetchShell = () => get<Shell>({ r: 'shell' })
-export const fetchQueues = () => get<{ queues: QueueNode[] }>({ r: 'queues' }).then((d) => d.queues)
-export const fetchTickets = (p: { queue?: number; page?: number; sort?: string; dir?: number; q?: string }) =>
-  get<TicketList>({ r: 'tickets', queue: p.queue, p: p.page, sort: p.sort, dir: p.dir, q: p.q })
+export type SavedSearch = { id: number; name: string }
+export const fetchQueueData = () => get<{ queues: QueueNode[]; saved: SavedSearch[] }>({ r: 'queues' })
+export const fetchTickets = (p: { queue?: number; page?: number; sort?: string; dir?: number; q?: string; adv?: string }) =>
+  get<TicketList>({ r: 'tickets', queue: p.queue, p: p.page, sort: p.sort, dir: p.dir, q: p.q, adv: p.adv })
+
+/* ---- advanced search ---- */
+export type Choice = { id: string; name: string }
+export type SearchChoices = { statuses: Choice[]; depts: Choice[]; topics: Choice[]; priorities: Choice[]; sources: Choice[]; agents: Choice[]; teams: Choice[]; periods: Choice[] }
+export type Adv = {
+  keywords?: string; state?: string; status?: string[]; dept?: string[]; topic?: string[]; priority?: string[]; source?: string[]; agent?: string[]; team?: string[]
+  overdue?: string; answered?: string; assigned?: string; created?: string; updated?: string; closed?: string; due?: string
+}
+export const fetchSearchChoices = () => get<SearchChoices>({ r: 'searchopts' })
 
 export type Entry = {
   id: number
@@ -72,6 +82,7 @@ export type Entry = {
   html: string
 }
 export type Ticket = {
+  lock?: { mine: boolean; by: string; seconds: number } | null
   id: number
   number: string
   subject: string
@@ -204,8 +215,20 @@ export const findUsers = (q: string) => get<{ users: { id: number; name: string;
 export type CreatePayload = {
   uid?: number; email: string; name: string; topicId: number; deptId?: number; priority: number; source: string
   subject: string; text: string; html?: string; assignee?: string; notify: boolean; note?: string
+  duedate?: string; fields?: Record<string, unknown>
 }
-export const createTicket = (csrf: string, payload: CreatePayload) => send<{ id: number; number: string }>('create', csrf, payload)
+export const createTicket = async (csrf: string, payload: CreatePayload, files: File[] = []): Promise<{ id: number; number: string }> => {
+  if (!files.length) return send<{ id: number; number: string }>('create', csrf, payload)
+  const form = new FormData()
+  form.set('payload', JSON.stringify(payload))
+  files.forEach((f) => form.append('files[]', f))
+  const res = await fetch(`${API}?r=create`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf }, body: form })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as { id?: number; number?: string; message?: string } | null
+  if (!res.ok || body?.id === undefined) throw new Error(body?.message || t('Request failed (%s)', res.status))
+  return { id: body.id, number: body.number ?? '' }
+}
+export const fetchTopicForm = (id: number) => get<{ groups: { title: string; fields: FieldInfo[] }[] }>({ r: 'topicform', id }).then((d) => d.groups)
 
 /* ---- user directory ---- */
 export type UserRow = { id: number; name: string; email: string; status: string; locked: boolean; registered: boolean; tickets: number; created: string; updated: string }
@@ -275,3 +298,6 @@ export type OrgSettings = { values: Record<string, unknown>; domain: string; man
 export const saveOrg = (csrf: string, id: number, s: OrgSettings) => send<OrgPageData>('orgset', csrf, { id, ...s })
 export const orgUsers = (csrf: string, id: number, o: { op: 'add'; userId: number } | { op: 'remove'; userIds: number[] }) => send<OrgPageData>('orgusers', csrf, { id, ...o })
 export const addOrgNote = (csrf: string, id: number, note: string) => send<OrgPageData>('orgnote', csrf, { id, note })
+
+export const saveSearch = (csrf: string, name: string, adv: Adv) => send<{ ok: boolean; id: number }>('savesearch', csrf, { name, adv })
+export const deleteSearch = (csrf: string, id: number) => send<{ ok: boolean }>('delsearch', csrf, { id })

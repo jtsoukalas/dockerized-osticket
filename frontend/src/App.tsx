@@ -3,7 +3,9 @@ import NewTicket from './NewTicket'
 import Users from './Users'
 import UserPage from './UserPage'
 import { OrgList, OrgPage } from './Orgs'
-import { AuthError, bulkChange, fetchCounts, fetchOptions, fetchQueues, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
+import AdvSearch from './AdvSearch'
+import { Dialog } from './Actions'
+import { AuthError, bulkChange, fetchCounts, fetchOptions, fetchQueueData, deleteSearch, saveSearch, type Adv, type SavedSearch, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
 import { t } from './i18n'
 import TicketPage from './TicketPage'
 
@@ -16,11 +18,9 @@ export function applyTheme(set?: string) {
 }
 applyTheme()
 
-// the classic ticket list; ?classic=1 keeps the agent on it (see scp/tickets.php)
-const CLASSIC = '/scp/tickets.php?classic=1'
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string }
 function parse(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/')
   const r: Route = {}
@@ -31,11 +31,12 @@ function parse(hash: string): Route {
     if (p[i] === 'queue') r.queue = Number(p[i + 1]) || undefined
     if (p[i] === 'ticket') r.ticket = Number(p[i + 1]) || undefined
     if (p[i] === 'search') r.search = decodeURIComponent(p[i + 1] ?? '') || undefined
+    if (p[i] === 'adv') r.adv = decodeURIComponent(p[i + 1] ?? '') || undefined
   }
   return r
 }
 const link = (r: Route) => {
-  const base = r.search ? `search/${encodeURIComponent(r.search)}` : r.queue ? `queue/${r.queue}` : ''
+  const base = r.adv ? `adv/${encodeURIComponent(r.adv)}` : r.search ? `search/${encodeURIComponent(r.search)}` : r.queue ? `queue/${r.queue}` : ''
   return '#/' + base + (base && r.ticket ? '/' : '') + (r.ticket ? `ticket/${r.ticket}` : '')
 }
 function useRoute(): Route {
@@ -173,7 +174,6 @@ function SubBar({ shell, search, section }: { shell: Shell | null; search?: stri
         <input type="text" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" placeholder={t('Search tickets, users, or content...')} aria-label={t('Search')} />
         {search && <a className="clear" href="#/" aria-label={t('Clear search')} title={t('Clear search')}>×</a>}
       </form>
-      <a className="classic" href={CLASSIC}>{t('Classic view')}</a>
       {shell?.canCreate && (
         <a className="create" href="#/new"><Icon d={PLUS} size={18} /> {t('Create Ticket')}</a>
       )}
@@ -182,7 +182,7 @@ function SubBar({ shell, search, section }: { shell: Shell | null; search?: stri
   )
 }
 
-function Views({ queues, counts, current }: { queues: QueueNode[]; counts: Record<string, string>; current?: number }) {
+function Views({ queues, counts, current, saved, onAdvanced, onDeleteSaved }: { queues: QueueNode[]; counts: Record<string, string>; current?: number; saved: SavedSearch[]; onAdvanced: () => void; onDeleteSaved: (id: number) => void }) {
   const item = (q: QueueNode, depth: number): React.ReactNode => (
     <li key={q.id}>
       <a className={`view depth-${depth}${q.id === current ? ' on' : ''}`} href={link({ queue: q.id })} aria-current={q.id === current ? 'page' : undefined}>
@@ -204,6 +204,20 @@ function Views({ queues, counts, current }: { queues: QueueNode[]; counts: Recor
           <ul>{personal.map((q) => item(q, 0))}</ul>
         </>
       )}
+      {saved.length > 0 && (
+        <>
+          <h3>{t('Saved searches')}</h3>
+          <ul>
+            {saved.map((q) => (
+              <li key={q.id} className="savedrow">
+                <a className={'view' + (q.id === current ? ' on' : '')} href={link({ queue: q.id })} aria-current={q.id === current ? 'page' : undefined}><span className="name">{q.name}</span></a>
+                <button type="button" className="link-btn" onClick={() => onDeleteSaved(q.id)} aria-label={`${t('Delete')}: ${q.name}`} title={t('Delete')}>✕</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <button type="button" className="btn advbtn" onClick={onAdvanced}>⌕ {t('Advanced Search')}</button>
     </aside>
   )
 }
@@ -226,11 +240,11 @@ function FiltersMenu({ sorts, onSort }: { sorts: TicketList['sorts']; onSort: (i
   )
 }
 
-function Card({ row, cols, selected, queue, search, checked, onCheck }: { row: Row; cols: TicketList['columns']; selected: boolean; queue?: number; search?: string; checked: boolean; onCheck: () => void }) {
+function Card({ row, cols, selected, queue, search, adv, checked, onCheck }: { row: Row; cols: TicketList['columns']; selected: boolean; queue?: number; search?: string; adv?: string; checked: boolean; onCheck: () => void }) {
   const idx = (k: string) => cols.findIndex((c) => c.kind === k || c.kind.includes(k))
   const skip = new Set([idx('number'), idx('lastupdate'), idx('subject')])
   const updated = row.cells[idx('lastupdate')] ?? ''
-  const href = link({ queue, search, ticket: row.id })
+  const href = link({ queue, search, adv, ticket: row.id })
   return (
     <div className={'card' + (selected ? ' on' : '') + (checked ? ' checked' : '')}>
       <input type="checkbox" className="pick" checked={checked} onChange={onCheck} aria-label={t('Select ticket %s', row.number)} />
@@ -324,6 +338,13 @@ export default function App() {
   const [, setThemeTick] = useState(0)
   const [picked, setPicked] = useState<number[]>([])
   const [reload, setReload] = useState(0)
+  const [saved, setSaved] = useState<SavedSearch[]>([])
+  const [dlg, setDlg] = useState<'adv' | 'save' | null>(null)
+  const [compact, setCompact] = useState(() => localStorage.getItem('st-density') === 'compact')
+  const [saveName, setSaveName] = useState('')
+  const [saveError, setSaveError] = useState('')
+  const advObj: Adv = (() => { try { return route.adv ? (JSON.parse(route.adv) as Adv) : {} } catch { return {} } })()
+  const toggleDensity = () => { const next = !compact; localStorage.setItem('st-density', next ? 'compact' : 'comfortable'); setCompact(next) }
 
   const fail = (e: unknown) => {
     if (e instanceof AuthError) location.href = '/scp/login.php'
@@ -332,7 +353,7 @@ export default function App() {
 
   useEffect(() => {
     fetchShell().then(setShell).catch(fail)
-    fetchQueues().then(setQueues).catch(fail)
+    fetchQueueData().then((d) => { setQueues(d.queues); setSaved(d.saved) }).catch(fail)
     fetchCounts().then(setCounts).catch(() => {})
   }, [])
 
@@ -340,11 +361,11 @@ export default function App() {
   useEffect(() => {
     let live = true
     setError('')
-    fetchTickets({ queue: wanted, page, sort, q: route.search })
+    fetchTickets({ queue: wanted, page, sort, q: route.search, adv: route.adv })
       .then((d) => { if (live) setData(d) })
       .catch(fail)
     return () => { live = false }
-  }, [wanted, page, sort, route.search, reload])
+  }, [wanted, page, sort, route.search, route.adv, reload])
 
   // a change made on the ticket page (status, assignee, transfer, delete) refreshes the list at once
   useEffect(() => {
@@ -364,10 +385,10 @@ export default function App() {
   }, [])
 
   // a new list (other view, search or page) starts with nothing selected
-  useEffect(() => setPicked([]), [wanted, page, sort, route.search])
+  useEffect(() => setPicked([]), [wanted, page, sort, route.search, route.adv])
 
   // the list that is showing may have been answered with the default queue
-  const queue = route.search ? undefined : wanted ?? data?.queue.id
+  const queue = route.search || route.adv ? undefined : wanted ?? data?.queue.id
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   const open = route.ticket
 
@@ -379,12 +400,17 @@ export default function App() {
       <SubBar shell={shell} search={route.search} section={route.users || route.orgs ? 'users' : 'tickets'} />
       {route.orgs || route.users ? <div className="body usersbody"><div className="dirmain">{route.orgs ? (route.org ? <OrgPage id={route.org} /> : <OrgList />) : route.user ? <UserPage id={route.user} /> : <Users />}</div></div> :
       <div className={'body' + (route.create ? ' creating' : '')}>
-        <Views queues={queues} counts={counts} current={route.search || route.create ? undefined : queue} />
+        <Views queues={queues} counts={counts} current={route.search || route.adv || route.create ? undefined : queue} saved={saved} onAdvanced={() => setDlg('adv')}
+          onDeleteSaved={async (id) => { if (!shell) return; try { await deleteSearch(shell.csrf, id); setSaved((l) => l.filter((x) => x.id !== id)); if (wanted === id) location.hash = '#/' } catch (e) { fail(e) } }} />
         {route.create ? <NewTicket /> : <>
         <section className="list" aria-label={t('Tickets')}>
           <div className="head">
             <h1>{data?.queue.name ?? '…'}{data && <span className="count">({data.total})</span>}</h1>
             <span className="spacer" />
+            {route.adv && shell && <button type="button" className="btn" onClick={() => { setSaveName(''); setSaveError(''); setDlg('save') }}>{t('Save search')}</button>}
+            {route.adv && <button type="button" className="btn" onClick={() => setDlg('adv')}>{t('Edit search')}</button>}
+            <button type="button" className="btn dens" onClick={toggleDensity} aria-pressed={compact} title={t('Density')}>{compact ? t('Comfortable') : t('Compact')}</button>
+            {data && data.total > 0 && <a className="btn" href={'/scp/app-api.php?' + new URLSearchParams(Object.entries({ r: 'export', queue: route.search || route.adv ? '' : String(queue ?? ''), q: route.search ?? '', adv: route.adv ?? '' }).filter(([, v]) => v)).toString()}>{t('Export')}</a>}
             {data && <FiltersMenu sorts={data.sorts} onSort={(s) => { setPage(1); setSort(s) }} />}
           </div>
           {shell && picked.length > 0 && data && (
@@ -395,9 +421,9 @@ export default function App() {
           {error && <div className="state err">{error}</div>}
           {!data && !error && <div className="state">{t('Loading…')}</div>}
           {data && !data.rows.length && <div className="state">{t('Query returned 0 results.')}</div>}
-          <div className="cards">
+          <div className={'cards' + (compact ? ' compact' : '')}>
             {data?.rows.map((r) => (
-              <Card key={r.id} row={r} cols={data.columns} selected={r.id === open} queue={queue} search={route.search}
+              <Card key={r.id} row={r} cols={data.columns} selected={r.id === open} queue={queue} search={route.search} adv={route.adv}
                 checked={picked.includes(r.id)} onCheck={() => setPicked(picked.includes(r.id) ? picked.filter((x) => x !== r.id) : [...picked, r.id])} />
             ))}
           </div>
@@ -424,6 +450,23 @@ export default function App() {
         </>}
       </div>}
       </div>
+      {dlg === 'adv' && <AdvSearch initial={advObj} onClose={() => setDlg(null)} onSearch={(a) => { setDlg(null); setPage(1); location.hash = link({ adv: JSON.stringify(a) }) }} />}
+      {dlg === 'save' && shell && (
+        <Dialog title={t('Save search')} onClose={() => setDlg(null)}>
+          <label className="dfield"><span>{t('Name')}</span><input type="text" autoFocus value={saveName} onChange={(e) => setSaveName(e.target.value)} /></label>
+          {saveError && <p className="error" role="alert">{saveError}</p>}
+          <div className="dfoot">
+            <button type="button" className="btn" onClick={() => setDlg(null)}>{t('Cancel')}</button>
+            <button type="button" className="send" disabled={!saveName.trim()} onClick={async () => {
+              try {
+                const r = await saveSearch(shell.csrf, saveName.trim(), advObj)
+                const d = await fetchQueueData(); setQueues(d.queues); setSaved(d.saved)
+                setDlg(null); location.hash = `#/queue/${r.id}`
+              } catch (e) { if (e instanceof AuthError) location.href = '/scp/login.php'; else setSaveError(e instanceof Error ? e.message : t('Something went wrong')) }
+            }}>{t('Save search')}</button>
+          </div>
+        </Dialog>
+      )}
     </div>
   )
 }
