@@ -1210,6 +1210,240 @@ if ($route === 'usernote') {
     app_json(app_user_page($user));
 }
 
+// ---- organisations
+function app_org_perms() {
+    global $thisstaff;
+    return array(
+        'create' => (bool) $thisstaff->hasPerm(Organization::PERM_CREATE),
+        'edit' => (bool) $thisstaff->hasPerm(Organization::PERM_EDIT),
+        'delete' => (bool) $thisstaff->hasPerm(Organization::PERM_DELETE),
+        'addUser' => (bool) $thisstaff->hasPerm(User::PERM_EDIT),
+    );
+}
+
+function app_org_fields($entries, $canEdit, $org = null) {
+    $groups = array();
+    foreach ($entries as $entry) {
+        $entry->addMissingFields();
+        if (!($form = $entry->getDynamicForm()) || $form->get('type') !== 'O') continue;
+        $list = array();
+        foreach ($entry->getFields() as $f) {
+            if (!$f->isVisibleToStaff()) continue;
+            $info = app_field_info(null, $f, $f->get('id'), $f->getAnswer());
+            $info['editable'] = $canEdit && (!method_exists($f, 'isEditableToStaff') || $f->isEditableToStaff());
+            // the name lives on the organization itself
+            if ($org && $f->get('name') === 'name') $info['value'] = $info['display'] = (string) $org->getName();
+            $list[] = $info;
+        }
+        if ($list) $groups[] = array('title' => (string) $entry->getTitle(), 'fields' => $list);
+    }
+    return $groups;
+}
+
+function app_org_source($entries, $values) {
+    // the widgets look for their value under the form name, the field name or the id
+    $src = array();
+    foreach ($entries as $entry) {
+        $entry->addMissingFields();
+        foreach ($entry->getFields() as $f) {
+            $k = (string) $f->get('id');
+            if (!array_key_exists($k, $values)) continue;
+            $v = $values[$k];
+            $v = (app_field_kind($f) === 'bool') ? ($v ? array($f->get('id')) : array()) : $v;
+            foreach ($f->getFormNames() as $nm) $src[$nm] = $v;
+        }
+    }
+    return $src;
+}
+
+function app_org_error($errors, $fallback) {
+    foreach ((array) $errors as $e) { $m = is_array($e) ? reset($e) : $e; if ($m) return (string) $m; }
+    return $fallback;
+}
+
+function app_find_org($id) {
+    $org = $id ? Organization::lookup((int) $id) : null;
+    if (!$org)
+        app_json(array('error' => 'org', 'message' => sprintf(__('%s: Unknown or invalid'), __('organization'))), 404);
+    return $org;
+}
+
+function app_org_page($org) {
+    global $thisstaff;
+    $can = app_org_perms();
+    $mgr = $org->getAccountManager();
+    $members = array();
+    foreach ($org->allMembers() as $u)
+        $members[] = array('id' => (int) $u->getId(), 'name' => (string) $u->getName(), 'email' => (string) $u->getEmail(), 'primary' => (bool) $u->isPrimaryContact());
+
+    $tickets = array();
+    $tq = Ticket::objects()->filter(array('user__org_id' => $org->getId()))
+        ->values_flat('ticket_id', 'number', 'cdata__subject', 'status__name', 'dept__name', 'created', 'lastupdate', 'user__name')
+        ->order_by('-created')->limit(200);
+    foreach ($tq as $r)
+        $tickets[] = array('id' => (int) $r[0], 'number' => (string) $r[1], 'subject' => (string) $r[2], 'status' => (string) $r[3],
+            'department' => (string) $r[4], 'created' => Format::date($r[5]), 'updated' => Format::datetime($r[6]), 'user' => (string) $r[7]);
+
+    $notes = array();
+    foreach (QuickNote::forOrganization($org) as $n)
+        $notes[] = array('id' => (int) $n->id, 'poster' => ($st = $n->getStaff()) ? (string) $st->getName() : '', 'body' => (string) $n->display(), 'when' => $n->getFormattedTime());
+
+    $agents = array(); $teams = array();
+    foreach ((array) Staff::getStaffMembers(array('available' => true, 'staff' => $thisstaff)) as $id => $name) $agents[] = array('key' => 's' . $id, 'name' => (string) $name);
+    foreach ((array) Team::getActiveTeams() as $id => $name) $teams[] = array('key' => 't' . $id, 'name' => (string) $name);
+
+    return array(
+        'id' => (int) $org->getId(), 'name' => (string) $org->getName(),
+        'manager' => $mgr ? (string) $mgr->getName() : '', 'managerKey' => (string) $org->getAccountManagerId(),
+        'domain' => (string) $org->get('domain'),
+        'collabAll' => (bool) $org->autoAddMembersAsCollabs(), 'collabPrimary' => (bool) $org->autoAddPrimaryContactsAsCollabs(),
+        'assignManager' => (bool) $org->autoAssignAccountManager(),
+        'sharing' => $org->shareWithEverybody() ? 'sharing-all' : ($org->shareWithPrimaryContacts() ? 'sharing-primary' : ''),
+        'created' => app_when($org->getCreateDate()), 'updated' => app_when($org->getUpdateDate()),
+        'groups' => app_org_fields($org->getDynamicData(), $can['edit'], $org),
+        'members' => $members, 'tickets' => $tickets, 'notes' => $notes,
+        'agents' => $agents, 'teams' => $teams, 'can' => $can,
+        'csrf' => $GLOBALS['ost']->getCSRFToken(),
+    );
+}
+
+if (in_array($route, array('orglist', 'orgact', 'orgnew', 'orgadd', 'org', 'orgset', 'orgusers', 'orgnote'), true)) {
+    if (!$thisstaff->hasPerm(User::PERM_DIRECTORY))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    require_once(INCLUDE_DIR.'class.organization.php');
+}
+
+if ($route === 'orglist') {
+    OrganizationForm::ensureDynamicDataView();
+    $orgs = Organization::objects()->annotate(array('user_count' => SqlAggregate::COUNT('users')));
+    $q = trim((string) (isset($_GET['q']) ? $_GET['q'] : ''));
+    if ($q !== '') $orgs->filter(array('name__contains' => $q));
+    $keys = array('name' => 'name', 'users' => 'user_count', 'create' => 'created', 'update' => 'updated');
+    $sort = isset($_GET['sort'], $keys[$_GET['sort']]) ? $_GET['sort'] : 'name';
+    $dir = (isset($_GET['dir']) && $_GET['dir'] === 'desc') ? 'desc' : 'asc';
+    $total = $orgs->count();
+    $page = (isset($_GET['p']) && is_numeric($_GET['p']) && $_GET['p'] > 0) ? (int) $_GET['p'] : 1;
+    $pn = new Pagenate($total, $page, PAGE_LIMIT);
+    $pn->paginate($orgs);
+    $orgs->order_by(($dir === 'desc' ? '-' : '') . $keys[$sort]);
+    $rows = array();
+    foreach ($orgs as $o)
+        $rows[] = array('id' => (int) $o->getId(), 'name' => (string) $o->getName(), 'users' => (int) $o->user_count,
+            'created' => Format::date($o->getCreateDate()), 'updated' => Format::datetime($o->getUpdateDate()));
+    app_json(array('rows' => $rows, 'total' => (int) $total, 'page' => $page, 'pageSize' => (int) PAGE_LIMIT, 'sort' => $sort, 'dir' => $dir,
+        'can' => app_org_perms(), 'csrf' => $GLOBALS['ost']->getCSRFToken()));
+}
+
+if ($route === 'orgnew') {
+    $form = OrganizationForm::getDefaultForm()->instanciate();
+    app_json(array('groups' => app_org_fields(array($form), true)));
+}
+
+if ($route === 'orgadd') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!app_org_perms()['create'])
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    $entry = OrganizationForm::getDefaultForm()->instanciate();
+    $entries = array($entry);
+    $form = $entry->getForm(app_org_source($entries, (array) (isset($in['values']) ? $in['values'] : array())));
+    $org = Organization::fromForm($form);
+    if (!$org) {
+        $errs = array();
+        foreach ($form->errors() as $e) $errs[] = $e;
+        app_json(array('error' => 'invalid', 'message' => app_org_error($errs, sprintf('%s - %s', __('Error adding organization'), __('Please try again!')))), 422);
+    }
+    app_json(array('ok' => true, 'id' => (int) $org->getId()));
+}
+
+if ($route === 'orgact') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!app_org_perms()['delete'])
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    $ids = array_filter(array_map('intval', (array) (isset($in['ids']) ? $in['ids'] : array())));
+    if (!$ids || (isset($in['action']) ? $in['action'] : '') !== 'delete')
+        app_json(array('error' => 'invalid', 'message' => sprintf(__('You must select at least %s.'), __('one organization'))), 422);
+    $done = 0;
+    foreach (Organization::objects()->filter(array('id__in' => $ids)) as $o)
+        if ($o->delete()) $done++;
+    app_json(array('ok' => $done > 0, 'done' => $done, 'failed' => count($ids) - $done));
+}
+
+if ($route === 'org') {
+    app_json(app_org_page(app_find_org(isset($_GET['id']) ? $_GET['id'] : 0)));
+}
+
+if ($route === 'orgset') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!app_org_perms()['edit'])
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    $org = app_find_org(isset($in['id']) ? $in['id'] : 0);
+    $vars = app_org_source($org->getDynamicData(), (array) (isset($in['values']) ? $in['values'] : array()));
+    $vars['domain'] = isset($in['domain']) ? trim((string) $in['domain']) : (string) $org->get('domain');
+    $vars['manager'] = isset($in['manager']) ? (string) $in['manager'] : (string) $org->getAccountManagerId();
+    foreach (array('collabAll' => 'collab-all-flag', 'collabPrimary' => 'collab-pc-flag', 'assignManager' => 'assign-am-flag') as $k => $v)
+        $vars[$v] = isset($in[$k]) ? !empty($in[$k]) : false;
+    $vars['sharing'] = isset($in['sharing']) ? (string) $in['sharing'] : '';
+    // the primary contacts are the members flagged on the page
+    $contacts = array();
+    foreach ((array) (isset($in['contacts']) ? $in['contacts'] : array()) as $c) $contacts[] = (int) $c;
+    $vars['contacts'] = $contacts;
+    // validation reads each entry's source, which the classic page gets from $_POST
+    foreach ($org->getForms($vars) as $e) $e->setSource($vars);
+    $errors = array();
+    if (!$org->updateProfile($vars, $errors))
+        app_json(array('error' => 'invalid', 'message' => app_org_error($errors, sprintf(__('Unable to update %s.'), __('this organization')))), 422);
+    app_json(app_org_page(Organization::lookup($org->getId())));
+}
+
+if ($route === 'orgusers') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!app_org_perms()['addUser'])
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    $org = app_find_org(isset($in['id']) ? $in['id'] : 0);
+    $op = isset($in['op']) ? $in['op'] : '';
+    if ($op === 'add') {
+        $u = User::lookup((int) (isset($in['userId']) ? $in['userId'] : 0));
+        if (!$u) app_json(array('error' => 'invalid', 'message' => __('Unknown user selected')), 422);
+        if ($u->getOrgId() == $org->getId())
+            app_json(array('error' => 'invalid', 'message' => sprintf(__('%s already belongs to the organization'), $u->getName())), 422);
+        if (!$u->setOrganization($org))
+            app_json(array('error' => 'invalid', 'message' => sprintf('%s - %s', __('Unable to add user to the organization'), __('Please try again!'))), 422);
+    }
+    elseif ($op === 'remove') {
+        $ids = array_filter(array_map('intval', (array) (isset($in['userIds']) ? $in['userIds'] : array())));
+        if (!$ids) app_json(array('error' => 'invalid', 'message' => sprintf(__('You must select at least %s.'), __('one end user'))), 422);
+        foreach ($ids as $uid)
+            if (($u = User::lookup($uid)) && $u->getOrgId() == $org->getId()) $org->removeUser($u);
+    }
+    else
+        app_json(array('error' => 'invalid', 'message' => __('Unknown action')), 422);
+    app_json(app_org_page(Organization::lookup($org->getId())));
+}
+
+if ($route === 'orgnote') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!app_org_perms()['edit'])
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    $org = app_find_org(isset($in['id']) ? $in['id'] : 0);
+    $text = isset($in['note']) ? trim((string) $in['note']) : '';
+    if ($text === '') app_json(array('error' => 'invalid', 'message' => __('Write a note first')), 422);
+    $note = new QuickNote(array('staff_id' => $thisstaff->getId(), 'body' => Format::sanitize($text),
+        'created' => new SqlFunction('NOW'), 'ext_id' => 'O' . $org->getId()));
+    if (!$note->save(true))
+        app_json(array('error' => 'invalid', 'message' => __('Unable to create new note')), 500);
+    app_json(app_org_page($org));
+}
+
 if ($route === 'createopts') {
     if (!$thisstaff->hasPerm(Ticket::PERM_CREATE, false))
         app_json(array('error' => 'perm', 'message' => __('You do not have permission to create tickets')), 403);

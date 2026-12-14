@@ -7,7 +7,7 @@ type Hit = { id: number; name: string; email: string }
 type Pick = 'owner' | 'addcc'
 
 // find a known user by name or e-mail, then choose one
-function UserPicker({ title, onPick, onClose }: { title: string; onPick: (u: Hit) => Promise<void>; onClose: () => void }) {
+export function UserPicker({ title, onPick, onClose }: { title: string; onPick: (u: Hit) => Promise<void>; onClose: () => void }) {
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<Hit[]>([])
   const [error, setError] = useState('')

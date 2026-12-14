@@ -250,3 +250,28 @@ export type AccountOp = { op: 'register' | 'reset' | 'activation' } | { op: 'upd
 export const userAccount = (csrf: string, id: number, o: AccountOp) => send<UserPageData>('useraccount', csrf, { id, ...o })
 export const setUserOrg = (csrf: string, id: number, orgId: number) => send<UserPageData>('userorg', csrf, { id, orgId })
 export const addUserNote = (csrf: string, id: number, note: string) => send<UserPageData>('usernote', csrf, { id, note })
+
+/* ---- organizations ---- */
+export type OrgRow = { id: number; name: string; users: number; created: string; updated: string }
+export type OrgPerms = { create: boolean; edit: boolean; delete: boolean; addUser: boolean }
+export type OrgList = { rows: OrgRow[]; total: number; page: number; pageSize: number; sort: string; dir: 'asc' | 'desc'; can: OrgPerms; csrf: string }
+export const fetchOrgList = (p: { q?: string; page?: number; sort?: string; dir?: string }) =>
+  get<OrgList>({ r: 'orglist', q: p.q, p: p.page, sort: p.sort, dir: p.dir })
+export const fetchOrgForm = () => get<{ groups: { title: string; fields: FieldInfo[] }[] }>({ r: 'orgnew' })
+export const addOrg = (csrf: string, values: Record<string, unknown>) => send<{ ok: boolean; id: number }>('orgadd', csrf, { values })
+export const deleteOrgs = (csrf: string, ids: number[]) => send<{ ok: boolean; done: number; failed: number }>('orgact', csrf, { action: 'delete', ids })
+export type OrgPageData = {
+  id: number; name: string; manager: string; managerKey: string; domain: string
+  collabAll: boolean; collabPrimary: boolean; assignManager: boolean; sharing: '' | 'sharing-primary' | 'sharing-all'
+  created: string; updated: string; groups: { title: string; fields: FieldInfo[] }[]
+  members: { id: number; name: string; email: string; primary: boolean }[]
+  tickets: { id: number; number: string; subject: string; status: string; department: string; created: string; updated: string; user: string }[]
+  notes: { id: number; poster: string; body: string; when: string }[]
+  agents: { key: string; name: string }[]; teams: { key: string; name: string }[]
+  can: OrgPerms; csrf: string
+}
+export const fetchOrg = (id: number) => get<OrgPageData>({ r: 'org', id })
+export type OrgSettings = { values: Record<string, unknown>; domain: string; manager: string; collabAll: boolean; collabPrimary: boolean; assignManager: boolean; sharing: string; contacts: number[] }
+export const saveOrg = (csrf: string, id: number, s: OrgSettings) => send<OrgPageData>('orgset', csrf, { id, ...s })
+export const orgUsers = (csrf: string, id: number, o: { op: 'add'; userId: number } | { op: 'remove'; userIds: number[] }) => send<OrgPageData>('orgusers', csrf, { id, ...o })
+export const addOrgNote = (csrf: string, id: number, note: string) => send<OrgPageData>('orgnote', csrf, { id, note })

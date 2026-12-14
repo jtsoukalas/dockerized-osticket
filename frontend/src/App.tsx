@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import NewTicket from './NewTicket'
 import Users from './Users'
 import UserPage from './UserPage'
+import { OrgList, OrgPage } from './Orgs'
 import { AuthError, bulkChange, fetchCounts, fetchOptions, fetchQueues, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
 import { t } from './i18n'
 import TicketPage from './TicketPage'
@@ -19,11 +20,12 @@ applyTheme()
 const CLASSIC = '/scp/tickets.php?classic=1'
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number }
 function parse(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/')
   const r: Route = {}
   if (p[0] === 'new') return { create: true }
+  if (p[0] === 'orgs') return p[1] === 'org' ? { orgs: true, org: Number(p[2]) || undefined } : { orgs: true }
   if (p[0] === 'users') return p[1] === 'user' ? { users: true, user: Number(p[2]) || undefined } : { users: true }
   for (let i = 0; i < p.length; i += 2) {
     if (p[i] === 'queue') r.queue = Number(p[i + 1]) || undefined
@@ -85,7 +87,7 @@ const USER = 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 
 const LOGOUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
 
 // the same navy sidebar as the classic panel; "st-rail" (wide | narrow) is shared with it
-function Rail({ shell, onTheme, section }: { shell: Shell | null; onTheme: (v: string) => void; section: 'tickets' | 'users' }) {
+function Rail({ shell, onTheme, section, sub }: { shell: Shell | null; onTheme: (v: string) => void; section: 'tickets' | 'users'; sub?: 'users' | 'orgs' }) {
   const [wide, setWide] = useState(() => (localStorage.getItem('st-rail') || (innerWidth >= 1181 ? 'wide' : 'narrow')) === 'wide')
   const [menu, setMenu] = useState(false)
   useEffect(() => { document.documentElement.dataset.rail = wide ? 'wide' : 'narrow' }, [wide])
@@ -110,6 +112,12 @@ function Rail({ shell, onTheme, section }: { shell: Shell | null; onTheme: (v: s
             <a href={n.id === 'tickets' ? '#/' : n.id === 'users' ? '#/users' : '/scp/' + n.href} title={n.title} aria-current={n.id === section ? 'page' : undefined}>
               <Icon d={NAV_ICONS[n.id] ?? NAV_ICONS.dot!} size={20} /><span>{n.name}</span>
             </a>
+            {n.id === 'users' && n.id === section && (
+              <ul className="sub">
+                <li className={sub === 'users' ? 'on' : ''}><a href="#/users" aria-current={sub === 'users' ? 'page' : undefined}><span>{t('Users')}</span></a></li>
+                <li className={sub === 'orgs' ? 'on' : ''}><a href="#/orgs" aria-current={sub === 'orgs' ? 'page' : undefined}><span>{t('Organizations')}</span></a></li>
+              </ul>
+            )}
           </li>
         ))}
         <li className="collapse">
@@ -159,6 +167,7 @@ function SubBar({ shell, search, section }: { shell: Shell | null; search?: stri
   return (
     <div className="subbar">
       <div className="crumbs"><span>{t('Agent panel')}</span><i aria-hidden="true">›</i>{section === 'users' ? <a href="#/users">{t('Users')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
+      {section === 'tickets' && <>
       <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); location.hash = text.trim() ? link({ search: text.trim() }) : '#/' }}>
         <Icon d={SEARCH} />
         <input type="text" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" placeholder={t('Search tickets, users, or content...')} aria-label={t('Search')} />
@@ -168,6 +177,7 @@ function SubBar({ shell, search, section }: { shell: Shell | null; search?: stri
       {shell?.canCreate && (
         <a className="create" href="#/new"><Icon d={PLUS} size={18} /> {t('Create Ticket')}</a>
       )}
+      </>}
     </div>
   )
 }
@@ -363,11 +373,11 @@ export default function App() {
 
   return (
     <div className={'shell' + (open ? ' reading' : '')}>
-      <Rail section={route.users ? 'users' : 'tickets'} shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
+      <Rail sub={route.orgs ? 'orgs' : 'users'} section={route.users || route.orgs ? 'users' : 'tickets'} shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
       <div className="content">
       <Header shell={shell} />
-      <SubBar shell={shell} search={route.search} section={route.users ? 'users' : 'tickets'} />
-      {route.users ? <div className="body usersbody">{route.user ? <UserPage id={route.user} /> : <Users />}</div> :
+      <SubBar shell={shell} search={route.search} section={route.users || route.orgs ? 'users' : 'tickets'} />
+      {route.orgs || route.users ? <div className="body usersbody"><div className="dirmain">{route.orgs ? (route.org ? <OrgPage id={route.org} /> : <OrgList />) : route.user ? <UserPage id={route.user} /> : <Users />}</div></div> :
       <div className={'body' + (route.create ? ' creating' : '')}>
         <Views queues={queues} counts={counts} current={route.search || route.create ? undefined : queue} />
         {route.create ? <NewTicket /> : <>

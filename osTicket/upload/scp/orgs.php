@@ -19,6 +19,14 @@ require_once INCLUDE_DIR . 'class.note.php';
 if (!$thisstaff->hasPerm(User::PERM_DIRECTORY))
     Http::redirect('index.php');
 
+// organisations open in React (no form post, no tab or export parameters)
+if (!$_POST && is_file(ROOT_DIR.'scp/app/index.html')) {
+    if (!$_GET)
+        Http::redirect(ROOT_PATH.'scp/app/#/orgs');
+    if (count($_GET) == 1 && isset($_GET['id']) && ctype_digit((string) $_GET['id']))
+        Http::redirect(ROOT_PATH.'scp/app/#/orgs/org/'.(int) $_GET['id']);
+}
+
 $org = null;
 if ($_REQUEST['id'] || $_REQUEST['org_id'])
     $org = Organization::lookup($_REQUEST['org_id'] ?: $_REQUEST['id']);

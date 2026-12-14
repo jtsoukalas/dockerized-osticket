@@ -382,3 +382,16 @@ button { font: inherit; color: inherit; }
 .ubadge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; background: rgba(34,160,107,.16); color: #22a06b; }
 .ubadge.bad { background: rgba(220,38,38,.16); color: #dc2626; }
 .btn.danger { color: #dc2626; }
+
+/* organizations and directory tabs */
+.dirmain { min-width: 0; }
+.tabtools { margin-bottom: 10px; display: flex; gap: 8px; }
+.dscroll { max-height: 60vh; overflow: auto; padding-right: 4px; }
+.dialog fieldset.dfield { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+
+/* sub-items under a rail entry, like the classic panel */
+.rail ul.sub { flex: none; gap: 2px; margin: 3px 0 6px; }
+.rail li.active ul.sub a { flex-direction: row; justify-content: flex-start; padding: 8px 12px 8px 46px; font-size: 13px; font-weight: 500; background: transparent; color: var(--on-navy); border-radius: var(--radius); }
+.rail li.active ul.sub a:hover { background: var(--navy-hover); color: #fff; }
+.rail li.active ul.sub li.on a { background: var(--navy-hover); color: #fff; font-weight: 600; }
+:root[data-rail='narrow'] .rail ul.sub { display: none; }
