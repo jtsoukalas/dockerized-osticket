@@ -16,6 +16,10 @@
 
 require('admin.inc.php');
 $errors=array();
+// the tabs that are React screens (scp/app) are sent there; the others are still handled below
+$react = array('tasks' => 'settasks', 'agents' => 'setagents', 'users' => 'setusers', 'kb' => 'setkb');
+if (isset($_REQUEST['t']) && isset($react[$_REQUEST['t']]))
+    Http::redirect(ROOT_PATH.'scp/app/#/admin/manage/'.$react[$_REQUEST['t']]);
 $settingOptions=array(
     'system' =>
         array(__('System Settings'), 'settings.system'),

@@ -17,6 +17,7 @@ if (!$thisstaff->isAdmin())
 
 require_once(INCLUDE_DIR.'class.sla.php');
 require_once(INCLUDE_DIR.'class.email.php');
+require_once(__DIR__.'/app-settings.php');
 require_once(INCLUDE_DIR.'class.api.php');
 require_once(INCLUDE_DIR.'class.page.php');
 require_once(INCLUDE_DIR.'class.topic.php');
@@ -889,6 +890,9 @@ function mg_res($name) {
             'lookup' => function ($id) { return null; },
         );
 
+    case 'setemails': case 'setkb': case 'setusers': case 'setagents': case 'settasks':
+        return st_res($name);
+
     case 'plugin':
         global $ost;
         return array('title' => __('Installed Plugins'), 'add' => __('Add New Plugin'), 'one' => 'selected plugin', 'many' => 'selected plugins', 'what' => __('Plugin'), 'sorts' => array('name' => 'name'), 'defsort' => 'name',
@@ -1358,7 +1362,7 @@ if ($route === 'manageitem') {
     if ($id && !($o = $R['lookup']($id))) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), $R['what'])), 404);
     $values = $R['values']($o);
     if (!$id && isset($R['clone']) && ($cid = (int) (isset($_GET['clone']) ? $_GET['clone'] : 0)) && ($cs = $R['lookup']($cid))) $values = $R['clone']($cs, $values);
-    $out = array('isNew' => !$id, 'title' => $id ? $R['what'] : $R['add'], 'tabs' => isset($R['tabs']) ? ($R['tabs'] instanceof Closure ? $R['tabs']($o) : $R['tabs']) : null, 'fields' => $R['fields']($o), 'values' => $values, 'csrf' => $ost->getCSRFToken());
+    $out = array('isNew' => !$id && empty($R['single']), 'title' => $id ? $R['what'] : $R['add'], 'tabs' => isset($R['tabs']) ? ($R['tabs'] instanceof Closure ? $R['tabs']($o) : $R['tabs']) : null, 'fields' => $R['fields']($o), 'values' => $values, 'csrf' => $ost->getCSRFToken());
     if (isset($R['extra'])) $out['extra'] = $R['extra']($o);
     app_json($out);
 }
@@ -1373,7 +1377,7 @@ if ($route === 'managesave') {
     if (!($saved = $R['save']($in, $errors, $o))) mg_fail($errors, $R['what'], $id ? 'update' : 'add');
     if (!$id && is_object($saved)) { $type = array('type' => 'created'); Signal::send('object.created', $saved, $type); }
     $sid = is_object($saved) ? (int) $saved->getId() : (int) $saved;
-    if (isset($R['done'])) app_json(array('ok' => true, 'id' => 0, 'message' => sprintf(__('Test email sent successfully to <%s>'), mg_s($in, 'email'))));
+    if (isset($R['done'])) app_json(array('ok' => true, 'id' => 0, 'message' => $R['done'] instanceof Closure ? $R['done']($in) : sprintf(__('Test email sent successfully to <%s>'), mg_s($in, 'email'))));
     app_json(array('ok' => true, 'id' => $sid, 'message' => $id ? sprintf(__('Successfully updated %s.'), $R['what']) : sprintf(__('Successfully added %s.'), $R['what'])));
 }
 

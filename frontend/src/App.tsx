@@ -25,7 +25,7 @@ export function applyTheme(set?: string) {
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
 type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage' | 'logs' | 'system'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
 function adminScreen(a: NonNullable<Route['admin']>) {
-  if (a.kind === 'manage') { const k = 'm' + a.res + (a.id ?? (a.isNew ? 'new' : '')); return a.isNew || a.id || a.res === 'emailtest' ? <ManageForm res={a.res!} id={a.id} sub={a.sub} clone={a.clone} key={k + (a.sub ? a.sub.kind + a.sub.n + (a.sub.code ?? '') : '') + (a.clone ?? '')} /> : <ManageList res={a.res!} key={k} /> }
+  if (a.kind === 'manage') { const k = 'm' + a.res + (a.id ?? (a.isNew ? 'new' : '')); return a.isNew || a.id || a.res === 'emailtest' || a.res?.startsWith('set') ? <ManageForm res={a.res!} id={a.id} sub={a.sub} clone={a.clone} key={k + (a.sub ? a.sub.kind + a.sub.n + (a.sub.code ?? '') : '') + (a.clone ?? '')} /> : <ManageList res={a.res!} key={k} /> }
   if (a.kind === 'logs') return <LogList />
   if (a.kind === 'system') return <SystemInfo />
   const key = a.kind + (a.id ?? (a.isNew ? 'new' : ''))
@@ -132,18 +132,22 @@ const USER = 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 
 const LOGOUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
 
 // the same navy sidebar as the classic panel; "st-rail" (wide | narrow) is shared with it
-const MAIL = ['manage:email', 'manage:ban', 'manage:tplset', 'manage:emailtest']
+const MAIL = ['manage:email', 'manage:setemails', 'manage:ban', 'manage:tplset', 'manage:emailtest']
+const SET = ['manage:settasks', 'manage:setagents', 'manage:setusers', 'manage:setkb']
 type AdminTab = { key: string; name: string; href: string; icon: string; subs?: [string, string, string][] }
 const ADMIN_TABS = (): AdminTab[] => [
   { key: 'dashboard', name: t('Dashboard'), href: '#/admin/logs', icon: 'dashboard', subs: [['logs', t('System Logs'), '#/admin/logs'], ['system', t('Information'), '#/admin/system']] },
-  { key: 'settings', name: t('Settings'), href: '/scp/settings.php', icon: 'settings' },
+  { key: 'settings', name: t('Settings'), href: '/scp/settings.php', icon: 'settings', subs: [
+    ['company', t('Company'), '/scp/settings.php?t=pages'], ['system', t('System'), '/scp/settings.php?t=system'], ['tickets', t('Tickets'), '/scp/settings.php?t=tickets'], ['manage:settasks', t('Tasks'), '#/admin/manage/settasks'],
+    ['manage:setagents', t('Agents'), '#/admin/manage/setagents'], ['manage:setusers', t('Users'), '#/admin/manage/setusers'], ['manage:setkb', t('Knowledgebase'), '#/admin/manage/setkb'], ['webhooks', t('Webhooks'), '/scp/settings.php?t=webhooks'],
+  ] },
   { key: 'manage', name: t('Manage'), href: '#/admin/manage/topic', icon: 'manage', subs: [
     ['manage:topic', t('Help Topics'), '#/admin/manage/topic'], ['manage:filter', t('Filters'), '#/admin/manage/filter'], ['manage:sla', t('SLA'), '#/admin/manage/sla'],
     ['manage:schedule', t('Schedules'), '#/admin/manage/schedule'], ['manage:apikey', t('API'), '#/admin/manage/apikey'], ['manage:page', t('Pages'), '#/admin/manage/page'],
     ['manage:form', t('Forms'), '#/admin/manage/form'], ['manage:list', t('Lists'), '#/admin/manage/list'], ['manage:plugin', t('Plugins'), '#/admin/manage/plugin'],
   ] },
   { key: 'emails', name: t('Emails'), href: '#/admin/manage/email', icon: 'emails', subs: [
-    ['manage:email', t('Emails'), '#/admin/manage/email'], ['emailsettings', t('Settings'), '/scp/emailsettings.php'], ['manage:ban', t('Banlist'), '#/admin/manage/ban'], ['manage:tplset', t('Templates'), '#/admin/manage/tplset'], ['manage:emailtest', t('Diagnostic'), '#/admin/manage/emailtest'],
+    ['manage:email', t('Emails'), '#/admin/manage/email'], ['manage:setemails', t('Settings'), '#/admin/manage/setemails'], ['manage:ban', t('Banlist'), '#/admin/manage/ban'], ['manage:tplset', t('Templates'), '#/admin/manage/tplset'], ['manage:emailtest', t('Diagnostic'), '#/admin/manage/emailtest'],
   ] },
   { key: 'staff', name: t('Agents'), href: '#/admin/agents', icon: 'users', subs: [
     ['agents', t('Agents'), '#/admin/agents'], ['teams', t('Teams'), '#/admin/teams'], ['roles', t('Roles'), '#/admin/roles'], ['departments', t('Departments'), '#/admin/departments'],
@@ -170,7 +174,7 @@ function Rail({ shell, onTheme, section, sub, admin }: { shell: Shell | null; on
           <li className="switch"><a href="/scp/admin.php" title={t('Switch to the Admin Panel')}><Icon d={NAV_ICONS.admin!} size={20} /><span>{t('Admin')}</span></a></li>
         )}
         {admin && ADMIN_TABS().map((tab) => {
-          const on = tab.key === 'dashboard' ? ['logs', 'system'].includes(admin) : tab.key === 'emails' ? MAIL.includes(admin) : tab.key === 'manage' ? admin.startsWith('manage:') && !MAIL.includes(admin) : admin.startsWith('agent') || (tab.key === 'staff' && ['teams', 'roles', 'departments'].includes(admin))
+          const on = tab.key === 'dashboard' ? ['logs', 'system'].includes(admin) : tab.key === 'emails' ? MAIL.includes(admin) : tab.key === 'settings' ? SET.includes(admin) : tab.key === 'manage' ? admin.startsWith('manage:') && !MAIL.includes(admin) && !SET.includes(admin) : admin.startsWith('agent') || (tab.key === 'staff' && ['teams', 'roles', 'departments'].includes(admin))
           return (
             <li key={tab.key} className={on ? 'active' : ''}>
               <a href={tab.href} title={tab.name} aria-current={on ? 'page' : undefined}><Icon d={NAV_ICONS[tab.icon] ?? NAV_ICONS.dot!} size={20} /><span>{tab.name}</span></a>
@@ -266,7 +270,7 @@ function SubBar({ shell, search, section, admin }: { shell: Shell | null; search
   useEffect(() => setText(search ?? ''), [search])
   return (
     <div className="subbar">
-      <div className="crumbs"><span>{admin ? t('Admin panel') : t('Agent panel')}</span><i aria-hidden="true">›</i>{admin ? <a href={admin.startsWith('manage:') ? '#/admin/manage/' + admin.slice(7) : '#/admin/' + admin}>{MAIL.includes(admin) ? t('Emails') : admin.startsWith('manage:') ? t('Manage') : admin === 'logs' || admin === 'system' ? t('Dashboard') : admin === 'agents' ? t('Agents') : admin === 'teams' ? t('Teams') : admin === 'roles' ? t('Roles') : t('Departments')}</a> : section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : section === 'issues' ? <a href="#/issues">{t('Issues')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
+      <div className="crumbs"><span>{admin ? t('Admin panel') : t('Agent panel')}</span><i aria-hidden="true">›</i>{admin ? <a href={admin.startsWith('manage:') ? '#/admin/manage/' + admin.slice(7) : '#/admin/' + admin}>{SET.includes(admin) ? t('Settings') : MAIL.includes(admin) ? t('Emails') : admin.startsWith('manage:') ? t('Manage') : admin === 'logs' || admin === 'system' ? t('Dashboard') : admin === 'agents' ? t('Agents') : admin === 'teams' ? t('Teams') : admin === 'roles' ? t('Roles') : t('Departments')}</a> : section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : section === 'issues' ? <a href="#/issues">{t('Issues')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
       {!admin && section === 'tickets' && <>
       <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); location.hash = text.trim() ? link({ search: text.trim() }) : '#/' }}>
         <Icon d={SEARCH} />

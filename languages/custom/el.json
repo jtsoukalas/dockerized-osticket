@@ -654,5 +654,6 @@
  "Match type": "Τύπος αντιστοίχισης",
  "Rule": "Κανόνας",
  "Delete the selected log entries? This cannot be undone.": "Να διαγραφούν οι επιλεγμένες εγγραφές καταγραφής; Η ενέργεια δεν αναιρείται.",
- "Delete Token": "Διαγραφή διακριτικού"
+ "Delete Token": "Διαγραφή διακριτικού",
+ "Task Attachment Settings": "Ρυθμίσεις συνημμένων εργασίας"
 }

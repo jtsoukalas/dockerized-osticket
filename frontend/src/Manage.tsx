@@ -34,6 +34,7 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
   const [v, setV] = useState<Record<string, unknown> | null>(null)
   const [tab, setTab] = useState('')
   const [sent, setSent] = useState('')
+  const single = res === 'emailtest' || res.startsWith('set')
   const f = useForm(sub ? SUB[sub.kind].save : `managesave&res=${res}`, data?.csrf, back)
   useEffect(() => { if (data) { setV(data.values); setTab(data.tabs?.[0]?.[0] ?? '') } }, [data])
   if (!data || !v) return <Loading error={error} />
@@ -43,7 +44,7 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
   const shown = (fl: Field) => (!fl.when || (Array.isArray(fl.when[0]) ? (fl.when as Cond[]).every(holds) : holds(fl.when as Cond))) && (!d.tabs || !fl.tab || fl.tab === tab)
   const title = d.isNew ? d.title : String(v.name ?? v.title ?? v.topic ?? v.key ?? v.apikey ?? v.ipaddr ?? d.title)
   return (
-    <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n, code: sub.code } : { ...v, id }, res === 'emailtest' ? (r) => { setSent(r.message ?? ''); window.scrollTo(0, 0) } : undefined)} saveLabel={res === 'emailtest' ? t('Send Message') : d.isNew ? t('Create') : t('Save Changes')}>
+    <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n, code: sub.code } : { ...v, id }, single ? (r) => { setSent(r.message ?? ''); window.scrollTo(0, 0) } : undefined)} saveLabel={res === 'emailtest' ? t('Send Message') : d.isNew ? t('Create') : t('Save Changes')}>
       {sent && <Notice note={sent} />}
       {d.note && <p className="muted">{d.note}</p>}
       {d.tabs && <Tabs cur={tab} onPick={setTab} tabs={d.tabs} />}
@@ -55,6 +56,8 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
       {res === 'list' && !sub && !d.isNew && d.extra && (d.extra as unknown as EditorExtra).items && <ListItems lid={id!} extra={d.extra as unknown as EditorExtra} csrf={d.csrf} />}
       {res === 'filter' && !sub && tab === 'rules' && d.extra && <FilterRules extra={d.extra as unknown as FilterExtra} v={v} set={set} fe={f.fe} />}
       {res === 'filter' && !sub && tab === 'actions' && d.extra && <FilterActions extra={d.extra as unknown as FilterExtra} v={v} set={set} />}
+      {res.startsWith('set') && !sub && tab === 'templates' && d.extra && <SettingsPages pages={(d.extra as unknown as { pages: { id: number; title: string; notes: string; updated: string }[] }).pages ?? []} />}
+      {res === 'settasks' && !sub && tab === 'settings' && (d.extra as unknown as { fieldConfig?: { form: number; field: number } } | undefined)?.fieldConfig && <div className="dfield"><span>{t('Task Attachment Settings')}</span><a className="btn" href={`#/admin/manage/form/${(d.extra as unknown as { fieldConfig: { form: number } }).fieldConfig.form}/field/${(d.extra as unknown as { fieldConfig: { field: number } }).fieldConfig.field}`}>{t('Config')}</a></div>}
       {res === 'tplset' && !sub && !d.isNew && d.extra && <TemplateList sid={id!} extra={d.extra as unknown as { templates: { group: string; code: string; name: string; desc: string; updated: string }[] }} />}
       {res === 'schedule' && !sub && !d.isNew && d.extra && <ScheduleExtras sid={id!} extra={d.extra as unknown as SchedExtra} v={v} set={set} csrf={d.csrf} />}
     </FormPage>
@@ -444,5 +447,14 @@ function TemplateList({ sid, extra }: { sid: number; extra: { templates: { group
           </ul>
         </div>))}
     </div>
+  )
+}
+
+/* the pages (emails and screens) the agents and users settings point at; each opens in the Pages editor */
+function SettingsPages({ pages }: { pages: { id: number; title: string; notes: string; updated: string }[] }) {
+  return (
+    <ul className="dfield">
+      {pages.map((p) => <li key={p.id}><a href={`#/admin/manage/page/${p.id}`}><strong>{p.title}</strong></a> <span className="muted">{p.notes}</span><br /><em className="muted">{t('Last Updated %s', p.updated)}</em></li>)}
+    </ul>
   )
 }
