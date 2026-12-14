@@ -1480,7 +1480,7 @@ html[data-theme="dark"] {
     --st-card: #1a2336;
     --st-border: #2c3a52;
     --st-text: #e2e8f0;
-    --st-muted: #9aa8bf;
+    --st-muted: #b8c4d8;
     --st-primary: #8fb0ff;
     --st-primary-solid: #3b62d6;
     --st-accent: #f59e0b;
@@ -2623,3 +2623,11 @@ html[data-theme="dark"] .tix-people .av-a { background: #26335f; color: #b9c7ff;
 html[data-theme="dark"] .tix-people .av-b { background: #1d4030; color: #a8e6c0; }
 /* the queue tabs of the old top bar are in the Views panel; only breadcrumb, search and Create Ticket stay up here */
 #sub_nav.has-tools > li:not(.sn-crumbs):not(.sn-search):not(:has(> a.create-btn)) { display: none !important; }
+
+/* menu entries and form section headers were inheriting osTicket's dark grey (#555) and looked washed out */
+.action-dropdown li a, .action-dropdown li { color: var(--st-text); }
+.action-dropdown li a:hover { color: var(--st-primary); }
+#content table.grid .header strong, #content .form-header strong, #content em strong { color: var(--st-text); }
+html[data-theme="dark"] .action-dropdown li a i { color: var(--st-muted); }
+html .action-dropdown ul li > a, html .noclick-dropdown ul li > a { color: var(--st-text); }
+html .action-dropdown ul li > a:hover, html .noclick-dropdown ul li > a:hover { color: var(--st-primary); }
