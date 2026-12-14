@@ -69,7 +69,7 @@ button { font: inherit; color: inherit; }
 .subbar .create { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 14px; background: var(--card); color: var(--primary); font-weight: 600; }
 .subbar .create:hover { background: var(--hover); text-decoration: none; }
 
-.body { flex: 1; display: grid; grid-template-columns: 250px 400px minmax(0, 1fr); gap: 16px; padding: 16px 20px; align-items: start; }
+.body { flex: 1; display: grid; grid-template-columns: 250px 440px minmax(0, 1fr); gap: 18px; padding: 16px 20px; align-items: start; }
 .views, .list, .pane { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
 .views { padding: 12px; position: sticky; top: 12px; }
 .views h2, .views h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -86,14 +86,18 @@ button { font: inherit; color: inherit; }
 .views a.view .count:empty { visibility: hidden; }
 .views a.view.on .count { background: var(--primary-solid); color: #fff; }
 
-.list { overflow: hidden; }
+.list { overflow: visible; }
 .head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .head h1 { margin: 0; font-size: 20px; font-weight: 700; }
 .head .count { color: var(--muted); font-weight: 600; margin-left: 6px; }
-.cards { display: grid; gap: 10px; padding: 0 12px 12px; }
-.card { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); box-shadow: var(--shadow); }
-.card:hover { background: var(--hover); text-decoration: none; }
+.cards { display: grid; gap: 12px; padding: 0 12px 14px; }
+.card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; padding: 16px 18px 16px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+.card:hover { background: var(--hover); }
 .card.on { background: var(--sel); border-color: var(--border-strong); }
+.card .cardlink { display: grid; gap: 9px; color: inherit; min-width: 0; }
+.card .cardlink:hover { text-decoration: none; }
+.card .pick { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--primary-solid); cursor: pointer; }
+.card.checked { border-color: var(--primary-solid); }
 .card .top { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 .card .top .num { color: var(--primary); font-weight: 700; font-size: 15px; }
 .card .top .when { margin-left: auto; font-size: 12.5px; white-space: nowrap; }
@@ -101,7 +105,7 @@ button { font: inherit; color: inherit; }
 .card .subj .text { flex: 1; min-width: 0; font-weight: 600; color: var(--primary); overflow-wrap: anywhere; }
 .card .subj .od { color: #dc2626; display: inline-flex; }
 .card .subj .meta { color: var(--muted); font-size: 12.5px; display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
-.card .facts { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 13px; align-items: center; }
+.card .facts { display: flex; flex-wrap: wrap; gap: 6px 16px; line-height: 1.5; color: var(--muted); font-size: 13px; align-items: center; }
 .pill { display: inline-block; border-radius: 999px; padding: 1px 10px; font-weight: 600; background: #fef9c3; color: #713f12; }
 .pill.emergency, .pill.high { background: #fee2e2; color: #991b1b; }
 .pill.low { background: #dcfce7; color: #166534; }
@@ -133,7 +137,7 @@ button { font: inherit; color: inherit; }
 .menu { position: relative; }
 .menu > button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 6px 10px; border-radius: 6px; font-size: 15px; font-weight: 500; cursor: pointer; }
 .menu > button:hover { background: var(--hover); }
-.menu .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; min-width: 240px; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.2); padding: 6px 0; }
+.menu .pop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 20; min-width: 240px; width: max-content; max-width: min(340px, calc(100vw - 32px)); background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.2); padding: 6px 0; }
 .menu .pop .label { padding: 6px 14px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .menu .pop button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 14px; cursor: pointer; }
 .menu .pop button:hover { background: var(--hover); color: var(--primary); }
@@ -166,6 +170,7 @@ button { font: inherit; color: inherit; }
 .btn { border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px 12px; background: var(--card); color: var(--text); }
 .cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 @media (max-width: 1000px) { .cols { grid-template-columns: 1fr; } }
+@container (max-width: 900px) { .pane .cols { grid-template-columns: 1fr; } }
 .thread { min-width: 0; }
 .foldbar { display: flex; gap: 8px; margin-bottom: 10px; }
 .foldbar button { border: 0; background: transparent; color: var(--primary); cursor: pointer; padding: 2px 0; }
@@ -213,3 +218,10 @@ button { font: inherit; color: inherit; }
 .controls select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 6px 8px; width: 100%; }
 .controls select:disabled { opacity: .6; }
 .controls .state.err { padding: 4px 0; text-align: left; }
+
+/* ---- search box clear link, bulk bar ---- */
+.subbar .search .clear { color: var(--muted); font-size: 20px; line-height: 1; padding: 0 2px; }
+.bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 12px 10px; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--sel); }
+.bulk button.link { border: 0; background: transparent; color: var(--primary); cursor: pointer; padding: 0; }
+.bulk select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+.bulk .bulkmsg { flex-basis: 100%; color: var(--muted); font-size: 13px; }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AuthError, fetchCounts, fetchQueues, fetchShell, fetchTickets, type QueueNode, type Shell, type Row, type TicketList } from './api'
+import { AuthError, bulkChange, fetchCounts, fetchOptions, fetchQueues, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
 import { t } from './i18n'
 import TicketPage from './TicketPage'
 
@@ -16,17 +16,21 @@ applyTheme()
 const CLASSIC = '/scp/tickets.php?classic=1'
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number }
+type Route = { queue?: number; ticket?: number; search?: string }
 function parse(hash: string): Route {
   const p = hash.replace(/^#\/?/, '').split('/')
   const r: Route = {}
   for (let i = 0; i < p.length; i += 2) {
     if (p[i] === 'queue') r.queue = Number(p[i + 1]) || undefined
     if (p[i] === 'ticket') r.ticket = Number(p[i + 1]) || undefined
+    if (p[i] === 'search') r.search = decodeURIComponent(p[i + 1] ?? '') || undefined
   }
   return r
 }
-const link = (r: Route) => '#/' + (r.queue ? `queue/${r.queue}` : '') + (r.queue && r.ticket ? '/' : '') + (r.ticket ? `ticket/${r.ticket}` : '')
+const link = (r: Route) => {
+  const base = r.search ? `search/${encodeURIComponent(r.search)}` : r.queue ? `queue/${r.queue}` : ''
+  return '#/' + base + (base && r.ticket ? '/' : '') + (r.ticket ? `ticket/${r.ticket}` : '')
+}
 function useRoute(): Route {
   const [hash, setHash] = useState(location.hash)
   useEffect(() => {
@@ -144,14 +148,16 @@ function Header({ shell }: { shell: Shell | null }) {
   )
 }
 
-function SubBar({ shell }: { shell: Shell | null }) {
+function SubBar({ shell, search }: { shell: Shell | null; search?: string }) {
+  const [text, setText] = useState(search ?? '')
+  useEffect(() => setText(search ?? ''), [search])
   return (
     <div className="subbar">
       <div className="crumbs"><span>{t('Agent panel')}</span><i aria-hidden="true">›</i><a href="#/">{t('Tickets')}</a></div>
-      <form className="search" action="/scp/tickets.php" method="get" role="search">
-        <input type="hidden" name="a" value="search" />
+      <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); location.hash = text.trim() ? link({ search: text.trim() }) : '#/' }}>
         <Icon d={SEARCH} />
-        <input type="text" name="query" autoComplete="off" placeholder={t('Search tickets, users, or content...')} aria-label={t('Search')} />
+        <input type="text" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" placeholder={t('Search tickets, users, or content...')} aria-label={t('Search')} />
+        {search && <a className="clear" href="#/" aria-label={t('Clear search')} title={t('Clear search')}>×</a>}
       </form>
       <a className="classic" href={CLASSIC}>{t('Classic view')}</a>
       {shell?.canCreate && (
@@ -205,13 +211,15 @@ function FiltersMenu({ sorts, onSort }: { sorts: TicketList['sorts']; onSort: (i
   )
 }
 
-function Card({ row, cols, selected, queue }: { row: Row; cols: TicketList['columns']; selected: boolean; queue?: number }) {
+function Card({ row, cols, selected, queue, search, checked, onCheck }: { row: Row; cols: TicketList['columns']; selected: boolean; queue?: number; search?: string; checked: boolean; onCheck: () => void }) {
   const idx = (k: string) => cols.findIndex((c) => c.kind === k || c.kind.includes(k))
   const skip = new Set([idx('number'), idx('lastupdate'), idx('subject')])
   const updated = row.cells[idx('lastupdate')] ?? ''
-  const href = link({ queue, ticket: row.id })
+  const href = link({ queue, search, ticket: row.id })
   return (
-    <a className={'card' + (selected ? ' on' : '')} href={href} aria-current={selected ? 'true' : undefined}>
+    <div className={'card' + (selected ? ' on' : '') + (checked ? ' checked' : '')}>
+      <input type="checkbox" className="pick" checked={checked} onChange={onCheck} aria-label={t('Select ticket %s', row.number)} />
+      <a className="cardlink" href={href} aria-current={selected ? 'true' : undefined}>
       <div className="top">
         <span className="src"><Icon d={ICONS[row.source] ?? ICONS.other!} /></span>
         <span className="num">{row.number}</span>
@@ -235,7 +243,57 @@ function Card({ row, cols, selected, queue }: { row: Row; cols: TicketList['colu
           )
         })}
       </div>
-    </a>
+      </a>
+    </div>
+  )
+}
+
+function BulkBar({ count, total, csrf, ids, onAll, onClear, onDone }: { count: number; total: number; csrf: string; ids: number[]; onAll: () => void; onClear: () => void; onDone: () => void }) {
+  const [opts, setOpts] = useState<Options | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  useEffect(() => { fetchOptions().then(setOpts).catch((e) => { if (e instanceof AuthError) location.href = '/scp/login.php' }) }, [])
+
+  async function apply(field: 'status' | 'assignee', value: string) {
+    setBusy(true)
+    setMsg('')
+    try {
+      const r = await bulkChange(csrf, ids, field, value)
+      setMsg(r.failed.length
+        ? t('%1$s changed, %2$s failed: %3$s', r.done, r.failed.length, r.failed.map((f) => `#${f.number} ${f.message}`).join('; '))
+        : t('Tickets changed: %s', r.done))
+      if (r.done) onDone()
+    } catch (e) {
+      if (e instanceof AuthError) location.href = '/scp/login.php'
+      else setMsg(e instanceof Error ? e.message : t('Something went wrong'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="bulk" role="toolbar" aria-label={t('Actions for the selected tickets')}>
+      <strong>{t('%s selected', count)}</strong>
+      {count < total && <button type="button" className="link" onClick={onAll}>{t('Select all on this page')}</button>}
+      <button type="button" className="link" onClick={onClear}>{t('Clear')}</button>
+      {opts && (
+        <>
+          <select value="" disabled={busy || !count} aria-label={t('Status')} onChange={(e) => e.target.value && apply('status', e.target.value)}>
+            <option value="">{t('Change status…')}</option>
+            {opts.statuses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+          {(opts.agents.length > 0 || opts.teams.length > 0) && (
+            <select value="" disabled={busy || !count} aria-label={t('Assigned to')} onChange={(e) => e.target.value !== '' && apply('assignee', e.target.value === '-' ? '' : e.target.value)}>
+              <option value="">{t('Assign to…')}</option>
+              <option value="-">{t('Unassigned')}</option>
+              {opts.agents.length > 0 && <optgroup label={t('Agents')}>{opts.agents.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}</optgroup>}
+              {opts.teams.length > 0 && <optgroup label={t('Teams')}>{opts.teams.map((a) => <option key={a.key} value={a.key}>{a.name}</option>)}</optgroup>}
+            </select>
+          )}
+        </>
+      )}
+      {msg && <span className="bulkmsg" role="status">{msg}</span>}
+    </div>
   )
 }
 
@@ -249,6 +307,8 @@ export default function App() {
   const [data, setData] = useState<TicketList | null>(null)
   const [error, setError] = useState('')
   const [, setThemeTick] = useState(0)
+  const [picked, setPicked] = useState<number[]>([])
+  const [reload, setReload] = useState(0)
 
   const fail = (e: unknown) => {
     if (e instanceof AuthError) location.href = '/scp/login.php'
@@ -265,14 +325,17 @@ export default function App() {
   useEffect(() => {
     let live = true
     setError('')
-    fetchTickets({ queue: wanted, page, sort })
+    fetchTickets({ queue: wanted, page, sort, q: route.search })
       .then((d) => { if (live) setData(d) })
       .catch(fail)
     return () => { live = false }
-  }, [wanted, page, sort])
+  }, [wanted, page, sort, route.search, reload])
+
+  // a new list (other view, search or page) starts with nothing selected
+  useEffect(() => setPicked([]), [wanted, page, sort, route.search])
 
   // the list that is showing may have been answered with the default queue
-  const queue = wanted ?? data?.queue.id
+  const queue = route.search ? undefined : wanted ?? data?.queue.id
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
   const open = route.ticket
 
@@ -281,20 +344,28 @@ export default function App() {
       <Rail shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
       <div className="content">
       <Header shell={shell} />
-      <SubBar shell={shell} />
+      <SubBar shell={shell} search={route.search} />
       <div className="body">
-        <Views queues={queues} counts={counts} current={queue} />
+        <Views queues={queues} counts={counts} current={route.search ? undefined : queue} />
         <section className="list" aria-label={t('Tickets')}>
           <div className="head">
             <h1>{data?.queue.name ?? '…'}{data && <span className="count">({data.total})</span>}</h1>
             <span className="spacer" />
             {data && <FiltersMenu sorts={data.sorts} onSort={(s) => { setPage(1); setSort(s) }} />}
           </div>
+          {shell && picked.length > 0 && data && (
+            <BulkBar count={picked.length} total={data.rows.length} csrf={shell.csrf} ids={picked}
+              onAll={() => setPicked(data.rows.map((r) => r.id))} onClear={() => setPicked([])}
+              onDone={() => { setReload((n) => n + 1); fetchCounts(true).then(setCounts).catch(() => {}) }} />
+          )}
           {error && <div className="state err">{error}</div>}
           {!data && !error && <div className="state">{t('Loading…')}</div>}
           {data && !data.rows.length && <div className="state">{t('Query returned 0 results.')}</div>}
           <div className="cards">
-            {data?.rows.map((r) => <Card key={r.id} row={r} cols={data.columns} selected={r.id === open} queue={queue} />)}
+            {data?.rows.map((r) => (
+              <Card key={r.id} row={r} cols={data.columns} selected={r.id === open} queue={queue} search={route.search}
+                checked={picked.includes(r.id)} onCheck={() => setPicked(picked.includes(r.id) ? picked.filter((x) => x !== r.id) : [...picked, r.id])} />
+            ))}
           </div>
           {data && (
             <div className="foot">

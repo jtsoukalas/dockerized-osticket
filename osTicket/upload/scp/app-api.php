@@ -17,6 +17,8 @@
         GET  scp/app-api.php?r=strings          the app's texts in the agent's language
         GET  scp/app-api.php?r=options&id=1     statuses and assignable agents/teams for one ticket
         POST scp/app-api.php?r=change {id, field: status|assignee, value}
+        POST scp/app-api.php?r=bulk   {ids[], field: status|assignee, value}
+        scp/app-api.php?r=tickets&q=text        basic search (e-mail, number or up to 3 keywords)
         scp/app-api.php?r=tickets&queue=1&p=1[&sort=qs-3&dir=0][&filter=...]
 
     Errors come back as JSON: {"error": "..."} with the HTTP status set.
@@ -128,6 +130,46 @@ function app_find_ticket($id) {
     return $ticket;
 }
 
+// One status or assignee change on one ticket. Returns null when it worked, or array(http status, message).
+function app_apply_change($ticket, $field, $value) {
+    global $thisstaff;
+    $role = $ticket->getRole($thisstaff);
+    $errors = array();
+    $denied = array(403, __('Action denied. Contact admin for access'));
+
+    if ($field === 'status') {
+        $status = TicketStatus::lookup((int) $value);
+        if (!$status || !in_array($status->getState(), array('open', 'closed')))
+            return array(422, __('Unknown status'));
+        if ($status->getState() === 'closed' && !($role && $role->hasPerm(Ticket::PERM_CLOSE)))
+            return $denied;
+        if (!$ticket->setStatus($status, '', $errors))
+            return array(422, isset($errors['err']) ? $errors['err'] : __('Unable to change the status of the ticket.'));
+        return null;
+    }
+    if ($field === 'assignee') {
+        if (!$role || !$role->hasPerm(Ticket::PERM_ASSIGN))
+            return $denied;
+        $dept = $ticket->getDept();
+        if ($value === '')
+            return $ticket->unassign() ? null : array(422, __('Unable to unassign the ticket.'));
+        list($kind, $aid) = array_pad(explode(':', $value, 2), 2, 0);
+        $who = $kind === 'staff' ? Staff::lookup((int) $aid) : ($kind === 'team' ? Team::lookup((int) $aid) : null);
+        if (!$who || !$dept || !$dept->canAssign($who))
+            return array(422, __('Permission denied'));
+        // the same steps the classic page takes; a team replaces an agent and the other way round
+        if ($who instanceof Staff) {
+            if ($ticket->getTeamId()) $ticket->setTeamId(0);
+            $ok = $ticket->assignToStaff($who, '');
+        } else {
+            if ($ticket->getStaffId() && !$ticket->isClosed()) $ticket->setStaffId(0);
+            $ok = $ticket->assignToTeam($who, '');
+        }
+        return $ok ? null : array(422, __('Unable to assign the ticket.'));
+    }
+    return array(400, 'field must be status or assignee');
+}
+
 function app_body() {
     $in = json_decode(file_get_contents('php://input'), true);
     return is_array($in) ? $in : array();
@@ -136,8 +178,8 @@ function app_body() {
 $route = isset($_GET['r']) ? $_GET['r'] : '';
 
 if ($route === 'counts') {
-    // the numbers next to the views, as in the classic Views panel
-    app_json(array('counts' => (object) Format::number(SavedQueue::counts($thisstaff, true, array()))));
+    // the numbers next to the views, as in the classic Views panel (osTicket caches them for 5 minutes; fresh=1 skips that)
+    app_json(array('counts' => (object) Format::number(SavedQueue::counts($thisstaff, empty($_GET['fresh']), array()))));
 }
 
 if ($route === 'shell') {
@@ -156,6 +198,7 @@ if ($route === 'shell') {
         'admin' => (bool) $thisstaff->isAdmin(),
         'logout' => ROOT_PATH . 'scp/logout.php?auth=' . $ost->getLinkToken(),
         'canCreate' => (bool) $thisstaff->hasPerm(Ticket::PERM_CREATE, false),
+        'csrf' => $ost->getCSRFToken(),
     ));
 }
 
@@ -165,7 +208,22 @@ if ($route === 'queues') {
 
 if ($route === 'tickets') {
     $queue = null;
-    if (isset($_GET['queue']) && (int) $_GET['queue'])
+    $searchText = isset($_GET['q']) ? trim((string) $_GET['q']) : '';
+    if ($searchText !== '') {
+        // the classic basic search: an e-mail address, a ticket number or keywords (at most 4 words)
+        if (mb_str_wc($searchText) >= 4)
+            app_json(array('error' => 'invalid', 'message' => sprintf(__('Search term cannot have more than %d keywords'), 4)), 422);
+        if (Validator::is_emailish($searchText))
+            $criteria = array('user__emails__address', Validator::is_valid_email($searchText) ? 'equal' : 'contains', $searchText);
+        elseif (Validator::is_numeric($searchText))
+            $criteria = array('number', 'contains', $searchText);
+        else
+            $criteria = array(':keywords', null, $searchText);
+        $key = substr(md5($searchText), -10);
+        $_SESSION['advsearch'][$key] = array($criteria);
+        $queue = AdhocSearch::load($key);
+    }
+    elseif (isset($_GET['queue']) && (int) $_GET['queue'])
         $queue = SavedQueue::lookup((int) $_GET['queue']);
     if (!$queue && ($qid = $cfg->getDefaultTicketQueueId()))
         $queue = SavedQueue::lookup($qid);
@@ -203,7 +261,15 @@ if ($route === 'tickets') {
         $tickets->order_by('-created');
 
     $page = isset($_GET['p']) && is_numeric($_GET['p']) ? max(1, (int) $_GET['p']) : 1;
-    $total = $tickets->count();
+    // a keyword search joins the thread entries: count tickets, not matching entries
+    if ($searchText !== '') {
+        $seen = array();
+        foreach ((clone $tickets)->values_flat('ticket_id') as $r)
+            $seen[$r[0]] = true;
+        $total = count($seen);
+    }
+    else
+        $total = $tickets->count();
     $pageNav = new Pagenate($total, $page, PAGE_LIMIT);
     $tickets = $pageNav->paginateSimple($tickets);
     $tickets->distinct('ticket_id');
@@ -241,7 +307,7 @@ if ($route === 'tickets') {
         $sorts[] = array('id' => 'qs-'.$s->id, 'name' => $s->getName());
 
     app_json(array(
-        'queue' => array('id' => (int) $queue->getId(), 'name' => $queue->getName()),
+        'queue' => array('id' => $searchText !== '' ? 0 : (int) $queue->getId(), 'name' => $searchText !== '' ? sprintf(__('Search: %s'), $searchText) : $queue->getName()),
         'total' => (int) $total,
         'page' => (int) $page,
         'pageSize' => (int) PAGE_LIMIT,
@@ -295,21 +361,22 @@ if ($route === 'strings') {
 }
 
 if ($route === 'options') {
-    $ticket = app_find_ticket(isset($_GET['id']) ? $_GET['id'] : 0);
+    // with an id: what that ticket allows. Without: the lists for a bulk change (each ticket is checked when applied)
+    $ticket = !empty($_GET['id']) ? app_find_ticket($_GET['id']) : null;
     $statuses = array();
     foreach (TicketStatusList::getStatuses(array('states' => array('open', 'closed'))) as $st)
         $statuses[] = array('id' => (int) $st->getId(), 'name' => (string) $st->getName(), 'state' => (string) $st->getState());
 
-    $dept = $ticket->getDept();
+    $dept = $ticket ? $ticket->getDept() : null;
     $agents = array();
     $teams = array();
-    $role = $ticket->getRole($thisstaff);
-    if ($role && $role->hasPerm(Ticket::PERM_ASSIGN) && $dept) {
+    $role = $ticket ? $ticket->getRole($thisstaff) : null;
+    if ((!$ticket && $thisstaff->hasPerm(Ticket::PERM_ASSIGN, false)) || ($role && $role->hasPerm(Ticket::PERM_ASSIGN) && $dept)) {
         foreach ($thisstaff->getDeptAgents(array('available' => true)) as $a)
-            if ($dept->canAssign($a))
+            if (!$dept || $dept->canAssign($a))
                 $agents[(int) $a->getId()] = array('key' => 'staff:' . $a->getId(), 'name' => (string) $a->getName());
         foreach (Team::getActiveTeams() as $tid => $tname)
-            if (($tm = Team::lookup($tid)) && $dept->canAssign($tm))
+            if (!$dept || (($tm = Team::lookup($tid)) && $dept->canAssign($tm)))
                 $teams[] = array('key' => 'team:' . $tid, 'name' => (string) $tname);
     }
     app_json(array('statuses' => $statuses, 'agents' => array_values($agents), 'teams' => $teams));
@@ -320,50 +387,37 @@ if ($route === 'change') {
         app_json(array('error' => 'method', 'message' => 'POST required'), 405);
     $in = app_body();
     $ticket = app_find_ticket(isset($in['id']) ? $in['id'] : 0);
-    $role = $ticket->getRole($thisstaff);
-    $field = isset($in['field']) ? $in['field'] : '';
-    $value = isset($in['value']) ? (string) $in['value'] : '';
-    $errors = array();
-
-    if ($field === 'status') {
-        $status = TicketStatus::lookup((int) $value);
-        if (!$status || !in_array($status->getState(), array('open', 'closed')))
-            app_json(array('error' => 'invalid', 'message' => __('Unknown status')), 422);
-        if ($status->getState() === 'closed' && !($role && $role->hasPerm(Ticket::PERM_CLOSE)))
-            app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
-        if (!$ticket->setStatus($status, '', $errors))
-            app_json(array('error' => 'invalid', 'message' => isset($errors['err']) ? $errors['err'] : __('Unable to change the status of the ticket.')), 422);
-    }
-    elseif ($field === 'assignee') {
-        if (!$role || !$role->hasPerm(Ticket::PERM_ASSIGN))
-            app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
-        $dept = $ticket->getDept();
-        if ($value === '') {
-            if (!$ticket->unassign())
-                app_json(array('error' => 'invalid', 'message' => __('Unable to unassign the ticket.')), 422);
-        }
-        else {
-            list($kind, $aid) = array_pad(explode(':', $value, 2), 2, 0);
-            $who = $kind === 'staff' ? Staff::lookup((int) $aid) : ($kind === 'team' ? Team::lookup((int) $aid) : null);
-            if (!$who || !$dept || !$dept->canAssign($who))
-                app_json(array('error' => 'invalid', 'message' => __('Permission denied')), 422);
-            // the same steps the classic page takes; a team replaces an agent and the other way round
-            if ($who instanceof Staff) {
-                if ($ticket->getTeamId()) $ticket->setTeamId(0);
-                $ok = $ticket->assignToStaff($who, '');
-            } else {
-                if ($ticket->getStaffId() && !$ticket->isClosed()) $ticket->setStaffId(0);
-                $ok = $ticket->assignToTeam($who, '');
-            }
-            if (!$ok)
-                app_json(array('error' => 'invalid', 'message' => __('Unable to assign the ticket.')), 422);
-        }
-    }
-    else
-        app_json(array('error' => 'field', 'message' => 'field must be status or assignee'), 400);
-
+    $err = app_apply_change($ticket, isset($in['field']) ? $in['field'] : '', isset($in['value']) ? (string) $in['value'] : '');
+    if ($err)
+        app_json(array('error' => 'invalid', 'message' => $err[1]), $err[0]);
     $ticket = Ticket::lookup($ticket->getId());
     app_json(array('ok' => true) + app_ticket_state($ticket));
+}
+
+if ($route === 'bulk') {
+    // the same change for several tickets; each one is checked on its own and reported if it fails
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $ids = array_slice(array_unique(array_filter(array_map('intval', (array) (isset($in['ids']) ? $in['ids'] : array())))), 0, 200);
+    $field = isset($in['field']) ? $in['field'] : '';
+    $value = isset($in['value']) ? (string) $in['value'] : '';
+    if (!$ids || !in_array($field, array('status', 'assignee'), true))
+        app_json(array('error' => 'invalid', 'message' => 'ids and field are required'), 400);
+    $done = 0;
+    $failed = array();
+    foreach ($ids as $id) {
+        $ticket = Ticket::lookup($id);
+        if (!$ticket || !$ticket->checkStaffPerm($thisstaff)) {
+            $failed[] = array('id' => $id, 'number' => '', 'message' => __('Access denied. Contact admin if you believe this is in error'));
+            continue;
+        }
+        if (($err = app_apply_change($ticket, $field, $value)))
+            $failed[] = array('id' => $id, 'number' => (string) $ticket->getNumber(), 'message' => $err[1]);
+        else
+            $done++;
+    }
+    app_json(array('ok' => !$failed, 'done' => $done, 'failed' => $failed));
 }
 
 if ($route === 'post') {

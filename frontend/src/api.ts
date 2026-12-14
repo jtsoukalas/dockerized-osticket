@@ -11,6 +11,7 @@ export type Shell = {
   admin: boolean
   logout: string
   canCreate: boolean
+  csrf: string
 }
 export type Column = { id: number; heading: string; kind: string }
 export type Row = {
@@ -51,11 +52,11 @@ async function get<T>(params: Record<string, string | number | undefined>): Prom
   return res.json() as Promise<T>
 }
 
-export const fetchCounts = () => get<{ counts: Record<string, string> }>({ r: 'counts' }).then((d) => d.counts)
+export const fetchCounts = (fresh = false) => get<{ counts: Record<string, string> }>({ r: 'counts', fresh: fresh ? 1 : undefined }).then((d) => d.counts)
 export const fetchShell = () => get<Shell>({ r: 'shell' })
 export const fetchQueues = () => get<{ queues: QueueNode[] }>({ r: 'queues' }).then((d) => d.queues)
-export const fetchTickets = (p: { queue?: number; page?: number; sort?: string; dir?: number }) =>
-  get<TicketList>({ r: 'tickets', queue: p.queue, p: p.page, sort: p.sort, dir: p.dir })
+export const fetchTickets = (p: { queue?: number; page?: number; sort?: string; dir?: number; q?: string }) =>
+  get<TicketList>({ r: 'tickets', queue: p.queue, p: p.page, sort: p.sort, dir: p.dir, q: p.q })
 
 export type Entry = {
   id: number
@@ -95,7 +96,7 @@ export type Options = {
   agents: { key: string; name: string }[]
   teams: { key: string; name: string }[]
 }
-export const fetchOptions = (id: number) => get<Options>({ r: 'options', id })
+export const fetchOptions = (id?: number) => get<Options>({ r: 'options', id })
 export const fetchTicket = (id: number) => get<Ticket>({ r: 'ticket', id })
 
 export type PostPayload = { id: number; kind: 'reply' | 'note'; text: string; replyTo?: 'all' | 'user' | 'none' }
@@ -119,3 +120,7 @@ export const postEntry = async (csrf: string, payload: PostPayload): Promise<Ent
 
 export const changeTicket = (csrf: string, id: number, field: 'status' | 'assignee', value: string) =>
   send<TicketState>('change', csrf, { id, field, value })
+
+export type BulkResult = { ok: boolean; done: number; failed: { id: number; number: string; message: string }[] }
+export const bulkChange = (csrf: string, ids: number[], field: 'status' | 'assignee', value: string) =>
+  send<BulkResult>('bulk', csrf, { ids, field, value })
