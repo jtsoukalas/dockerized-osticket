@@ -2006,16 +2006,11 @@ c186335852e51ada91bbcb8357f08924c9f458f4 include/staff/templates/queue-column-ed
 fd8e99529a4ac346ebdfa177b100a735ae5fa9a4 include/staff/templates/queue-columns.tmpl.php
 e0eccbab649c14fc8e11c2207b50592232475065 include/staff/templates/queue-export.tmpl.php
 25dae662c7ce06f3fa2460e17cd73ed6b313804d include/staff/templates/queue-fields.tmpl.php
-f408c21843b1ce40b11cf9f70f4465d005b5c84d include/staff/templates/queue-navigation.tmpl.php
 0e1e945b93c1b8e5d224eab13f7cd5b7ab214786 include/staff/templates/queue-preview.tmpl.php
-996a6fc38c5727c162d86901f151681c8469f091 include/staff/templates/queue-quickfilter.tmpl.php
-34a8aff168cb10326f1e8a927f506565d3de13fb include/staff/templates/queue-savedsearches-nav.tmpl.php
 45e2bdc568a78bbd8de1d8e048f66794987357c3 include/staff/templates/queue-sort.tmpl.php
 4fcc3b8ff1dcbb73374cae050390821cee698068 include/staff/templates/queue-sorting-add.tmpl.php
 a001201a2beb94e6c3391f2965e6353882dfc8c3 include/staff/templates/queue-sorting-edit.tmpl.php
 7f84926b4f57bd3fb83485a9835e33720a67294c include/staff/templates/queue-sorting.tmpl.php
-225f699a7d75f4f2829396bdc4e36016df2bd8ec include/staff/templates/queue-subnavigation.tmpl.php
-1f88fa53e8c08c1cca24417a3fd309eaada1f85e include/staff/templates/queue-tickets.tmpl.php
 929107b716468dcc302faa6e7705c8215f149d2f include/staff/templates/quick-add-role.tmpl.php
 7f04098f316b34b96d305cad3649bd90fbde5e5e include/staff/templates/quick-add.tmpl.php
 90ca980108f148a4ec19864d5855291ddfaaed60 include/staff/templates/refer.tmpl.php
