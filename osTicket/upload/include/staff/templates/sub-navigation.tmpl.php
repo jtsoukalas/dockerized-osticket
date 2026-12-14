@@ -8,7 +8,8 @@ if ($activeMenu>0 && !isset($subnav[$activeMenu-1]))
 
 $info = $nav->getSubNavInfo();
 ?>
-<?php $onTickets = (basename($_SERVER['SCRIPT_NAME']) === 'tickets.php'); ?>
+<?php // scp/index.php (the page after login and the logo link) simply shows the ticket list too
+$onTickets = in_array(basename($_SERVER['SCRIPT_NAME']), array('tickets.php', 'index.php')); ?>
 <nav class="<?php echo @$info['class']; ?>" id="<?php echo $info['id']; ?>">
   <ul id="sub_nav"<?php if ($onTickets) echo ' class="has-tools"'; ?>>
 <?php if ($onTickets) { ?>
