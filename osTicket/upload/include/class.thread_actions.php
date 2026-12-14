@@ -551,18 +551,17 @@ JS
                   }
         }
 
+        // tasks of a ticket are made on the React ticket page
         if ($this->entry->getThread()->getObjectType()  == 'T')
-          return $this->getTicketsAPI()->addTask($this->getObjectId(), $vars);
-        else
-          return $this->getTasksAPI()->add($this->getObjectId(), $vars);
+          Http::response(404, 'Not available');
+        return $this->getTasksAPI()->add($this->getObjectId(), $vars);
 
     }
 
     private function trigger__post() {
       if ($this->entry->getThread()->getObjectType()  == 'T')
-        return $this->getTicketsAPI()->addTask($this->getObjectId());
-      else
-        return $this->getTasksAPI()->add($this->getObjectId());
+        Http::response(404, 'Not available');
+      return $this->getTasksAPI()->add($this->getObjectId());
     }
 
 }

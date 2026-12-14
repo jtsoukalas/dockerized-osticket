@@ -39,6 +39,7 @@ require_once(INCLUDE_DIR.'class.dept.php');
 require_once(INCLUDE_DIR.'class.filter.php');
 require_once(INCLUDE_DIR.'class.dynamic_forms.php');
 require_once(INCLUDE_DIR.'class.note.php');
+require_once(INCLUDE_DIR.'class.task.php');
 
 function app_json($data, $status = 200) {
     header('Content-Type: application/json; charset=utf-8');
@@ -868,7 +869,7 @@ function app_relations($ticket) {
         if (($task = Task::lookup($tm->getId())))
             $tasks[] = array('id' => (int) $task->getId(), 'number' => (string) $task->getNumber(), 'title' => (string) $task->getTitle(),
                 'open' => (bool) $task->isOpen(), 'assignee' => ($a = $task->getAssigned()) ? (string) $a : null,
-                'url' => 'tasks.php?id=' . $task->getId());
+                'due' => $task->getDueDate() ? Format::datetime($task->getDueDate()) : null);
 
     $email = $ticket->getEmail();
     return array(
@@ -882,8 +883,165 @@ function app_relations($ticket) {
             'link' => $has(Ticket::PERM_LINK),
             'ban' => (bool) $thisstaff->hasPerm(Email::PERM_BANLIST),
             'overdue' => (bool) ($dept && $dept->isManager($thisstaff)),
+            'task' => (bool) $thisstaff->hasPerm(Task::PERM_CREATE, false),
         ),
     );
+}
+
+// ---- tasks: the ones of a ticket, opened, created and worked on from the ticket page
+function app_find_task($id, $perm = null) {
+    global $thisstaff;
+    $task = $id ? Task::lookup((int) $id) : null;
+    if (!$task || !$task->checkStaffPerm($thisstaff, $perm))
+        app_json(array('error' => 'task', 'message' => $perm ? __('Permission denied') : __('No such task')), $perm ? 403 : 404);
+    return $task;
+}
+
+function app_task_page($task) {
+    global $thisstaff;
+    $thread = array();
+    if (($t = $task->getThread()))
+        foreach ($t->getEntries()->order_by('id') as $e)
+            if (($entry = ThreadEntry::lookup($e->id)))
+                $thread[] = app_entry($entry);
+    $has = function ($p) use ($task, $thisstaff) { return (bool) $task->checkStaffPerm($thisstaff, $p); };
+    $ticket = null;
+    if ($task->object_type === 'T' && ($tk = Ticket::lookup($task->object_id)))
+        $ticket = array('id' => (int) $tk->getId(), 'number' => (string) $tk->getNumber());
+    $dept = $task->getDept();
+    return array(
+        'id' => (int) $task->getId(),
+        'number' => (string) $task->getNumber(),
+        'title' => (string) $task->getTitle(),
+        'open' => (bool) $task->isOpen(),
+        'status' => $task->isOpen() ? __('Open') : __('Closed'),
+        'department' => $dept ? (string) $dept->getName() : null,
+        'assignee' => ($a = $task->getAssigned()) ? (string) $a : null,
+        'created' => Format::datetime($task->getCreateDate()),
+        'due' => $task->getDueDate() ? Format::datetime($task->getDueDate()) : null,
+        'closed' => $task->getCloseDate() ? Format::datetime($task->getCloseDate()) : null,
+        'overdue' => (bool) $task->isOverdue(),
+        'ticket' => $ticket,
+        'thread' => $thread,
+        'can' => array(
+            'reply' => $has(Task::PERM_REPLY),
+            'close' => $has(Task::PERM_CLOSE),
+            'reopen' => $has(Task::PERM_CREATE),
+            'assign' => $has(Task::PERM_ASSIGN),
+        ),
+        'csrf' => $GLOBALS['ost']->getCSRFToken(),
+    );
+}
+
+if ($route === 'task') {
+    app_json(app_task_page(app_find_task(isset($_GET['id']) ? $_GET['id'] : 0)));
+}
+
+if ($route === 'taskcreate') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!$thisstaff->hasPerm(Task::PERM_CREATE, false))
+        app_json(array('error' => 'perm', 'message' => __('Permission denied')), 403);
+    $in = app_body();
+    $ticket = app_find_ticket(isset($in['ticket']) ? $in['ticket'] : 0);
+    $title = trim((string) (isset($in['title']) ? $in['title'] : ''));
+    $text = trim((string) (isset($in['description']) ? $in['description'] : ''));
+    $errors = array();
+    if ($title === '') $errors['title'] = __('Title is required');
+    if ($text === '') $errors['description'] = __('Description is required');
+    $deptId = !empty($in['deptId']) ? (int) $in['deptId'] : (int) $ticket->getDeptId();
+    if (!($dept = Dept::lookup($deptId)) || !$dept->isActive())
+        $errors['dept'] = __('Select an active department');
+    $due = null;
+    if (!empty($in['duedate'])) {
+        $ts = strtotime((string) $in['duedate']);
+        if (!$ts || $ts < time()) $errors['duedate'] = __('Due date must be in the future');
+        else $due = date('Y-m-d H:i', $ts);
+    }
+    $assignee = null;
+    if (!empty($in['assignee'])) {
+        $a = (string) $in['assignee'];
+        $assignee = strpos($a, 'team:') === 0 ? Team::lookup((int) substr($a, 5)) : Staff::lookup((int) substr($a, 6));
+        if (!$assignee) $errors['assignee'] = __('Unknown assignee');
+    }
+    $files = app_uploads($errors);
+    if ($errors)
+        app_json(array('error' => 'invalid', 'message' => reset($errors), 'errors' => $errors), 422);
+    $vars = array(
+        'object_id' => $ticket->getId(), 'object_type' => 'T',
+        'title' => $title, 'description' => new TextThreadEntryBody($text),
+        'default_formdata' => array('title' => $title, 'description' => $text),
+        'internal_formdata' => array('dept_id' => $deptId, 'duedate' => $due, 'assignee' => $assignee),
+        'staffId' => $thisstaff->getId(), 'poster' => $thisstaff, 'ip_address' => $_SERVER['REMOTE_ADDR'],
+        'files' => $files,
+    );
+    $task = Task::create($vars);
+    if (!$task)
+        app_json(array('error' => 'invalid', 'message' => sprintf('%s - %s', __('Error adding task'), __('Please try again!'))), 422);
+    app_json(array('ok' => true, 'id' => (int) $task->getId()));
+}
+
+if ($route === 'taskpost') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $task = app_find_task(isset($in['id']) ? $in['id'] : 0);
+    $kind = isset($in['kind']) ? $in['kind'] : '';
+    $text = trim((string) (isset($in['text']) ? $in['text'] : ''));
+    $errors = array();
+    $files = app_uploads($errors);
+    if ($errors)
+        app_json(array('error' => 'invalid', 'message' => reset($errors), 'errors' => $errors), 422);
+    if ($text === '')
+        app_json(array('error' => 'invalid', 'message' => $kind === 'reply' ? __('Response required') : __('Note content is required')), 422);
+    $body = new TextThreadEntryBody($text);
+    $status = isset($in['status']) && in_array($in['status'], array('open', 'closed'), true) ? $in['status'] : null;
+    if ($kind === 'reply') {
+        if (!$task->checkStaffPerm($thisstaff, Task::PERM_REPLY))
+            app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+        $vars = array('response' => $body, 'files' => $files);
+        if ($status && (($status === 'closed') === $task->isOpen())) $vars['task:status'] = $status;
+        $entry = $task->postReply($vars, $errors, false);
+    } elseif ($kind === 'note') {
+        $vars = array('note' => $body, 'title' => isset($in['title']) ? trim((string) $in['title']) : '', 'files' => $files);
+        if ($status && (($status === 'closed') === $task->isOpen())) $vars['task:status'] = $status;
+        $entry = $task->postNote($vars, $errors, $thisstaff);
+    } else
+        app_json(array('error' => 'kind', 'message' => 'kind must be reply or note'), 400);
+    if ($entry && !$errors)
+        app_json(array('ok' => true, 'task' => app_task_page(Task::lookup($task->getId()))));
+    app_json(array('error' => 'invalid', 'message' => reset($errors) ?: __('Unable to post'), 'errors' => $errors), 422);
+}
+
+if ($route === 'taskact') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $act = isset($in['action']) ? $in['action'] : '';
+    $errors = array();
+    if ($act === 'close' || $act === 'reopen') {
+        $task = app_find_task(isset($in['id']) ? $in['id'] : 0, $act === 'close' ? Task::PERM_CLOSE : Task::PERM_CREATE);
+        $comments = trim((string) (isset($in['comments']) ? $in['comments'] : ''));
+        if (!$task->setStatus($act === 'close' ? 'closed' : 'open', $comments, $errors) && !$errors) {
+            if (($act === 'close') === $task->isOpen())
+                $errors['err'] = $act === 'close' ? __('Unable to close the task') : __('Unable to reopen the task');
+        }
+    } elseif ($act === 'assign') {
+        $task = app_find_task(isset($in['id']) ? $in['id'] : 0, Task::PERM_ASSIGN);
+        $target = isset($in['assignee']) ? (string) $in['assignee'] : '';
+        $key = strpos($target, 'team:') === 0 ? 't' . (int) substr($target, 5) : (strpos($target, 'staff:') === 0 ? 's' . (int) substr($target, 6) : '');
+        if ($key === '')
+            $errors['err'] = __('Unknown assignee');
+        else {
+            $form = AssignmentForm::instantiate(array('assignee' => $key, 'comments' => ''));
+            if (!$form->isValid() || !$task->assign($form, $errors))
+                $errors['err'] = isset($errors['err']) ? $errors['err'] : __('Unable to assign task');
+        }
+    } else
+        app_json(array('error' => 'action', 'message' => 'Unknown action'), 400);
+    if ($errors)
+        app_json(array('error' => 'invalid', 'message' => reset($errors)), 422);
+    app_json(array('ok' => true, 'task' => app_task_page(Task::lookup($task->getId()))));
 }
 
 if ($route === 'relations') {

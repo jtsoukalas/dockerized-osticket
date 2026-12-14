@@ -112,6 +112,18 @@ export type Options = {
   teams: { key: string; name: string }[]
 }
 export const fetchOptions = (id?: number) => get<Options>({ r: 'options', id })
+export type TaskPage = {
+  id: number; number: string; title: string; open: boolean; status: string; department: string | null; assignee: string | null
+  created: string; due: string | null; closed: string | null; overdue: boolean; ticket: { id: number; number: string } | null
+  thread: Entry[]; can: { reply: boolean; close: boolean; reopen: boolean; assign: boolean }; csrf: string
+}
+export const fetchTask = (id: number) => get<TaskPage>({ r: 'task', id })
+export const createTask = (csrf: string, p: { ticket: number; title: string; description: string; deptId?: number; assignee?: string; duedate?: string }) =>
+  send<{ ok: boolean; id: number }>('taskcreate', csrf, p)
+export const postTask = (csrf: string, p: { id: number; kind: 'reply' | 'note'; text: string; status?: 'open' | 'closed' }) =>
+  send<{ task: TaskPage }>('taskpost', csrf, p).then((r) => r.task)
+export const actTask = (csrf: string, p: { id: number; action: 'close' | 'reopen' | 'assign'; assignee?: string; comments?: string }) =>
+  send<{ task: TaskPage }>('taskact', csrf, p).then((r) => r.task)
 export const fetchTicket = (id: number) => get<Ticket>({ r: 'ticket', id })
 
 export type PostPayload = {
@@ -134,7 +146,7 @@ export const fetchReplyOptions = (id: number) => get<ReplyOptions>({ r: 'replyop
 export const fetchCanned = (id: number, cid: number) => get<{ html: string; text: string }>({ r: 'canned', id, cid })
 
 // Posting needs the CSRF token the ticket response handed us (same rule as the classic panel).
-async function send<T>(route: string, csrf: string, payload: unknown): Promise<T> {
+export async function send<T>(route: string, csrf: string, payload: unknown): Promise<T> {
   const res = await fetch(`${API}?r=${route}`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -200,9 +212,9 @@ export type TicketRow = { id: number; number: string; subject: string; user: str
 export type Relations = {
   collaborators: { id: number; name: string; email: string; active: boolean }[]
   family: { type: string | null; parent: TicketRow | null; children: TicketRow[] }
-  tasks: { id: number; number: string; title: string; open: boolean; assignee: string | null; url: string }[]
+  tasks: { id: number; number: string; title: string; open: boolean; assignee: string | null; due: string | null }[]
   banned: boolean
-  can: { edit: boolean; merge: boolean; link: boolean; ban: boolean; overdue: boolean }
+  can: { edit: boolean; merge: boolean; link: boolean; ban: boolean; overdue: boolean; task: boolean }
 }
 export const fetchRelations = (id: number) => get<Relations>({ r: 'relations', id })
 export type PeopleOp = 'owner' | 'addcc' | 'delcc' | 'ban' | 'unban' | 'overdue'

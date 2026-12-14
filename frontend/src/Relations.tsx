@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AuthError, announceChange, changePeople, fetchRelations, findUsers, mergeTickets, type PeopleOp, type Relations as Rel, type Ticket, type TicketState } from './api'
 import { Dialog } from './Actions'
+import TaskDialog from './Tasks'
 import { t } from './i18n'
 
 type Hit = { id: number; name: string; email: string }
@@ -84,6 +85,7 @@ export default function Relations({ tk, tick, onTicket, onChanged }: { tk: Ticke
   const [dlg, setDlg] = useState<'merge' | 'link' | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
+  const [task, setTask] = useState<number | null>(null)
 
   useEffect(() => {
     let live = true
@@ -157,10 +159,10 @@ export default function Relations({ tk, tick, onTicket, onChanged }: { tk: Ticke
 
           <h3>{t('Tasks')}</h3>
           <ul className="rellist">
-            {rel.tasks.map((k) => <li key={k.id}><a href={`/scp/${k.url}`}>#{k.number}</a> {k.title} <small>({k.open ? t('Open') : t('Closed')}{k.assignee ? ', ' + k.assignee : ''})</small></li>)}
+            {rel.tasks.map((k) => <li key={k.id}><button className="link-btn" onClick={() => setTask(k.id)}>#{k.number}</button> {k.title} <small>({k.open ? t('Open') : t('Closed')}{k.assignee ? ', ' + k.assignee : ''}{k.due ? ', ' + k.due : ''})</small></li>)}
             {rel.tasks.length === 0 && <li className="muted">{t('No tasks')}</li>}
           </ul>
-          <p><a href="/scp/tasks.php">{t('Open the task queue')}</a></p>
+          {c.task && <button className="btn" onClick={() => setTask(0)}>{t('Add New Task')}…</button>}
 
           {(c.ban || c.overdue) && (
             <div className="row">
@@ -180,6 +182,7 @@ export default function Relations({ tk, tick, onTicket, onChanged }: { tk: Ticke
           onPick={async (u) => { await run(pick === 'owner' ? 'owner' : 'addcc', { userId: u.id }, u); setPick(null) }}
         />
       )}
+      {task !== null && <TaskDialog id={task} ticket={tk} onClose={() => setTask(null)} onChanged={() => { fetchRelations(tk.id).then(setRel).catch(() => {}); announceChange() }} />}
       {dlg && <MergeDialog tk={tk} link={dlg === 'link'} onClose={() => setDlg(null)} onDone={(r) => { setRel(r); setDlg(null); announceChange(); onChanged() }} />}
     </section>
   )

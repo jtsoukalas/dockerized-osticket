@@ -415,3 +415,13 @@ fieldset.multi legend { font-size: 13px; color: var(--muted); padding: 0; margin
 .cards.compact .facts { display: none; }
 .cards.compact .top .num { font-size: 13px; }
 .head .btn { font-size: 13px; padding: 4px 10px; }
+
+/* tasks of a ticket */
+.taskview h3 { margin: 0 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.taskmeta { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 0 0 10px; font-size: 13.5px; }
+.taskmeta dt { color: var(--muted); }
+.taskmeta dd { margin: 0; }
+.taskthread { display: grid; gap: 8px; margin: 12px 0; max-height: 280px; overflow: auto; }
+.taskthread .entry header { display: flex; gap: 8px; align-items: center; cursor: default; }
+.taskcomposer textarea { width: 100%; box-sizing: border-box; margin: 8px 0; }
+.taskcomposer .row, .taskview .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }

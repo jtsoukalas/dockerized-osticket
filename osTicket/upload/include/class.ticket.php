@@ -4968,13 +4968,6 @@ implements RestrictedAccess, Threadable, Searchable {
 
     }
 
-    static function agentActions($agent, $options=array()) {
-        if (!$agent)
-            return;
-
-        require STAFFINC_DIR.'templates/tickets-actions.tmpl.php';
-    }
-
     static function getLink($id) {
         global $thisstaff;
 
