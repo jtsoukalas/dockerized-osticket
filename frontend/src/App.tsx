@@ -1,33 +1,188 @@
-import { t } from './i18n'
 import { useEffect, useState } from 'react'
-import { AuthError, fetchQueues, fetchTickets, type QueueNode, type TicketList } from './api'
+import { AuthError, fetchCounts, fetchQueues, fetchShell, fetchTickets, type QueueNode, type Shell, type Row, type TicketList } from './api'
+import { t } from './i18n'
 import TicketPage from './TicketPage'
 
 // same theme choice as the classic panel (localStorage "st-theme": light | dark | system)
-function applyTheme() {
+export function applyTheme(set?: string) {
+  if (set) localStorage.setItem('st-theme', set)
   const pref = localStorage.getItem('st-theme') || 'system'
   const dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
 }
 applyTheme()
 
-const CLASSIC = '/scp/tickets.php'
+// the classic ticket list; ?classic=1 keeps the agent on it (see scp/tickets.php)
+const CLASSIC = '/scp/tickets.php?classic=1'
 
-function Views({ queues, current, onPick }: { queues: QueueNode[]; current?: number; onPick: (id: number) => void }) {
-  const render = (nodes: QueueNode[]) => (
-    <ul>
-      {nodes.map((q) => (
-        <li key={q.id}>
-          <button className={'view' + (q.id === current ? ' on' : '')} onClick={() => onPick(q.id)}>{q.name}</button>
-          {q.children.length > 0 && render(q.children)}
-        </li>
-      ))}
-    </ul>
+/* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
+type Route = { queue?: number; ticket?: number }
+function parse(hash: string): Route {
+  const p = hash.replace(/^#\/?/, '').split('/')
+  const r: Route = {}
+  for (let i = 0; i < p.length; i += 2) {
+    if (p[i] === 'queue') r.queue = Number(p[i + 1]) || undefined
+    if (p[i] === 'ticket') r.ticket = Number(p[i + 1]) || undefined
+  }
+  return r
+}
+const link = (r: Route) => '#/' + (r.queue ? `queue/${r.queue}` : '') + (r.queue && r.ticket ? '/' : '') + (r.ticket ? `ticket/${r.ticket}` : '')
+function useRoute(): Route {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const on = () => setHash(location.hash)
+    addEventListener('hashchange', on)
+    return () => removeEventListener('hashchange', on)
+  }, [])
+  return parse(hash)
+}
+
+/* ---- small pieces ---- */
+function Icon({ d, size = 16 }: { d: string; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
   )
+}
+const ICONS: Record<string, string> = {
+  web: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20',
+  email: 'M4 4h16v16H4zM4 6l8 7 8-7',
+  phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2',
+  api: 'M8 6l-6 6 6 6M16 6l6 6-6 6',
+  other: 'M12 5v14M5 12h14',
+}
+const CLOCK = 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 7v5l3 2'
+const CHAT = 'M21 12a8 8 0 0 1-11.6 7.1L3 21l1.9-5.4A8 8 0 1 1 21 12z'
+const CLIP = 'M21 11l-9 9a5 5 0 0 1-7-7l9-9a3 3 0 0 1 4 4l-9 9a1 1 0 0 1-2-2l8-8'
+const PLUS = 'M12 5v14M5 12h14'
+const SEARCH = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3'
+
+const NAV_ICONS: Record<string, string> = {
+  dashboard: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
+  users: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  tasks: 'M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  tickets: 'M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z',
+  kbase: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z',
+  issues: 'M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01',
+  apps: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z',
+  admin: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M4.9 4.9L7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1',
+  dot: 'M12 12h.01',
+}
+const SUN = 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4'
+const MOON = 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'
+const DESKTOP = 'M2 4h20v12H2zM8 20h8M12 16v4'
+const USER = 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8'
+const LOGOUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
+
+// the same navy sidebar as the classic panel; "st-rail" (wide | narrow) is shared with it
+function Rail({ shell, onTheme }: { shell: Shell | null; onTheme: (v: string) => void }) {
+  const [wide, setWide] = useState(() => (localStorage.getItem('st-rail') || (innerWidth >= 1181 ? 'wide' : 'narrow')) === 'wide')
+  const [menu, setMenu] = useState(false)
+  useEffect(() => { document.documentElement.dataset.rail = wide ? 'wide' : 'narrow' }, [wide])
+  useEffect(() => {
+    if (!menu) return
+    const close = (e: MouseEvent) => { if (!(e.target as Element).closest('.nav-user')) setMenu(false) }
+    addEventListener('click', close)
+    return () => removeEventListener('click', close)
+  }, [menu])
+  const toggle = () => { const next = !wide; localStorage.setItem('st-rail', next ? 'wide' : 'narrow'); setWide(next) }
+  return (
+    <nav className="rail" aria-label={t('Menu')}>
+      <ul>
+        {shell?.admin && (
+          <li className="switch"><a href="/scp/admin.php" title={t('Switch to the Admin Panel')}><Icon d={NAV_ICONS.admin!} size={20} /><span>{t('Admin')}</span></a></li>
+        )}
+        {shell?.canCreate && (
+          <li className="new"><a href="/scp/tickets.php?a=open" title={t('Open a New Ticket')}><Icon d={PLUS} size={18} /><span>{t('New Ticket')}</span></a></li>
+        )}
+        {shell?.nav.map((n) => (
+          <li key={n.id} className={n.active ? 'active' : ''}>
+            <a href={n.id === 'tickets' ? '#/' : '/scp/' + n.href} title={n.title} aria-current={n.active ? 'page' : undefined}>
+              <Icon d={NAV_ICONS[n.id] ?? NAV_ICONS.dot!} size={20} /><span>{n.name}</span>
+            </a>
+          </li>
+        ))}
+        <li className="collapse">
+          <button type="button" onClick={toggle}>
+            <Icon d={wide ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6'} size={18} />
+            <span>{wide ? t('Collapse menu') : t('Expand menu')}</span>
+          </button>
+        </li>
+        {shell && (
+          <li className={'nav-user' + (menu ? ' open' : '')}>
+            <button type="button" className="nav-user-btn" aria-haspopup="true" aria-expanded={menu} title={shell.name} onClick={() => setMenu(!menu)}>
+              <span className="nav-avatar" aria-hidden="true">{(shell.name[0] ?? '?').toUpperCase()}</span>
+              <span>{shell.firstName}</span>
+            </button>
+            {menu && (
+              <div className="nav-user-menu" role="menu">
+                <div className="who">{shell.name}</div>
+                <div className="theme" role="group" aria-label={t('Theme')}>
+                  <button type="button" onClick={() => onTheme('light')} title={t('Light')} aria-label={t('Light')}><Icon d={SUN} /></button>
+                  <button type="button" onClick={() => onTheme('dark')} title={t('Dark')} aria-label={t('Dark')}><Icon d={MOON} /></button>
+                  <button type="button" onClick={() => onTheme('system')} title={t('System')} aria-label={t('System')}><Icon d={DESKTOP} /></button>
+                </div>
+                <a role="menuitem" href="/scp/profile.php"><Icon d={USER} /> {t('Profile')}</a>
+                <a role="menuitem" href={shell.logout}><Icon d={LOGOUT} /> {t('Log Out')}</a>
+              </div>
+            )}
+          </li>
+        )}
+      </ul>
+    </nav>
+  )
+}
+
+function Header({ shell }: { shell: Shell | null }) {
+  const dark = document.documentElement.dataset.theme === 'dark'
+  const logo = dark && shell?.logoDark ? shell.logoDark : shell?.logo
+  return (
+    <header className="topbar">
+      <a href="/scp/index.php" className={'logo' + (dark && !shell?.logoDark ? ' on-dark' : '')}>{logo && <img src={logo} alt="osTicket" />}</a>
+    </header>
+  )
+}
+
+function SubBar({ shell }: { shell: Shell | null }) {
+  return (
+    <div className="subbar">
+      <div className="crumbs"><span>{t('Agent panel')}</span><i aria-hidden="true">›</i><a href="#/">{t('Tickets')}</a></div>
+      <form className="search" action="/scp/tickets.php" method="get" role="search">
+        <input type="hidden" name="a" value="search" />
+        <Icon d={SEARCH} />
+        <input type="text" name="query" autoComplete="off" placeholder={t('Search tickets, users, or content...')} aria-label={t('Search')} />
+      </form>
+      <a className="classic" href={CLASSIC}>{t('Classic view')}</a>
+      {shell?.canCreate && (
+        <a className="create" href="/scp/tickets.php?a=open"><Icon d={PLUS} size={18} /> {t('Create Ticket')}</a>
+      )}
+    </div>
+  )
+}
+
+function Views({ queues, counts, current }: { queues: QueueNode[]; counts: Record<string, string>; current?: number }) {
+  const item = (q: QueueNode, depth: number): React.ReactNode => (
+    <li key={q.id}>
+      <a className={`view depth-${depth}${q.id === current ? ' on' : ''}`} href={link({ queue: q.id })} aria-current={q.id === current ? 'page' : undefined}>
+        <span className="name">{q.name}{q.hint && <small>{q.hint}</small>}</span>
+        <span className="count">{counts['q' + q.id] ?? ''}</span>
+      </a>
+      {q.children.filter((c) => !c.private).map((c) => item(c, depth + 1))}
+    </li>
+  )
+  const shared = queues.filter((q) => !q.private)
+  const personal = queues.filter((q) => q.private)
   return (
     <aside className="views" aria-label={t('Views')}>
       <h2>{t('Views')}</h2>
-      {render(queues)}
+      <ul>{shared.map((q) => item(q, 0))}</ul>
+      {personal.length > 0 && (
+        <>
+          <h3>{t('Personal')}</h3>
+          <ul>{personal.map((q) => item(q, 0))}</ul>
+        </>
+      )}
     </aside>
   )
 }
@@ -50,95 +205,119 @@ function FiltersMenu({ sorts, onSort }: { sorts: TicketList['sorts']; onSort: (i
   )
 }
 
-function TicketListPage({ initialQueue }: { initialQueue?: number }) {
+function Card({ row, cols, selected, queue }: { row: Row; cols: TicketList['columns']; selected: boolean; queue?: number }) {
+  const idx = (k: string) => cols.findIndex((c) => c.kind === k || c.kind.includes(k))
+  const skip = new Set([idx('number'), idx('lastupdate'), idx('subject')])
+  const updated = row.cells[idx('lastupdate')] ?? ''
+  const href = link({ queue, ticket: row.id })
+  return (
+    <a className={'card' + (selected ? ' on' : '')} href={href} aria-current={selected ? 'true' : undefined}>
+      <div className="top">
+        <span className="src"><Icon d={ICONS[row.source] ?? ICONS.other!} /></span>
+        <span className="num">{row.number}</span>
+        <span className="when">{updated}</span>
+      </div>
+      <div className="subj">
+        {row.overdue && <span className="od" title={t('Overdue')}><Icon d={CLOCK} /></span>}
+        <span className="text">{row.subject}</span>
+        {row.threads > 1 && <span className="meta"><Icon d={CHAT} size={14} /> {row.threads}</span>}
+        {row.attachments > 0 && <span className="meta"><Icon d={CLIP} size={14} /> {row.attachments}</span>}
+      </div>
+      <div className="facts">
+        {cols.map((c, i) => {
+          const v = row.cells[i]
+          if (skip.has(i) || !v) return null
+          const pri = c.kind.includes('priority')
+          return (
+            <span key={c.id}>
+              {c.heading}: {pri ? <b className={'pill ' + v.toLowerCase().replace(/[^a-z]+/g, '')}>{v}</b> : v}
+            </span>
+          )
+        })}
+      </div>
+    </a>
+  )
+}
+
+export default function App() {
+  const route = useRoute()
+  const [shell, setShell] = useState<Shell | null>(null)
   const [queues, setQueues] = useState<QueueNode[]>([])
-  const [queue, setQueue] = useState<number | undefined>(initialQueue)
+  const [counts, setCounts] = useState<Record<string, string>>({})
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState<string | undefined>()
   const [data, setData] = useState<TicketList | null>(null)
   const [error, setError] = useState('')
+  const [, setThemeTick] = useState(0)
 
   const fail = (e: unknown) => {
     if (e instanceof AuthError) location.href = '/scp/login.php'
     else setError(e instanceof Error ? e.message : t('Something went wrong'))
   }
 
-  useEffect(() => { fetchQueues().then(setQueues).catch(fail) }, [])
+  useEffect(() => {
+    fetchShell().then(setShell).catch(fail)
+    fetchQueues().then(setQueues).catch(fail)
+    fetchCounts().then(setCounts).catch(() => {})
+  }, [])
+
+  const wanted = route.queue
   useEffect(() => {
     let live = true
     setError('')
-    fetchTickets({ queue, page, sort }).then((d) => { if (live) { setData(d); setQueue(d.queue.id) } }).catch(fail)
+    fetchTickets({ queue: wanted, page, sort })
+      .then((d) => { if (live) setData(d) })
+      .catch(fail)
     return () => { live = false }
-  }, [queue, page, sort])
+  }, [wanted, page, sort])
 
+  // the list that is showing may have been answered with the default queue
+  const queue = wanted ?? data?.queue.id
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1
-  const subjectCol = data?.columns.findIndex((c) => c.kind.includes('subject')) ?? -1
-  const numberCol = data?.columns.findIndex((c) => c.kind === 'number') ?? -1
+  const open = route.ticket
 
   return (
-    <div className="app">
-      <Views queues={queues} current={queue} onPick={(id) => { setPage(1); setQueue(id) }} />
-      <main className="main">
-        <div className="head">
-          <h1>{data?.queue.name ?? '…'}{data && <span className="count">({data.total})</span>}</h1>
-          <span className="spacer" />
-          {data && <FiltersMenu sorts={data.sorts} onSort={(s) => { setPage(1); setSort(s) }} />}
-          <a href={CLASSIC}>{t('Classic view')}</a>
-        </div>
-        {error && <div className="state err">{error}</div>}
-        {!data && !error && <div className="state">{t('Loading…')}</div>}
-        {data && !data.rows.length && <div className="state">{t('Query returned 0 results.')}</div>}
-        {data && data.rows.length > 0 && (
-          <table>
-            <thead><tr>{data.columns.map((c) => <th key={c.id}>{c.heading}</th>)}</tr></thead>
-            <tbody>
-              {data.rows.map((r) => (
-                <tr key={r.id}>
-                  {r.cells.map((cell, i) => {
-                    const href = `#/ticket/${r.id}`
-                    if (i === numberCol) return <td key={i} className="num"><a href={href}>{cell}</a></td>
-                    if (i === subjectCol) return (
-                      <td key={i} className="subject">
-                        {r.overdue && <span className="overdue" title={t('Overdue')}>●</span>}
-                        <a href={href}>{r.subject}</a>
-                        {r.threads > 1 && <span className="meta">💬 {r.threads}</span>}
-                        {r.attachments > 0 && <span className="meta">📎 {r.attachments}</span>}
-                      </td>
-                    )
-                    return <td key={i}>{cell}</td>
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {data && (
-          <div className="foot">
-            <span>{data.total ? t('%1$s–%2$s of %3$s', (data.page - 1) * data.pageSize + 1, Math.min(data.total, data.page * data.pageSize), data.total) : ''}</span>
-            <span className="pager">
-              <button disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous')}</button>
-              <button disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</button>
-            </span>
+    <div className={'shell' + (open ? ' reading' : '')}>
+      <Rail shell={shell} onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} />
+      <div className="content">
+      <Header shell={shell} />
+      <SubBar shell={shell} />
+      <div className="body">
+        <Views queues={queues} counts={counts} current={queue} />
+        <section className="list" aria-label={t('Tickets')}>
+          <div className="head">
+            <h1>{data?.queue.name ?? '…'}{data && <span className="count">({data.total})</span>}</h1>
+            <span className="spacer" />
+            {data && <FiltersMenu sorts={data.sorts} onSort={(s) => { setPage(1); setSort(s) }} />}
           </div>
-        )}
-      </main>
+          {error && <div className="state err">{error}</div>}
+          {!data && !error && <div className="state">{t('Loading…')}</div>}
+          {data && !data.rows.length && <div className="state">{t('Query returned 0 results.')}</div>}
+          <div className="cards">
+            {data?.rows.map((r) => <Card key={r.id} row={r} cols={data.columns} selected={r.id === open} queue={queue} />)}
+          </div>
+          {data && (
+            <div className="foot">
+              <span>{data.total ? t('%1$s–%2$s of %3$s', (data.page - 1) * data.pageSize + 1, Math.min(data.total, data.page * data.pageSize), data.total) : ''}</span>
+              <span className="pager">
+                <button disabled={page <= 1} onClick={() => setPage(page - 1)}>{t('Previous')}</button>
+                <button disabled={page >= pages} onClick={() => setPage(page + 1)}>{t('Next')}</button>
+              </span>
+            </div>
+          )}
+        </section>
+        <section className="pane" aria-label={t('Ticket')}>
+          {open ? (
+            <>
+              <a className="back" href={link({ queue })}>← {t('Back to the list')}</a>
+              <TicketPage id={open} key={open} embedded />
+            </>
+          ) : (
+            <div className="empty">{t('Select a ticket to read it here')}</div>
+          )}
+        </section>
+      </div>
+      </div>
     </div>
   )
-}
-
-// tiny hash router: #/  (list)  ·  #/queue/3  ·  #/ticket/14
-function useRoute() {
-  const [hash, setHash] = useState(location.hash)
-  useEffect(() => {
-    const on = () => setHash(location.hash)
-    addEventListener('hashchange', on)
-    return () => removeEventListener('hashchange', on)
-  }, [])
-  return hash.replace(/^#\/?/, '').split('/')
-}
-
-export default function App() {
-  const [kind, arg] = useRoute()
-  if (kind === 'ticket' && Number(arg)) return <TicketPage id={Number(arg)} key={arg} />
-  return <TicketListPage initialQueue={kind === 'queue' ? Number(arg) || undefined : undefined} />
 }

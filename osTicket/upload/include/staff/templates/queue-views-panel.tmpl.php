@@ -70,7 +70,7 @@ if ($hasPrivate) echo "  </ul>\n";
     <i class="icon-plus-sign" aria-hidden="true"></i> <?php echo __('Add personal queue'); ?>
   </a>
 <?php if (is_file(ROOT_DIR.'scp/app/index.html')) { ?>
-  <a class="views-add views-new" href="app/">
+  <a class="views-add views-new" href="tickets.php?classic=0">
     <i class="icon-bolt" aria-hidden="true"></i> <?php echo __('Try the new ticket screens'); ?>
   </a>
 <?php } ?>

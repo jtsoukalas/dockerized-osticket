@@ -1,7 +1,17 @@
 import { t } from './i18n'
 // Talks to osTicket's scp/app-api.php with the agent's own session cookie.
 
-export type QueueNode = { id: number; name: string; children: QueueNode[] }
+export type QueueNode = { id: number; name: string; hint: string; private: boolean; children: QueueNode[] }
+export type Shell = {
+  nav: { id: string; name: string; title: string; href: string; active: boolean }[]
+  logo: string
+  logoDark: string
+  name: string
+  firstName: string
+  admin: boolean
+  logout: string
+  canCreate: boolean
+}
 export type Column = { id: number; heading: string; kind: string }
 export type Row = {
   id: number
@@ -41,6 +51,8 @@ async function get<T>(params: Record<string, string | number | undefined>): Prom
   return res.json() as Promise<T>
 }
 
+export const fetchCounts = () => get<{ counts: Record<string, string> }>({ r: 'counts' }).then((d) => d.counts)
+export const fetchShell = () => get<Shell>({ r: 'shell' })
 export const fetchQueues = () => get<{ queues: QueueNode[] }>({ r: 'queues' }).then((d) => d.queues)
 export const fetchTickets = (p: { queue?: number; page?: number; sort?: string; dir?: number }) =>
   get<TicketList>({ r: 'tickets', queue: p.queue, p: p.page, sort: p.sort, dir: p.dir })

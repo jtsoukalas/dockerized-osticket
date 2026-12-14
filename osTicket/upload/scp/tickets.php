@@ -25,6 +25,16 @@ require_once(INCLUDE_DIR.'class.export.php');       // For paper sizes
 
 
 
+// The ticket list is the React screens (scp/app) when they are installed. ?classic=1 keeps this
+// agent on the classic list for the rest of the login; ?classic=0 goes back to the new screens.
+if (isset($_GET['classic']))
+    $_SESSION[':classic-list'] = (int) $_GET['classic'];
+if (!$_POST && empty($_SESSION[':classic-list']) && is_file(ROOT_DIR.'scp/app/index.html')
+        && !array_diff(array_keys($_GET), array('queue', 'classic'))) {
+    $qid = (int) (isset($_GET['queue']) ? $_GET['queue'] : 0);
+    Http::redirect(ROOT_PATH.'scp/app/'.($qid ? '#/queue/'.$qid : ''));
+}
+
 // Fetch ticket queues organized by root and sub-queues
 $queues = CustomQueue::getHierarchicalQueues($thisstaff);
 

@@ -12,6 +12,8 @@
         scp/app-api.php?r=ticket&id=1
         POST scp/app-api.php?r=post   {id, kind: reply|note, text, replyTo: all|user|none}
                                       (needs the X-CSRFToken header, same as the classic panel)
+        GET  scp/app-api.php?r=counts           ticket counts per view
+        GET  scp/app-api.php?r=shell            menu tabs, logo, agent name
         GET  scp/app-api.php?r=strings          the app's texts in the agent's language
         GET  scp/app-api.php?r=options&id=1     statuses and assignable agents/teams for one ticket
         POST scp/app-api.php?r=change {id, field: status|assignee, value}
@@ -53,9 +55,17 @@ function app_queue_nodes($pairs) {
     $out = array();
     foreach ($pairs as $pair) {
         list($q, $children) = $pair;
+        // one line under the stock queues saying what is in them (queue ids of a standard install)
+        $hints = array(
+            1 => __('All open tickets'), 3 => __('Waiting for the customer'), 4 => __('Past their due date'),
+            5 => __('Assigned to you or your teams'), 6 => __('Assigned to you'),
+            7 => __('Assigned to your teams'), 8 => __('Resolved and closed'),
+        );
         $out[] = array(
             'id' => (int) $q->getId(),
             'name' => $q->getName(),
+            'hint' => (!$q->isPrivate() && isset($hints[$q->getId()])) ? $hints[$q->getId()] : '',
+            'private' => (bool) $q->isPrivate(),
             'children' => app_queue_nodes($children),
         );
     }
@@ -124,6 +134,30 @@ function app_body() {
 }
 
 $route = isset($_GET['r']) ? $_GET['r'] : '';
+
+if ($route === 'counts') {
+    // the numbers next to the views, as in the classic Views panel
+    app_json(array('counts' => (object) Format::number(SavedQueue::counts($thisstaff, true, array()))));
+}
+
+if ($route === 'shell') {
+    // what the page around the list needs: the agent panel's own menu, the logo and who is logged in
+    $nav = new StaffNav($thisstaff);
+    $tabs = array();
+    foreach ($nav->getTabs() as $id => $tab)
+        $tabs[] = array('id' => $id, 'name' => (string) $tab['desc'], 'title' => (string) $tab['title'], 'href' => $tab['href'], 'active' => $id === 'tickets');
+    $dark = $cfg->getStaffDarkLogoId();
+    app_json(array(
+        'nav' => $tabs,
+        'logo' => ROOT_PATH . 'scp/logo.php?' . strtotime($cfg->lastModified('staff_logo_id')),
+        'logoDark' => $dark ? ROOT_PATH . 'scp/logo.php?dark&' . strtotime($cfg->lastModified('staff_dark_logo_id')) : '',
+        'name' => (string) $thisstaff->getName(),
+        'firstName' => (string) $thisstaff->getFirstName(),
+        'admin' => (bool) $thisstaff->isAdmin(),
+        'logout' => ROOT_PATH . 'scp/logout.php?auth=' . $ost->getLinkToken(),
+        'canCreate' => (bool) $thisstaff->hasPerm(Ticket::PERM_CREATE, false),
+    ));
+}
 
 if ($route === 'queues') {
     app_json(array('queues' => app_queue_tree($thisstaff)));

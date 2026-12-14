@@ -87,7 +87,7 @@ function Controls({ tk, onChange }: { tk: Ticket; onChange: (patch: Partial<Tick
   )
 }
 
-export default function TicketPage({ id }: { id: number }) {
+export default function TicketPage({ id, embedded = false }: { id: number; embedded?: boolean }) {
   const [tk, setT] = useState<Ticket | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<Record<number, boolean>>({})
@@ -110,8 +110,8 @@ export default function TicketPage({ id }: { id: number }) {
   }, [id])
 
   return (
-    <div className="ticketpage">
-      <div className="crumbs"><a href="#/">← {t('Tickets')}</a>{tk && <span> › #{tk.number}</span>}</div>
+    <div className={"ticketpage" + (embedded ? " embedded" : "")}>
+      {!embedded && <div className="crumbs"><a href="#/">← {t('Tickets')}</a>{tk && <span> › #{tk.number}</span>}</div>}
       {error && <div className="state err">{error}</div>}
       {!tk && !error && <div className="state">{t('Loading…')}</div>}
       {tk && (
