@@ -206,3 +206,30 @@ export type CreatePayload = {
   subject: string; text: string; html?: string; assignee?: string; notify: boolean; note?: string
 }
 export const createTicket = (csrf: string, payload: CreatePayload) => send<{ id: number; number: string }>('create', csrf, payload)
+
+/* ---- user directory ---- */
+export type UserRow = { id: number; name: string; email: string; status: string; locked: boolean; registered: boolean; tickets: number; created: string; updated: string }
+export type UserList = {
+  rows: UserRow[]; total: number; page: number; pageSize: number; sort: string; dir: 'asc' | 'desc'; csrf: string
+  can: { create: boolean; edit: boolean; manage: boolean; delete: boolean; registration: boolean }
+}
+export const fetchUsers = (p: { q?: string; page?: number; sort?: string; dir?: string }) =>
+  get<UserList>({ r: 'userlist', q: p.q, p: p.page, sort: p.sort, dir: p.dir })
+export const usersExportUrl = (q: string) => `${API}?r=userlist&export=1${q ? '&q=' + encodeURIComponent(q) : ''}`
+export type UserAction = 'lock' | 'unlock' | 'reset' | 'register' | 'setorg' | 'delete'
+export const userAction = (csrf: string, action: UserAction, ids: number[], extra: { orgId?: number; deleteTickets?: boolean } = {}) =>
+  send<{ ok: boolean; done: number; failed: number }>('useract', csrf, { action, ids, ...extra })
+export const fetchOrgs = () => get<{ orgs: { id: number; name: string }[] }>({ r: 'orgs' }).then((d) => d.orgs)
+export const addUser = (csrf: string, u: { name: string; email: string; phone?: string; notes?: string }) =>
+  send<{ ok: boolean; id: number; name: string }>('useradd', csrf, u)
+export const importUsers = async (csrf: string, pasted: string, file?: File | null): Promise<number> => {
+  if (!file) return (await send<{ count: number }>('userimport', csrf, { pasted })).count
+  const form = new FormData()
+  form.set('payload', JSON.stringify({ pasted }))
+  form.set('import', file)
+  const res = await fetch(`${API}?r=userimport`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf }, body: form })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as { count?: number; message?: string } | null
+  if (!res.ok || body?.count === undefined) throw new Error(body?.message || t('Request failed (%s)', res.status))
+  return body.count
+}

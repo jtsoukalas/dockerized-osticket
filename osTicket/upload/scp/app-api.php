@@ -818,6 +818,209 @@ if ($route === 'merge') {
     app_json(array('ok' => true) + app_relations(Ticket::lookup($ticket->getId())));
 }
 
+// ---- the user directory
+if (in_array($route, array('userlist', 'useract', 'useradd', 'userimport', 'orgs'), true)) {
+    if (!$thisstaff->hasPerm(User::PERM_DIRECTORY))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+}
+
+function app_edited($obj, $key) {
+    $type = array('type' => 'edited', 'key' => $key);
+    Signal::send('object.edited', $obj, $type);
+}
+
+function app_user_query($search) {
+    UserForm::ensureDynamicDataView();
+    $users = User::objects()->annotate(array('ticket_count' => SqlAggregate::COUNT('tickets')));
+    $search = trim((string) $search);
+    if ($search !== '') {
+        $filter = Q::any(array(
+            'emails__address__contains' => $search,
+            'name__contains' => $search,
+            'org__name__contains' => $search,
+        ));
+        if (UserForm::getInstance()->getField('phone'))
+            $filter->add(array('cdata__phone__contains' => $search));
+        $users->filter($filter);
+    }
+    return $users;
+}
+
+function app_user_perms() {
+    global $thisstaff, $cfg;
+    return array(
+        'create' => (bool) $thisstaff->hasPerm(User::PERM_CREATE),
+        'edit' => (bool) $thisstaff->hasPerm(User::PERM_EDIT),
+        'manage' => (bool) $thisstaff->hasPerm(User::PERM_MANAGE),
+        'delete' => (bool) $thisstaff->hasPerm(User::PERM_DELETE),
+        'registration' => $cfg->getClientRegistrationMode() != 'disabled',
+    );
+}
+
+if ($route === 'userlist') {
+    $q = isset($_GET['q']) ? $_GET['q'] : '';
+    $users = app_user_query($q);
+    $sortOptions = array('name' => 'name', 'email' => 'emails__address', 'status' => 'account__status', 'create' => 'created', 'update' => 'updated');
+    $sort = (isset($_GET['sort']) && isset($sortOptions[$_GET['sort']])) ? $_GET['sort'] : 'name';
+    $desc = isset($_GET['dir']) && strtolower($_GET['dir']) === 'desc';
+
+    if (isset($_GET['export'])) {
+        // the CSV file of everything the search matches
+        require_once(INCLUDE_DIR.'class.export.php');
+        if (!Export::saveUsers($users, __('users') . '-' . date('Ymd') . '.csv', 'csv'))
+            app_json(array('error' => 'export', 'message' => __('Unable to dump query results.') . ' ' . __('Internal error occurred')), 500);
+        exit;
+    }
+
+    $total = $users->count();
+    $page = isset($_GET['p']) && is_numeric($_GET['p']) ? max(1, (int) $_GET['p']) : 1;
+    $pageNav = new Pagenate($total, $page, PAGE_LIMIT);
+    $pageNav->paginate($users);
+    $users->values('id', 'name', 'default_email__address', 'account__id', 'account__status', 'created', 'updated');
+    $users->order_by(($desc ? '-' : '') . $sortOptions[$sort]);
+
+    $rows = array();
+    foreach ($users as $U) {
+        $name = $U['name'] ? (string) new UsersName($U['name']) : current(explode('@', (string) $U['default_email__address']));
+        $locked = false;
+        if ($U['account__id']) {
+            $st = new UserAccountStatus($U['account__status']);
+            $status = (string) $st;
+            $locked = $st->isLocked();
+        }
+        else
+            $status = __('Guest');
+        $rows[] = array(
+            'id' => (int) $U['id'], 'name' => $name, 'email' => (string) $U['default_email__address'],
+            'status' => $status, 'locked' => $locked, 'registered' => (bool) $U['account__id'],
+            'tickets' => (int) $U['ticket_count'],
+            'created' => Format::date($U['created']), 'updated' => Format::datetime($U['updated']),
+        );
+    }
+    app_json(array('rows' => $rows, 'total' => (int) $total, 'page' => (int) $page, 'pageSize' => (int) PAGE_LIMIT,
+        'sort' => $sort, 'dir' => $desc ? 'desc' : 'asc', 'can' => app_user_perms(), 'csrf' => $ost->getCSRFToken()));
+}
+
+if ($route === 'orgs') {
+    // organisations by name, for the "add to organisation" choice
+    $q = trim((string) (isset($_GET['q']) ? $_GET['q'] : ''));
+    $orgs = Organization::objects()->values_flat('id', 'name')->order_by('name')->limit(50);
+    if ($q !== '') $orgs->filter(array('name__contains' => $q));
+    $out = array();
+    foreach ($orgs as $o) $out[] = array('id' => (int) $o[0], 'name' => (string) $o[1]);
+    app_json(array('orgs' => $out));
+}
+
+if ($route === 'useract') {
+    // bulk actions on the selected users, as the classic "More" menu does
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $action = isset($in['action']) ? strtolower((string) $in['action']) : '';
+    $need = array('lock' => User::PERM_MANAGE, 'unlock' => User::PERM_MANAGE, 'register' => User::PERM_MANAGE,
+        'setorg' => User::PERM_EDIT, 'delete' => User::PERM_DELETE);
+    if (isset($need[$action]) && !$thisstaff->hasPerm($need[$action]))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $ids = array_values(array_filter(array_map('intval', (array) (isset($in['ids']) ? $in['ids'] : array()))));
+    if (!$ids)
+        app_json(array('error' => 'invalid', 'message' => sprintf(__('You must select at least %s.'), __('one end user'))), 422);
+    if (!in_array($action, array('lock', 'unlock', 'reset', 'register', 'setorg', 'delete'), true))
+        app_json(array('error' => 'invalid', 'message' => __('Unknown action')), 422);
+
+    $org = null;
+    if ($action === 'setorg' && !($org = Organization::lookup((int) (isset($in['orgId']) ? $in['orgId'] : 0))))
+        app_json(array('error' => 'invalid', 'message' => __('Select an organization')), 422);
+
+    $errors = array();
+    $count = 0;
+    foreach (User::objects()->filter(array('id__in' => $ids)) as $U) {
+        switch ($action) {
+        case 'lock':
+            if (($acct = $U->getAccount()) && $acct->lock()) {
+                app_edited($acct, 'locked-flag');
+                $count++;
+            }
+            break;
+        case 'unlock':
+            if (($acct = $U->getAccount()) && $acct->unlock()) {
+                app_edited($acct, 'unlocked-flag');
+                $count++;
+            }
+            break;
+        case 'reset':
+            if (($acct = $U->getAccount()) && $acct->sendResetEmail()) {
+                app_edited($acct, 'pwreset-sent');
+                $count++;
+            }
+            break;
+        case 'register':
+            $acct = $U->getAccount();
+            if (!$acct) $acct = UserAccount::register($U, array('sendemail' => false), $errors);
+            if ($acct && $acct->getId() && $acct->sendConfirmEmail()) {
+                app_edited($U, 'user-registered');
+                $count++;
+            }
+            break;
+        case 'setorg':
+            if ($U->setOrganization($org)) {
+                app_edited($U, 'user-org');
+                $count++;
+            }
+            break;
+        case 'delete':
+            if (!empty($in['deleteTickets']) && !$U->deleteAllTickets()) {
+                $errors['err'] = __('You do not have permission to delete a user with tickets!');
+                break;
+            }
+            if ($U->delete()) $count++;
+            break;
+        }
+    }
+    if (!$count)
+        app_json(array('error' => 'invalid', 'message' => !empty($errors['err']) ? $errors['err'] : __('Unable to manage any of the selected end users')), 422);
+    app_json(array('ok' => true, 'done' => $count, 'failed' => count($ids) - $count));
+}
+
+if ($route === 'useradd') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!$thisstaff->hasPerm(User::PERM_CREATE))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    $blank = UserForm::getUserForm()->getForm();
+    $src = array();
+    foreach ($blank->getFields() as $f) {
+        $n = $f->get('name');
+        if (in_array($n, array('name', 'email', 'phone', 'notes'), true) && isset($in[$n]))
+            $src[$f->getFormName()] = trim((string) $in[$n]);
+    }
+    $form = UserForm::getUserForm()->getForm($src);
+    if (!($user = User::fromForm($form))) {
+        $msg = '';
+        foreach ($form->errors() as $e) { $msg = is_array($e) ? reset($e) : $e; if ($msg) break; }
+        app_json(array('error' => 'invalid', 'message' => $msg ?: sprintf('%s %s', sprintf(__('Unable to add %s.'), __('this end user')), __('Correct any errors below and try again.'))), 422);
+    }
+    app_json(array('ok' => true, 'id' => (int) $user->getId(), 'name' => (string) $user->getName()));
+}
+
+if ($route === 'userimport') {
+    // a pasted list ("name, email" per line) or a CSV file
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    if (!$thisstaff->hasPerm(User::PERM_CREATE))
+        app_json(array('error' => 'perm', 'message' => __('Action denied. Contact admin for access')), 403);
+    $in = app_body();
+    if (!empty($_FILES['import']['tmp_name']))
+        $status = User::importFromPost($_FILES['import']);
+    elseif (isset($in['pasted']) && trim($in['pasted']) !== '')
+        $status = User::importFromPost((string) $in['pasted']);
+    else
+        app_json(array('error' => 'invalid', 'message' => __('Paste a list of users or choose a CSV file')), 422);
+    if (!is_numeric($status))
+        app_json(array('error' => 'invalid', 'message' => (string) $status), 422);
+    app_json(array('ok' => true, 'count' => (int) $status));
+}
+
 if ($route === 'createopts') {
     if (!$thisstaff->hasPerm(Ticket::PERM_CREATE, false))
         app_json(array('error' => 'perm', 'message' => __('You do not have permission to create tickets')), 403);

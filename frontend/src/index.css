@@ -330,3 +330,34 @@ button { font: inherit; color: inherit; }
 .dialog .hits small { color: var(--muted); margin-left: 6px; }
 .dfield input { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 9px; width: 100%; box-sizing: border-box; }
 .dcheck { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; }
+
+/* user directory */
+.body.usersbody { display: block; }
+.users { max-width: 1280px; }
+.usersearch { display: flex; gap: 8px; margin-bottom: 16px; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
+.usersearch input { flex: 1; font: inherit; color: var(--text); background: var(--surface2); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 12px; min-width: 0; }
+.usersearch .send { border: 0; border-radius: 8px; padding: 8px 18px; background: var(--primary-solid); color: #fff; font-weight: 600; cursor: pointer; }
+.usershead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.usershead h1 { margin: 0; font-size: 22px; }
+.usershead .count { color: var(--muted); font-weight: 400; font-size: 15px; margin-left: 8px; }
+.toolbar { display: flex; gap: 8px; align-items: center; }
+.toolbar .menu { position: relative; }
+.menu .pop.right { left: auto; right: 0; }
+.pop button:disabled { opacity: .45; cursor: default; }
+.pop .hint { display: block; padding: 6px 12px; }
+.state.ok { color: var(--text); background: var(--card); border: 1px solid var(--border); border-left: 3px solid #22a06b; border-radius: 8px; padding: 10px 14px; text-align: left; margin-bottom: 12px; }
+.state.err { text-align: left; }
+.utable { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.utable th { text-align: left; padding: 10px 14px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface2); border-bottom: 1px solid var(--border); }
+.utable th button { background: none; border: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; padding: 0; }
+.utable td { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.utable tr:last-child td { border-bottom: 0; }
+.utable tr.on td { background: var(--sel2); }
+.utable .ck { width: 40px; text-align: center; }
+.utable input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--primary-solid); cursor: pointer; }
+.utable .tcount { margin-left: 10px; color: var(--muted); font-size: 12.5px; }
+.utable .empty-row { text-align: center; padding: 28px; }
+.users .foot { padding: 12px 4px; }
+.users .foot .export { margin-left: 16px; }
+.users .foot .link-btn { color: var(--primary); }
+.dfield textarea, .dfield select { box-sizing: border-box; }
