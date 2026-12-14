@@ -1,0 +1,62 @@
+/* Same design tokens as the classic panel (scp/css/staff-modern.css), so both look alike. */
+:root {
+  --bg: #f1f5f9; --card: #ffffff; --border: #dbe3ee; --text: #1e293b; --muted: #475569;
+  --primary: #1e40af; --primary-solid: #1e40af; --surface2: #f8fafc; --line: #eef2f7;
+  --hover: #f1f5ff; --sel: #eef2ff; --sel2: #e0e7ff; --border-strong: #b6c3d6;
+  --radius: 8px; --shadow: 0 1px 2px rgba(15,23,42,.06), 0 1px 3px rgba(15,23,42,.06);
+  --font: "Inter", "Fira Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  --bg: #0f172a; --card: #1a2336; --border: #2c3a52; --text: #e2e8f0; --muted: #b8c4d8;
+  --primary: #8fb0ff; --primary-solid: #3b62d6; --surface2: #202b40; --line: #263349;
+  --hover: #22304a; --sel: #1f2d4a; --sel2: #2b3d63; --border-strong: #3b4c6b;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 1px 3px rgba(0,0,0,.3);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); }
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button { font: inherit; color: inherit; }
+
+.app { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; padding: 16px; max-width: 1600px; margin: 0 auto; }
+@media (max-width: 900px) { .app { grid-template-columns: 1fr; } }
+
+.views { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px; align-self: start; }
+.views h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.views ul { list-style: none; margin: 0; padding: 0; }
+.views .group { margin-top: 10px; font-weight: 600; font-size: 13px; color: var(--muted); }
+.views button.view { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.views button.view:hover { background: var(--hover); }
+.views button.view.on { background: var(--sel2); color: var(--primary); font-weight: 600; }
+.views ul ul { margin-left: 12px; }
+
+.main { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0; }
+.head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.head h1 { margin: 0; font-size: 20px; font-weight: 700; }
+.head .count { color: var(--muted); font-weight: 600; margin-left: 6px; }
+.head .spacer { flex: 1; }
+.menu { position: relative; }
+.menu > button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 6px 10px; border-radius: 6px; font-size: 15px; font-weight: 500; cursor: pointer; }
+.menu > button:hover { background: var(--hover); }
+.menu .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; min-width: 240px; background: var(--card); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.2); padding: 6px 0; }
+.menu .pop .label { padding: 6px 14px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.menu .pop button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 8px 14px; cursor: pointer; }
+.menu .pop button:hover { background: var(--hover); color: var(--primary); }
+.menu .pop button.on { color: var(--primary); font-weight: 600; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 10px 14px; background: var(--surface2); border-bottom: 1px solid var(--border); }
+td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:hover td { background: var(--hover); }
+td.num { white-space: nowrap; font-weight: 600; }
+td.subject a { font-weight: 600; }
+.overdue { color: #dc2626; margin-right: 4px; }
+.meta { color: var(--muted); font-size: 12px; margin-left: 8px; white-space: nowrap; }
+
+.foot { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; color: var(--muted); }
+.pager button { border: 1px solid var(--border-strong); background: var(--card); border-radius: 6px; padding: 5px 12px; cursor: pointer; margin-left: 6px; }
+.pager button:disabled { opacity: .45; cursor: default; }
+.state { padding: 40px 16px; text-align: center; color: var(--muted); }
+.state.err { color: #dc2626; }

@@ -25,3 +25,7 @@ osTicket/upload/images/*
 osTicket/upload/include/plugins/*
 !osTicket/upload/include/plugins/.keep
 !osTicket/upload/include/plugins/updates.pem
+
+# React staff screens: built by the release workflow (frontend/ -> scp/app/)
+frontend/node_modules
+osTicket/upload/scp/app/
