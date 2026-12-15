@@ -229,12 +229,106 @@ check_php_patched() {
     return $failed
 }
 
+# Offer to install the PHP extensions the check found missing.
+# Usage: offer_install_extensions <php binary> <php version> <ext>...
+# Returns 0 when something was installed (the caller checks again), 1 when nothing was done.
+offer_install_extensions() {
+    local php_bin=$1 php_ver=$2; shift 2
+    local v=${php_ver%.*} ext pkgs=() pecl_imap=0 pm="" sudo_cmd=""
+
+    if command -v apt-get >/dev/null 2>&1; then pm=apt
+    elif command -v dnf >/dev/null 2>&1; then pm=dnf
+    elif command -v yum >/dev/null 2>&1; then pm=yum
+    else
+        echo "  No supported package manager (apt, dnf, yum) found: install the missing extensions by hand."
+        return 1
+    fi
+
+    for ext in "$@"; do
+        case "$pm:$ext" in
+            apt:mysqli)          pkgs+=("php$v-mysql") ;;
+            apt:dom|apt:xml)     pkgs+=("php$v-xml") ;;
+            apt:imap)            if [ "$(printf '%s\n%s\n' 8.4 "$php_ver" | sort -V | head -1)" = "8.4" ]; then pecl_imap=1; else pkgs+=("php$v-imap"); fi ;;
+            apt:apcu)            pkgs+=("php$v-apcu") ;;
+            apt:zend\ opcache)   pkgs+=("php$v-opcache") ;;
+            apt:json|apt:ctype|apt:iconv|apt:phar) pkgs+=("php$v-common") ;;
+            apt:*)               pkgs+=("php$v-$ext") ;;
+            *:mysqli)            pkgs+=("php-mysqlnd") ;;
+            *:dom|*:xml)         pkgs+=("php-xml") ;;
+            *:imap)              if [ "$(printf '%s\n%s\n' 8.4 "$php_ver" | sort -V | head -1)" = "8.4" ]; then pecl_imap=1; else pkgs+=("php-imap"); fi ;;
+            *:zip)               pkgs+=("php-pecl-zip") ;;
+            *:apcu)              pkgs+=("php-pecl-apcu") ;;
+            *:zend\ opcache)     pkgs+=("php-opcache") ;;
+            *:json|*:ctype|*:iconv|*:phar) pkgs+=("php-common") ;;
+            *:*)                 pkgs+=("php-$ext") ;;
+        esac
+    done
+
+    echo ""
+    echo -e "  ${YELLOW}Missing PHP extensions: $*${NC}"
+    [ ${#pkgs[@]} -gt 0 ] && echo "  Packages to install ($pm): $(printf '%s\n' "${pkgs[@]}" | sort -u | tr '\n' ' ')"
+    [ $pecl_imap -eq 1 ] && echo "  imap is built with PECL (PHP $v has no imap package): php-pear, php$v-dev, libc-client-dev, libkrb5-dev, libssl-dev"
+
+    # Nobody to answer (cron, pipe): only say what to do
+    if [ ! -t 0 ]; then
+        echo "  Run the script from a terminal to be asked, or install them yourself."
+        return 1
+    fi
+    if [ "$(id -u)" -ne 0 ]; then
+        if command -v sudo >/dev/null 2>&1; then sudo_cmd="sudo"
+        else echo "  Not root and no sudo: install them as root, then re-run."; return 1; fi
+    fi
+
+    echo -e "${YELLOW}  Install them now? (yes/no):${NC}"
+    local answer; read -r answer
+    if [ "$answer" != "yes" ]; then
+        echo "  Skipped."
+        return 1
+    fi
+
+    local done_any=0
+    if [ "$pm" = apt ]; then
+        $sudo_cmd apt-get update -qq || true
+        if [ ${#pkgs[@]} -gt 0 ]; then
+            local list; list=$(printf '%s\n' "${pkgs[@]}" | sort -u)
+            # shellcheck disable=SC2086
+            if $sudo_cmd apt-get install -y $list; then done_any=1
+            else echo -e "  ${RED}✗ Could not install: $(echo $list)${NC}"; fi
+        fi
+        if [ $pecl_imap -eq 1 ]; then
+            if $sudo_cmd apt-get install -y php-pear "php$v-dev" libc-client-dev libkrb5-dev libssl-dev \
+                    && printf '\n\n\n' | $sudo_cmd pecl install imap \
+                    && echo extension=imap.so | $sudo_cmd tee "/etc/php/$v/mods-available/imap.ini" >/dev/null \
+                    && $sudo_cmd phpenmod -v "$v" imap; then done_any=1
+            else echo -e "  ${RED}✗ Could not build imap with PECL${NC} (email fetching from a mailbox stays off)"; fi
+        fi
+    else
+        if [ ${#pkgs[@]} -gt 0 ]; then
+            # shellcheck disable=SC2046
+            if $sudo_cmd "$pm" install -y $(printf '%s\n' "${pkgs[@]}" | sort -u); then done_any=1
+            else echo -e "  ${RED}✗ Could not install the packages${NC}"; fi
+        fi
+        [ $pecl_imap -eq 1 ] && echo "  imap on PHP $v: build it with PECL ('pecl install imap') after installing php-devel, php-pear and libc-client-devel."
+    fi
+
+    [ $done_any -eq 1 ] || return 1
+
+    # Pick the new extensions up: reload whichever PHP/web server is running
+    if command -v systemctl >/dev/null 2>&1; then
+        local svc
+        for svc in apache2 httpd "php$v-fpm" php-fpm; do
+            systemctl is-active --quiet "$svc" 2>/dev/null && $sudo_cmd systemctl reload "$svc" 2>/dev/null && echo "  Reloaded $svc"
+        done
+    fi
+    return 0
+}
+
 # Verify the PHP that will run osTicket meets the new version's requirements.
 # The web server's PHP can differ from the CLI one, so prefer a php binary that
 # matches an /etc/php/<ver>/apache2 install, and override with PHP_BIN=/path/php.
 # Aborts (return 1) on a hard failure; warnings do not abort.
 check_prerequisites() {
-    local min_php php_bin="${PHP_BIN:-}" ver d failed=0
+    local min_php php_bin="${PHP_BIN:-}" ver d failed=0 missing=()
 
     min_php=$(get_min_php "$SCRIPT_DIR/osTicket/upload")
     min_php=${min_php:-8.2}
@@ -277,6 +371,7 @@ check_prerequisites() {
             echo "  ✓ ext-$ext"
         else
             echo -e "  ${RED}✗ ext-$ext is MISSING (required)${NC}"
+            missing+=("$ext")
             failed=1
         fi
     done
@@ -286,6 +381,7 @@ check_prerequisites() {
         if echo "$modules" | grep -qx "$ext"; then
             echo "  ✓ ext-$ext"
         else
+            missing+=("$ext")
             case "$ext" in
                 imap)  echo -e "  ${YELLOW}⚠ ext-imap missing: email fetching (IMAP/POP3) will not work${NC}"
                        if [ "$(printf '%s\n%s\n' 8.4 "$php_ver" | sort -V | head -1)" = "8.4" ]; then
@@ -303,6 +399,17 @@ check_prerequisites() {
             esac
         fi
     done
+
+    # Missing extensions: offer to install them, then check again once
+    if [ ${#missing[@]} -gt 0 ] && [ -z "${EXT_INSTALL_TRIED:-}" ]; then
+        EXT_INSTALL_TRIED=1
+        if offer_install_extensions "$php_bin" "$php_ver" "${missing[@]}"; then
+            echo ""
+            echo "  Checking again..."
+            check_prerequisites
+            return $?
+        fi
+    fi
 
     if [ $failed -ne 0 ]; then
         echo ""
