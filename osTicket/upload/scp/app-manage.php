@@ -18,6 +18,7 @@ if (!$thisstaff->isAdmin())
 require_once(INCLUDE_DIR.'class.sla.php');
 require_once(INCLUDE_DIR.'class.email.php');
 require_once(__DIR__.'/app-settings.php');
+require_once(__DIR__.'/app-queue.php');
 require_once(INCLUDE_DIR.'class.api.php');
 require_once(INCLUDE_DIR.'class.page.php');
 require_once(INCLUDE_DIR.'class.topic.php');
@@ -1325,6 +1326,7 @@ if ($route === 'manageemailauth' || $route === 'managesaveemailauth') {
     app_json(array('ok' => true, 'message' => __('Successfully Updated Credentials.'), 'redirect' => $go));
 }
 
+if (strpos($route, 'managequeue') === 0 && $route !== 'managequeue') qe_route($route);
 if ($route === 'managelogoupload' || $route === 'managelogodelete') st_logo_route($route);
 
 $R = mg_res(isset($_GET['res']) ? (string) $_GET['res'] : '');

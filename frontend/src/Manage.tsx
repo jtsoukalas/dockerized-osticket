@@ -517,14 +517,14 @@ function QueueList({ rows, v, set, csrf }: { rows: QRow[]; v: Record<string, unk
     <div className="dfield">
       <h3>{t('Ticket Queues')}</h3>
       {msg && <p>{msg}</p>}{err && <p className="error">{err}</p>}
-      <p><a className="btn" href="/scp/queues.php?t=tickets&a=add">{t('Add New Queue')}</a>{' '}
+      <p><a className="btn" href="#/admin/manage/queueedit/new">{t('Add New Queue')}</a>{' '}
         <button type="button" className="btn" disabled={!sel.length} onClick={() => act('enable')}>{t('Enable')}</button>{' '}
         <button type="button" className="btn" disabled={!sel.length} onClick={() => act('disable')}>{t('Disable')}</button>{' '}
         <button type="button" className="btn danger" disabled={!sel.length} onClick={() => act('delete')}>{t('Delete')}</button></p>
       <table className="utable"><thead><tr><th className="ck" /><th>{t('Name')}</th><th>{t('Creator')}</th><th>{t('Status')}</th><th>{t('Created')}</th><th>{t('Sort')}</th></tr></thead><tbody>
         {rows.map((r) => (
           <tr key={r.id}><td className="ck"><input type="checkbox" aria-label={r.name} checked={sel.includes(r.id)} onChange={(e) => setSel(e.target.checked ? [...sel, r.id] : sel.filter((x) => x !== r.id))} /></td>
-            <td style={{ paddingLeft: `${0.6 + r.level * 1.4}em` }}><a href={`/scp/queues.php?id=${r.id}`}>{r.name}</a></td><td>{r.creator}</td><td>{r.status}</td><td>{r.created}</td>
+            <td style={{ paddingLeft: `${0.6 + r.level * 1.4}em` }}><a href={`#/admin/manage/queueedit/${r.id}`}>{r.name}</a> <small><a href={`#/admin/manage/queueedit/new/sub/${r.id}`}>{t('Add Sub Queue')}</a> · <a href={`#/admin/manage/queueedit/new/clone/${r.id}`}>{t('Clone')}</a></small></td><td>{r.creator}</td><td>{r.status}</td><td>{r.created}</td>
             <td><input type="number" aria-label={t('Sort')} style={{ width: '5em' }} value={order[String(r.id)] ?? r.sort} onChange={(e) => set('qsort', { ...order, [String(r.id)]: Number(e.target.value) })} /></td></tr>))}
       </tbody></table>
     </div>

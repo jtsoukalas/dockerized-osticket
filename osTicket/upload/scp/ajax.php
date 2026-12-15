@@ -67,16 +67,7 @@ $dispatcher = patterns('',
     url('^/tickets/', patterns('ajax.tickets.php:TicketsAjaxAPI',
         url_get('^(?P<tid>\d+)/preview', 'previewTicket'),
         url_get('^(?P<tid>\d+)/canned-resp/(?P<cid>\w+).(?P<format>json|txt)', 'cannedResponse'),
-        url_get('^lookup', 'lookup'),
-        // the queue editor of the admin panel
-        url('^search', patterns('ajax.search.php:SearchAjaxAPI',
-            url_get('^/field/(?P<id>[\w_!:]+)$', 'addField'),
-            url('^/column/edit/(?P<id>\d+)$', 'editColumn'),
-            url('^/sort/edit/(?P<id>\d+)$', 'editSort'),
-            url_post('^(?P<id>\d+)/delete$', 'deleteQueues'),
-            url_post('^(?P<id>\d+)/disable$', 'disableQueues'),
-            url_post('^(?P<id>\d+)/enable$', 'undisableQueues')
-        ))
+        url_get('^lookup', 'lookup')
     )),
     url('^/thread/', patterns('ajax.thread.php:ThreadAjaxAPI',
         url_get('^(?P<tid>\d+)/collaborators/(?P<manage>\d+)/preview$', 'previewCollaborators'),
@@ -125,9 +116,7 @@ $dispatcher = patterns('',
             url('^/department$', 'addDepartment'),
             url('^/team$', 'addTeam'),
             url('^/role$', 'addRole'),
-            url('^/staff$', 'addStaff'),
-            url('^/queue-column$', 'addQueueColumn'),
-            url('^/queue-sort$', 'addQueueSort')
+            url('^/staff$', 'addStaff')
         )),
         url_get('^/role/(?P<id>\d+)/perms', 'getRolePerms')
     )),
@@ -137,11 +126,6 @@ $dispatcher = patterns('',
         url('^/(?P<id>\d+)/2fa/configure(?:/(?P<mfid>.+))?$', 'configure2FA')
     )),
     url('^/queue/', patterns('ajax.search.php:SearchAjaxAPI',
-        url('^(?P<id>\d+/)?preview$', 'previewQueue'),
-        url_get('^(?P<id>\d+)$', 'getQueue'),
-        url_get('^addColumn$', 'addColumn'),
-        url_get('^condition/add$', 'addCondition'),
-        url_get('^condition/addProperty$', 'addConditionProperty'),
         url_get('^counts$', 'collectQueueCounts'),
         url('^(?P<id>\d+)/delete$', 'deleteQueue')
     ))

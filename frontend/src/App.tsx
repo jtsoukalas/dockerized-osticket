@@ -1,4 +1,5 @@
 import { ManageForm, ManageList, type Sub } from './Manage'
+import { QueueEditor } from './QueueEdit'
 import { AgentList, AgentPage, DeptList, DeptPage, LogList, RoleList, RolePage, SystemInfo, TeamList, TeamPage } from './Admin'
 import { useEffect, useState } from 'react'
 import NewTicket from './NewTicket'
@@ -23,8 +24,9 @@ export function applyTheme(set?: string) {
 
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage' | 'logs' | 'system'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage' | 'logs' | 'system'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number; parent?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
 function adminScreen(a: NonNullable<Route['admin']>) {
+  if (a.kind === 'manage' && a.res === 'queueedit') return <QueueEditor key={'q' + (a.id ?? 'new') + (a.parent ?? '') + (a.clone ?? '')} id={a.id} parent={a.parent} clone={a.clone} />
   if (a.kind === 'manage') { const k = 'm' + a.res + (a.id ?? (a.isNew ? 'new' : '')); return a.isNew || a.id || a.res === 'emailtest' || a.res?.startsWith('set') ? <ManageForm res={a.res!} id={a.id} sub={a.sub} clone={a.clone} key={k + (a.sub ? a.sub.kind + a.sub.n + (a.sub.code ?? '') : '') + (a.clone ?? '')} /> : <ManageList res={a.res!} key={k} /> }
   if (a.kind === 'logs') return <LogList />
   if (a.kind === 'system') return <SystemInfo />
@@ -47,7 +49,7 @@ function parse(hash: string): Route {
     return { issues: { view: 'list' } }
   }
   if (p[0] === 'admin') {
-    if (p[1] === 'manage') return { admin: { kind: 'manage', res: p[2] || 'topic', id: Number(p[3]) || undefined, isNew: p[3] === 'new', sub: p[4] === 'tpl' ? { kind: 'tpl', n: 0, code: p[5] } : p[4] === 'instance' || p[4] === 'entry' || p[4] === 'field' || p[4] === 'item' ? { kind: p[4], n: p[5] === 'new' ? 0 : Number(p[5]) || 0 } : undefined, clone: p[4] === 'clone' ? Number(p[5]) || undefined : undefined } }
+    if (p[1] === 'manage') return { admin: { kind: 'manage', res: p[2] || 'topic', id: Number(p[3]) || undefined, isNew: p[3] === 'new', sub: p[4] === 'tpl' ? { kind: 'tpl', n: 0, code: p[5] } : p[4] === 'instance' || p[4] === 'entry' || p[4] === 'field' || p[4] === 'item' ? { kind: p[4], n: p[5] === 'new' ? 0 : Number(p[5]) || 0 } : undefined, clone: p[4] === 'clone' ? Number(p[5]) || undefined : undefined, parent: p[4] === 'sub' ? Number(p[5]) || undefined : undefined } }
     const kind = (['agents', 'teams', 'roles', 'departments', 'logs', 'system'].includes(p[1] ?? '') ? p[1] : 'agents') as 'agents' | 'teams' | 'roles' | 'departments' | 'logs' | 'system'
     return { admin: { kind, id: Number(p[2]) || undefined, isNew: p[2] === 'new' } }
   }
@@ -133,7 +135,7 @@ const LOGOUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
 
 // the same navy sidebar as the classic panel; "st-rail" (wide | narrow) is shared with it
 const MAIL = ['manage:email', 'manage:setemails', 'manage:ban', 'manage:tplset', 'manage:emailtest']
-const SET = ['manage:setpages', 'manage:setsystem', 'manage:settickets', 'manage:webhook', 'manage:settasks', 'manage:setagents', 'manage:setusers', 'manage:setkb']
+const SET = ['manage:queueedit', 'manage:setpages', 'manage:setsystem', 'manage:settickets', 'manage:webhook', 'manage:settasks', 'manage:setagents', 'manage:setusers', 'manage:setkb']
 type AdminTab = { key: string; name: string; href: string; icon: string; subs?: [string, string, string][] }
 const ADMIN_TABS = (): AdminTab[] => [
   { key: 'dashboard', name: t('Dashboard'), href: '#/admin/logs', icon: 'dashboard', subs: [['logs', t('System Logs'), '#/admin/logs'], ['system', t('Information'), '#/admin/system']] },
