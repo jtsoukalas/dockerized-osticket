@@ -2,7 +2,12 @@
 set -e
 
 # 1. Start background services
-service cron start
+# OST_DISABLE_CRON=1 keeps the cron daemon off (used by migrate-to-docker.sh until the cutover)
+if [ "${OST_DISABLE_CRON:-0}" != "1" ]; then
+    service cron start
+else
+    echo "Cron daemon not started (OST_DISABLE_CRON=1)"
+fi
 
 # 2. Wait for MySQL (Ensures the DB is ready before we attempt installation)
 echo "Waiting for MySQL (db:3306) to become available..."

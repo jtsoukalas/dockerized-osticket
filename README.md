@@ -62,6 +62,17 @@ Files uploaded through **Custom Assets** are written to `images/` inside the
 container and are not on a volume, so they are lost when the container is
 recreated; keep a copy in `osTicket/upload/images/` and rebuild.
 
+**Database version.** The database image is MySQL 8.4 (long-term support; MySQL 8.0 no longer gets security fixes).
+An install that still runs 8.0 is upgraded in place by `git pull && docker compose up -d --build`: the server converts
+its tables on first start, which takes a few seconds, and there is no way back to 8.0 afterwards. Take a dump first:
+
+```bash
+docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --databases osticket' > osticket-backup.sql
+```
+
+The compose file passes `--mysql-native-password=ON`, because the existing database users log in that way and 8.4
+switches it off by default.
+
 ### Manual Update (Non-Docker)
 
 For upgrading an existing osTicket installation on a traditional LAMP/LEMP server:
@@ -91,7 +102,7 @@ The script will:
 - Clear cache
 
 **Manual Installation Requirements:**
-- PHP 8.2 or higher (8.3 recommended). The script also refuses PHP branches past
+- PHP 8.2 or higher (8.3 and 8.5 are tested; 8.5 is what the Docker image uses). On PHP 8.4 and later the `imap` extension is no longer part of PHP and has to be installed separately. The script also refuses PHP branches past
   their security end-of-life and builds that are behind the latest patch release
   (distro packages are checked for pending `php*` updates instead, since they
   backport fixes). Override with `SKIP_PHP_CHECK=1` / `PHP_PATCH_CHECK=off`.
@@ -147,7 +158,7 @@ archive. Restart or rebuild the osTicket container after replacing the plugin.
 **Configuration & Customization**
 
 - To change PHP settings, edit `php.ini` before building the image.
-- The `Dockerfile` pins the PHP patch release (`FROM php:8.3.x-apache-bookworm`). Bump it when a new
+- The `Dockerfile` pins the PHP patch release (`FROM php:8.5.x-apache-bookworm`). Bump it when a new
   patch ships (`manual-update.sh` flags an outdated PHP) and rebuild with `docker compose up -d --build`.
 - Test ticket generation in the staff queue UI is disabled by default. To enable it, set `OST_ENABLE_TEST_TICKET_GENERATION=true` on the app container environment.
 
@@ -160,6 +171,34 @@ docker compose up -d --build
 ```
 
 - If using bind mounts for development, ensure file permissions are correct for the Apache/PHP user inside the container (commonly `www-data`).
+
+### Moving a bare-metal install to Docker
+
+`migrate-to-docker.sh` builds a Docker copy of your running non-Docker site next to it, checks that the copy
+matches, and prints a copy-paste cutover and rollback checklist. The old site keeps running and nothing is
+switched over automatically. Run it as root on the server, from a `git pull`ed clone of this repository:
+
+```bash
+sudo ./migrate-to-docker.sh --check /var/www/osTicket     # report (the default); read-only apart from asking whether to install a missing Docker
+sudo ./migrate-to-docker.sh --start                       # backup, build, import, verify
+sudo ./migrate-to-docker.sh --final-sync                  # freeze the old site, copy the latest data, verify, print the checklist
+sudo ./migrate-to-docker.sh --cutover                     # stop the old web server; Docker answers on the port it used
+sudo ./migrate-to-docker.sh --rollback                    # undo --cutover
+sudo ./migrate-to-docker.sh --unfreeze                    # put the old site back online after a --final-sync
+sudo ./migrate-to-docker.sh --cleanup                     # remove the Docker copy (never the backups)
+```
+
+- **Needs:** the same osTicket version as this repository (otherwise update first with `manual-update.sh`; a move and an upgrade must not happen together), Docker with the Compose plugin (if it is missing, `--check` and `--start` ask whether to install it from Docker's official repository on Debian/Ubuntu and RHEL/Fedora), the `mysql`/`mysqldump` client, and free disk for the backup.
+- **Backup first:** database dump, the whole web root and `ost-config.php` go to `~/osticket-migrate-<date>` (mode `0700`). Backups are never deleted.
+- **Keeps** `SECRET_SALT` and the table prefix. New random database passwords go into `.env` (mode `0600`, not shown; it also sets the compose file and project name, so plain `docker compose` commands work in this folder). The old site's images, extra plugin files and language packs are copied into this clone's git-ignored folders (`osTicket/upload/images`, `include/plugins`, `include/i18n`) and baked into the image. Attachments (database-stored ones are counted, folder copies are compared by file count and size), images, extra plugin files and language packs are carried over.
+- **Safe by default:** the copy listens on `127.0.0.1` only (look at it through an SSH tunnel) and starts **without the cron daemon**. It uses its own compose file (`docker-compose.migrate.yml`), so an existing Docker setup is not touched.
+- **Verification:** version, row counts (tickets, threads, entries, users, staff, organizations, files, attachments, tasks, config), schema signature, attachment files, login page, security headers, PHP errors, published ports. Any difference means "do not cut over" and a non-zero exit code.
+- **`--final-sync`** puts the old site offline for end users (`isonline=0`), dumps again, re-imports, re-copies attachments and verifies again. `--unfreeze` restores the previous setting.
+- **`--cutover`** finds the web server (Apache/nginx) that answers for the old site and the port and address it listens on, asks you to type `CUTOVER`, stops and disables it, and publishes the Docker site on that same port and address, then turns cron on. Proxies (local or on another machine), DNS and the public address stay as they are. If the Docker site does not answer, the old server is started again automatically. It refuses when this machine's web server also serves HTTPS for the site (Docker speaks plain HTTP: put a TLS proxy in front first) or when it cannot tell which port is the site's (`--listen-port N`). `--rollback` reverses it. While the Docker site is live, `--final-sync` and `--cleanup` refuse.
+- **Updating afterwards** works like any Docker install: `git pull && docker compose up -d --build` in this folder.
+- If a run stops half-way, `--cleanup` and start again; the old install is only ever changed by `--final-sync`.
+
+**Known limitations: you move these yourself** (the check lists what it finds): the reverse proxy / virtual host and TLS, cron jobs and mail piping (the old ones keep running on the old site), the SSO provider's redirect URIs (the Keycloak/OAuth2 plugin settings are in the database and are copied), the server's own `php.ini`, monitoring and backups. Mail fetching and alerts are still switched on inside the copy (it has the same settings as the old site), so look at it but do not work in it. Not supported (the check refuses): an active storage plugin other than the file-system one, MariaDB-only collations (`uca1400`).
 
 **Contributing**
 
