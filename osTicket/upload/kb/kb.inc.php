@@ -21,5 +21,4 @@ if(!$cfg || !$cfg->isKnowledgebaseEnabled() || !FAQ::countPublishedFAQs()) {
     exit;
 }
 
-$nav = new UserNav($thisclient, 'kb');
 ?>

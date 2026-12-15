@@ -1,3 +1,12 @@
+# Stage 1: build the React staff screens (output goes to osTicket/upload/scp/app)
+FROM node:24-alpine AS frontend
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN mkdir -p /src/osTicket/upload && npm run build
+
+# Stage 2: the helpdesk
 FROM php:8.5.13-apache-bookworm
 
 # Install system dependencies
@@ -59,6 +68,7 @@ COPY php.ini /usr/local/etc/php/
 
 # Bake osTicket into the image (dev overrides this with a bind mount, see docker-compose.dev.yml)
 COPY --chown=www-data:www-data osTicket/upload/ /var/www/html/
+COPY --from=frontend --chown=www-data:www-data /src/osTicket/upload/scp/app/ /var/www/html/scp/app/
 
 # Keep ost-config.php on a volume so the install survives container recreation
 RUN mkdir -p /var/osticket-config \

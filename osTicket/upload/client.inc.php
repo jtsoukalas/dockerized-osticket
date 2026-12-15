@@ -33,10 +33,18 @@ define('OSTCLIENTINC',TRUE);
 define('ASSETS_PATH',ROOT_PATH.'assets/default/');
 
 //Check the status of the HelpDesk.
+// the React portal talks to client-api.php, which answers in JSON where the classic pages drew HTML
+$onApi = strtolower(basename($_SERVER['SCRIPT_NAME'])) === 'client-api.php';
+
 if (!in_array(strtolower(basename($_SERVER['SCRIPT_NAME'])), array('logo.php','file.php'))
         && !(is_object($ost) && $ost->isSystemOnline())) {
-    include(ROOT_DIR.'offline.php');
-    exit;
+    if ($onApi) {
+        // the offline notice is drawn by the portal itself
+        define('CLIENT_OFFLINE', true);
+    } else {
+        include(ROOT_DIR.'offline.php');
+        exit;
+    }
 }
 
 /* include what is needed on client stuff */
@@ -70,6 +78,12 @@ if($thisclient && $thisclient->getId() && $thisclient->isValid()){
 // Enforce CSRF protection for state-changing methods
 if (in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT', 'PATCH', 'DELETE'])
         && !$ost->checkCSRFToken()) {
+    if ($onApi) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(400);
+        echo json_encode(array('error' => 'csrf', 'message' => __('Valid CSRF Token Required'), 'reload' => true));
+        exit;
+    }
     Http::redirect('index.php');
     //just incase redirect fails
     die('Action denied (400)!');
@@ -83,12 +97,9 @@ define('PAGE_LIMIT', DEFAULT_PAGE_LIMIT);
 define('SESSION_MAXLIFE', $thisclient ? $thisclient->getMaxIdleTime() :
         SESSION_TTL);
 
-require(INCLUDE_DIR.'class.nav.php');
-$nav = new UserNav($thisclient, 'home');
-
 $exempt = in_array(basename($_SERVER['SCRIPT_NAME']), array('logout.php', 'ajax.php', 'logs.php', 'upgrade.php'));
 
-if (!$exempt && $thisclient && ($acct = $thisclient->getAccount())
+if (!$onApi && !$exempt && $thisclient && ($acct = $thisclient->getAccount())
         && $acct->isPasswdResetForced()) {
     $warn = __('Password change required to continue');
     require('profile.php'); //profile.php must request this file as require_once to avoid problems.

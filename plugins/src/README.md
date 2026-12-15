@@ -48,3 +48,20 @@ Local changes:
 - `login.php` (end users) shows the message left by a failed sign-in.
 
 Rebuild with `php -d phar.readonly=0 plugins/src/build.php auth-oauth2`.
+
+## turnstile
+
+A small demo plugin written for this repo (not based on an official one):
+Cloudflare Turnstile as a challenge on the agent sign-in, the customer sign-in
+and the status page subscribe form.
+
+It uses the two signals those pages send: `login.challenge.render` (draw the
+widget) and `login.challenge.verify` (refuse the attempt with an error before
+any password is tried). The React agent sign-in re-runs the widget's scripts and
+calls `window.stTurnstileReset()` after a failed attempt.
+
+The config form defaults to Cloudflare's public test keys (the check always
+passes). Type the test secret in by hand: a password field cannot show a
+default. Use the keys of your own widget for real. Build with
+`php -d phar.readonly=0 plugins/src/build.php turnstile`, then install it
+through Admin Panel > Manage > Plugins and add an instance.

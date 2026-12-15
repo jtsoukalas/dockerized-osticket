@@ -1,0 +1,461 @@
+import { t } from './i18n'
+// Talks to osTicket's scp/app-api.php with the agent's own session cookie.
+
+export type QueueNode = { id: number; name: string; hint: string; private: boolean; children: QueueNode[] }
+export type Shell = {
+  nav: { id: string; name: string; title: string; href: string; active: boolean }[]
+  logo: string
+  logoDark: string
+  name: string
+  firstName: string
+  admin: boolean
+  audit?: boolean // the Help Desk Audit plugin is on and the agent is an admin
+  force?: boolean // the agent must change their password first: only My Profile may be used
+  logout: string
+  canCreate: boolean
+  kbManage: boolean
+  kbCanned: boolean
+  csrf: string
+}
+export type Column = { id: number; heading: string; kind: string }
+export type Row = {
+  id: number
+  number: string
+  subject: string
+  source: string
+  overdue: boolean
+  threads: number
+  attachments: number
+  locked: boolean
+  cells: string[]
+}
+export type TicketList = {
+  queue: { id: number; name: string }
+  total: number
+  page: number
+  pageSize: number
+  columns: Column[]
+  rows: Row[]
+  sorts: { id: string; name: string }[]
+  canManage: boolean
+}
+
+export class AuthError extends Error {}
+
+const API = '/scp/app-api.php'
+
+async function get<T>(params: Record<string, string | number | undefined>): Promise<T> {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') q.set(k, String(v))
+  const res = await fetch(`${API}?${q}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+  if (res.status === 401) throw new AuthError('Session expired')
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string; error?: string } | null
+    if (res.status === 409 && body?.error === 'upgrade' && !location.hash.startsWith('#/upgrade')) location.hash = '#/upgrade' // an upgrade is pending: only the wizard works
+    throw new Error(body?.message || t('Request failed (%s)', res.status))
+  }
+  return res.json() as Promise<T>
+}
+
+export const fetchCounts = (fresh = false) => get<{ counts: Record<string, string> }>({ r: 'counts', fresh: fresh ? 1 : undefined }).then((d) => d.counts)
+export const fetchShell = () => get<Shell>({ r: 'shell' })
+export type SavedSearch = { id: number; name: string }
+export const fetchQueueData = () => get<{ queues: QueueNode[]; saved: SavedSearch[] }>({ r: 'queues' })
+export const fetchTickets = (p: { queue?: number; page?: number; sort?: string; dir?: number; q?: string; adv?: string }) =>
+  get<TicketList>({ r: 'tickets', queue: p.queue, p: p.page, sort: p.sort, dir: p.dir, q: p.q, adv: p.adv })
+
+/* ---- advanced search ---- */
+export type Choice = { id: string; name: string }
+export type SearchChoices = { statuses: Choice[]; depts: Choice[]; topics: Choice[]; priorities: Choice[]; sources: Choice[]; agents: Choice[]; teams: Choice[]; periods: Choice[] }
+export type Adv = {
+  keywords?: string; state?: string; status?: string[]; dept?: string[]; topic?: string[]; priority?: string[]; source?: string[]; agent?: string[]; team?: string[]
+  overdue?: string; answered?: string; assigned?: string; created?: string; updated?: string; closed?: string; due?: string
+}
+export const fetchSearchChoices = () => get<SearchChoices>({ r: 'searchopts' })
+
+export type Entry = {
+  id: number
+  type: 'message' | 'response' | 'note' | 'system' | 'event'
+  poster: string
+  title: string
+  created: string
+  edited: boolean
+  attachments: number
+  files: { name: string; size: number; type: string; url: string }[]
+  avatar: string | null
+  ts: number
+  html: string
+}
+export type Ticket = {
+  audit?: boolean // the Help Desk Audit plugin is on and the agent is an admin
+  lock?: { mine: boolean; by: string; seconds: number } | null
+  id: number
+  number: string
+  subject: string
+  status: string | null
+  state: string | null
+  priority: string | null
+  department: string | null
+  helpTopic: string | null
+  source: string
+  overdue: boolean
+  requester: { name: string | null; email: string }
+  assignee: string | null
+  created: string
+  updated: string
+  due: string | null
+  thread: Entry[]
+  statusId: number | null
+  assigneeKey: string
+  answered: boolean
+  can: { reply: boolean; note: boolean; assign: boolean; close: boolean; status: boolean; transfer: boolean; delete: boolean; edit: boolean }
+  csrf: string
+}
+export type TicketState = Pick<Ticket, 'status' | 'statusId' | 'state' | 'assignee' | 'assigneeKey' | 'updated' | 'overdue' | 'can'>
+export type Options = {
+  statuses: { id: number; name: string; state: string }[]
+  agents: { key: string; name: string }[]
+  teams: { key: string; name: string }[]
+}
+export const fetchOptions = (id?: number) => get<Options>({ r: 'options', id })
+export type TaskPage = {
+  id: number; number: string; title: string; open: boolean; status: string; department: string | null; assignee: string | null
+  deptId: number; assigned: boolean; mine: boolean
+  created: string; due: string | null; closed: string | null; overdue: boolean; ticket: { id: number; number: string } | null
+  thread: Entry[]; can: { reply: boolean; close: boolean; reopen: boolean; assign: boolean; edit: boolean; transfer: boolean; delete: boolean }; csrf: string
+}
+export const fetchTask = (id: number) => get<TaskPage>({ r: 'task', id })
+export const createTask = (csrf: string, p: { ticket?: number; title: string; description: string; deptId?: number; assignee?: string; duedate?: string }) =>
+  send<{ ok: boolean; id: number }>('taskcreate', csrf, p)
+export const postTask = (csrf: string, p: { id: number; kind: 'reply' | 'note'; text: string; status?: 'open' | 'closed' }) =>
+  send<{ task: TaskPage }>('taskpost', csrf, p).then((r) => r.task)
+export const actTask = (csrf: string, p: { id: number; action: 'close' | 'reopen' | 'assign' | 'claim' | 'transfer'; assignee?: string; deptId?: number; refer?: boolean; comments?: string }) =>
+  send<{ task: TaskPage }>('taskact', csrf, p).then((r) => r.task)
+export const deleteTask = (csrf: string, id: number, comments = '') => send<{ ok: boolean }>('taskact', csrf, { id, action: 'delete', comments })
+export const fetchTaskFields = (id: number) => get<{ groups: { title: string; fields: FieldInfo[] }[] }>({ r: 'taskfields', id })
+export const saveTaskFields = (csrf: string, id: number, values: Record<string, string>, note: string) =>
+  send<{ task: TaskPage }>('taskset', csrf, { id, values, note }).then((r) => r.task)
+export const taskPrintUrl = (id: number, psize = '') => `${API}?r=taskprint&id=${id}` + (psize ? `&psize=${psize}` : '')
+export const fetchTicket = (id: number) => get<Ticket>({ r: 'ticket', id })
+
+export type PostPayload = {
+  id: number
+  kind: 'reply' | 'note'
+  text: string
+  html?: string
+  replyTo?: 'all' | 'user' | 'none'
+  statusId?: number
+  signature?: 'none' | 'mine' | 'dept'
+}
+
+export type ReplyOptions = {
+  richText: boolean
+  canned: { id: number; title: string }[]
+  signatures: { mine: string; dept: string }
+  defaultSignature: string
+}
+export const fetchReplyOptions = (id: number) => get<ReplyOptions>({ r: 'replyopts', id })
+export const fetchCanned = (id: number, cid: number) => get<{ html: string; text: string }>({ r: 'canned', id, cid })
+
+// Posting needs the CSRF token the ticket response handed us (same rule as the classic panel).
+export async function send<T>(route: string, csrf: string, payload: unknown): Promise<T> {
+  const res = await fetch(`${API}?r=${route}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRFToken': csrf },
+    body: JSON.stringify(payload),
+  })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as (T & { message?: string }) | null
+  if (!res.ok || !body) throw new Error(body?.message || t('Request failed (%s)', res.status))
+  return body
+}
+
+export const postEntry = async (csrf: string, payload: PostPayload, files: File[] = []): Promise<Entry> => {
+  if (!files.length) return (await send<{ entry: Entry }>('post', csrf, payload)).entry
+  // files go as a form: the fields travel as one JSON string
+  const form = new FormData()
+  form.set('payload', JSON.stringify(payload))
+  files.forEach((f) => form.append('files[]', f))
+  const res = await fetch(`${API}?r=post`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf }, body: form })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as { entry?: Entry; message?: string } | null
+  if (!res.ok || !body?.entry) throw new Error(body?.message || t('Request failed (%s)', res.status))
+  return body.entry
+}
+
+export const changeTicket = (csrf: string, id: number, field: 'status' | 'assignee', value: string) =>
+  send<TicketState>('change', csrf, { id, field, value })
+
+export type BulkResult = { ok: boolean; done: number; failed: { id: number; number: string; message: string }[] }
+export const bulkChange = (csrf: string, ids: number[], field: 'status' | 'assignee', value: string) =>
+  send<BulkResult>('bulk', csrf, { ids, field, value })
+
+export type FieldInfo = {
+  key: string; label: string; kind: 'text' | 'memo' | 'bool' | 'choice' | 'date' | 'file' | 'other'
+  multi: boolean; choices: { key: string; name: string }[]
+  value: string | boolean | string[] | null; display: string; required: boolean; editable: boolean
+}
+export type FieldsData = { head: FieldInfo[]; core: FieldInfo[]; forms: { title: string; fields: FieldInfo[] }[] }
+export const fetchFields = (id: number) => get<FieldsData>({ r: 'fields', id })
+export const saveField = (csrf: string, id: number, field: string, value: unknown, comments = '') =>
+  send<{ ok: boolean }>('field', csrf, { id, field, value, comments })
+
+export const fetchDepts = () => get<{ depts: { id: number; name: string }[] }>({ r: 'depts' }).then((d) => d.depts)
+export type ActPayload = { id: number; action: 'transfer' | 'answered' | 'unanswered' | 'delete'; deptId?: number; comments?: string; refer?: boolean }
+export const actOnTicket = (csrf: string, payload: ActPayload) =>
+  send<Partial<TicketState> & { department?: string | null; deleted?: boolean }>('act', csrf, payload)
+
+// the list and the counts listen for this to refresh after a change made on the ticket page
+export const announceChange = () => window.dispatchEvent(new Event('st-changed'))
+
+export type CreateOptions = {
+  topics: { id: number; name: string }[]
+  priorities: { id: number; name: string }[]
+  sources: { key: string; name: string }[]
+  depts: { id: number; name: string }[]
+  defaults: { topicId: number; priority: number; source: string }
+  richText: boolean
+  canAssign: boolean
+  csrf: string
+}
+export const fetchCreateOptions = () => get<CreateOptions>({ r: 'createopts' })
+export type TicketRow = { id: number; number: string; subject: string; user: string; type: string }
+export type Relations = {
+  collaborators: { id: number; name: string; email: string; active: boolean }[]
+  family: { type: string | null; parent: TicketRow | null; children: TicketRow[] }
+  tasks: { id: number; number: string; title: string; open: boolean; assignee: string | null; due: string | null }[]
+  banned: boolean
+  can: { edit: boolean; merge: boolean; link: boolean; ban: boolean; overdue: boolean; task: boolean }
+}
+export const fetchRelations = (id: number) => get<Relations>({ r: 'relations', id })
+export type PeopleOp = 'owner' | 'addcc' | 'delcc' | 'ban' | 'unban' | 'overdue'
+export const changePeople = (csrf: string, id: number, op: PeopleOp, extra: { userId?: number; collabId?: number } = {}) =>
+  send<{ ticket: TicketState } & Relations>('people', csrf, { id, op, ...extra })
+export const mergeTickets = (csrf: string, id: number, mode: 'combine' | 'separate' | 'link' | 'unlink', numbers: string[] = [], participants = false) =>
+  send<Relations>('merge', csrf, { id, mode, numbers, participants })
+
+export const findUsers = (q: string) => get<{ users: { id: number; name: string; email: string }[] }>({ r: 'users', q }).then((d) => d.users)
+export type CreatePayload = {
+  uid?: number; email: string; name: string; topicId: number; deptId?: number; priority: number; source: string
+  subject: string; text: string; html?: string; assignee?: string; notify: boolean; note?: string
+  duedate?: string; fields?: Record<string, unknown>
+}
+export const createTicket = async (csrf: string, payload: CreatePayload, files: File[] = []): Promise<{ id: number; number: string }> => {
+  if (!files.length) return send<{ id: number; number: string }>('create', csrf, payload)
+  const form = new FormData()
+  form.set('payload', JSON.stringify(payload))
+  files.forEach((f) => form.append('files[]', f))
+  const res = await fetch(`${API}?r=create`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf }, body: form })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as { id?: number; number?: string; message?: string } | null
+  if (!res.ok || body?.id === undefined) throw new Error(body?.message || t('Request failed (%s)', res.status))
+  return { id: body.id, number: body.number ?? '' }
+}
+export const fetchTopicForm = (id: number) => get<{ groups: { title: string; fields: FieldInfo[] }[] }>({ r: 'topicform', id }).then((d) => d.groups)
+
+/* ---- user directory ---- */
+export type UserRow = { id: number; name: string; email: string; status: string; locked: boolean; registered: boolean; tickets: number; created: string; updated: string }
+export type UserList = {
+  rows: UserRow[]; total: number; page: number; pageSize: number; sort: string; dir: 'asc' | 'desc'; csrf: string
+  can: { create: boolean; edit: boolean; manage: boolean; delete: boolean; registration: boolean }
+}
+export const fetchUsers = (p: { q?: string; page?: number; sort?: string; dir?: string }) =>
+  get<UserList>({ r: 'userlist', q: p.q, p: p.page, sort: p.sort, dir: p.dir })
+export const usersExportUrl = (q: string) => `${API}?r=userlist&export=1${q ? '&q=' + encodeURIComponent(q) : ''}`
+export type UserAction = 'lock' | 'unlock' | 'reset' | 'register' | 'setorg' | 'delete'
+export const userAction = (csrf: string, action: UserAction, ids: number[], extra: { orgId?: number; deleteTickets?: boolean } = {}) =>
+  send<{ ok: boolean; done: number; failed: number }>('useract', csrf, { action, ids, ...extra })
+export const fetchOrgs = () => get<{ orgs: { id: number; name: string }[] }>({ r: 'orgs' }).then((d) => d.orgs)
+export const addUser = (csrf: string, u: { name: string; email: string; phone?: string; notes?: string }) =>
+  send<{ ok: boolean; id: number; name: string }>('useradd', csrf, u)
+export const importUsers = async (csrf: string, pasted: string, file?: File | null): Promise<number> => {
+  if (!file) return (await send<{ count: number }>('userimport', csrf, { pasted })).count
+  const form = new FormData()
+  form.set('payload', JSON.stringify({ pasted }))
+  form.set('import', file)
+  const res = await fetch(`${API}?r=userimport`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf }, body: form })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as { count?: number; message?: string } | null
+  if (!res.ok || body?.count === undefined) throw new Error(body?.message || t('Request failed (%s)', res.status))
+  return body.count
+}
+
+/* ---- one user ---- */
+export type UserAccountInfo = { username: string; confirmed: boolean; locked: boolean; pwreset: boolean; forbidPw: boolean }
+export type UserPageData = {
+  audit?: boolean
+  id: number; name: string; email: string; org: { id: number; name: string } | null; status: string; avatar: string | null
+  created: string; updated: string; groups: { title: string; fields: FieldInfo[] }[]; account: UserAccountInfo | null
+  tickets: { id: number; number: string; subject: string; status: string; state: string; department: string; created: string; updated: string }[]
+  notes: { id: number; poster: string; body: string; when: string }[]
+  can: { create: boolean; edit: boolean; manage: boolean; delete: boolean; registration: boolean; note: boolean }
+  csrf: string
+}
+export const fetchUser = (id: number) => get<UserPageData>({ r: 'user', id })
+export const saveUser = (csrf: string, id: number, values: Record<string, unknown>) => send<UserPageData>('userset', csrf, { id, values })
+export type AccountOp = { op: 'register' | 'reset' | 'activation' } | { op: 'update'; username: string; password: string; locked: boolean; pwreset: boolean; forbidPw: boolean }
+export const userAccount = (csrf: string, id: number, o: AccountOp) => send<UserPageData>('useraccount', csrf, { id, ...o })
+export const setUserOrg = (csrf: string, id: number, orgId: number) => send<UserPageData>('userorg', csrf, { id, orgId })
+export const addUserNote = (csrf: string, id: number, note: string) => send<UserPageData>('usernote', csrf, { id, note })
+
+/* ---- organizations ---- */
+export type OrgRow = { id: number; name: string; users: number; created: string; updated: string }
+export type OrgPerms = { create: boolean; edit: boolean; delete: boolean; addUser: boolean }
+export type OrgList = { rows: OrgRow[]; total: number; page: number; pageSize: number; sort: string; dir: 'asc' | 'desc'; can: OrgPerms; csrf: string }
+export const fetchOrgList = (p: { q?: string; page?: number; sort?: string; dir?: string }) =>
+  get<OrgList>({ r: 'orglist', q: p.q, p: p.page, sort: p.sort, dir: p.dir })
+export const fetchOrgForm = () => get<{ groups: { title: string; fields: FieldInfo[] }[] }>({ r: 'orgnew' })
+export const addOrg = (csrf: string, values: Record<string, unknown>) => send<{ ok: boolean; id: number }>('orgadd', csrf, { values })
+export const deleteOrgs = (csrf: string, ids: number[]) => send<{ ok: boolean; done: number; failed: number }>('orgact', csrf, { action: 'delete', ids })
+export type OrgPageData = {
+  id: number; name: string; manager: string; managerKey: string; domain: string
+  collabAll: boolean; collabPrimary: boolean; assignManager: boolean; sharing: '' | 'sharing-primary' | 'sharing-all'
+  created: string; updated: string; groups: { title: string; fields: FieldInfo[] }[]
+  members: { id: number; name: string; email: string; primary: boolean }[]
+  tickets: { id: number; number: string; subject: string; status: string; department: string; created: string; updated: string; user: string }[]
+  notes: { id: number; poster: string; body: string; when: string }[]
+  agents: { key: string; name: string }[]; teams: { key: string; name: string }[]
+  can: OrgPerms; csrf: string
+}
+export const fetchOrg = (id: number) => get<OrgPageData>({ r: 'org', id })
+export type OrgSettings = { values: Record<string, unknown>; domain: string; manager: string; collabAll: boolean; collabPrimary: boolean; assignManager: boolean; sharing: string; contacts: number[] }
+export const saveOrg = (csrf: string, id: number, s: OrgSettings) => send<OrgPageData>('orgset', csrf, { id, ...s })
+export const orgUsers = (csrf: string, id: number, o: { op: 'add'; userId: number } | { op: 'remove'; userIds: number[] }) => send<OrgPageData>('orgusers', csrf, { id, ...o })
+export const addOrgNote = (csrf: string, id: number, note: string) => send<OrgPageData>('orgnote', csrf, { id, note })
+
+export const saveSearch = (csrf: string, name: string, adv: Adv) => send<{ ok: boolean; id: number }>('savesearch', csrf, { name, adv })
+export const deleteSearch = (csrf: string, id: number) => send<{ ok: boolean }>('delsearch', csrf, { id })
+
+/* ---- the task list ---- */
+export type TaskRow = {
+  id: number; number: string; title: string; open: boolean; overdue: boolean; department: string; assignee: string | null
+  ticket: { id: number; number: string } | null; created: string; updated: string; due: string | null; closed: string | null
+}
+export type TaskList = {
+  rows: TaskRow[]; total: number; page: number; pageSize: number; queue: string; q: string; sort: string; dir: 'asc' | 'desc'
+  stats: { open: number; assigned: number; overdue: number; closed: number }; can: { delete: boolean; assign: boolean; transfer: boolean; create: boolean }; csrf: string
+}
+export const fetchTaskList = (p: { queue?: string; q?: string; page?: number; sort?: string; dir?: string }) =>
+  get<TaskList>({ r: 'tasklist', queue: p.queue, q: p.q, p: p.page, sort: p.sort, dir: p.dir })
+export const taskListExportUrl = (queue: string, q: string, sort: string, dir: string) =>
+  `${API}?` + new URLSearchParams({ r: 'tasklist', export: '1', queue, sort, dir, ...(q ? { q } : {}) }).toString()
+export const actTaskBulk = (csrf: string, p: { action: 'assign' | 'delete' | 'transfer'; ids: number[]; assignee?: string; deptId?: number }) =>
+  send<{ ok: boolean; done: number; failed: number }>('taskbulk', csrf, p)
+
+/* ---- knowledge base ---- */
+export type KbCategory = { id: number; name: string; fullName: string; type: string; public: number; faqs: number; updated: string; parent: number; description?: string; children?: KbCategory[] }
+export type KbFaqRow = { id: number; question: string; visibility: string; published: boolean; attachments: boolean; category: { id: number; name: string } | null }
+export type KbData = {
+  mode: 'home' | 'category' | 'search'; can: { manage: boolean }; csrf: string
+  filters: { total: number; categories: { id: number; name: string; count: number }[]; topics: { id: number; name: string; count: number }[] }
+  categories?: KbCategory[]; category?: KbCategory; faqs?: KbFaqRow[]
+}
+export const fetchKb = (p: { cid?: number; q?: string; topic?: number }) => get<KbData>({ r: 'kb', cid: p.cid, q: p.q, topic: p.topic })
+export type FaqPage = {
+  id: number; question: string; html: string; category: { id: number; name: string; public: boolean } | null; visibility: string; ispublished: number; published: boolean
+  updated: string; attachments: { id: number; fileId: number; name: string; size: number; url: string }[]; topics: { id: number; name: string }[]; can: { manage: boolean }; csrf: string
+}
+export const fetchFaq = (id: number) => get<FaqPage>({ r: 'faq', id })
+export const faqPrintUrl = (id: number) => `${API}?r=faqprint&id=${id}`
+export type Langs = { primary: string; others: { code: string; name: string }[] }
+export type FileKeep = { fileId: number; name: string; size: number }
+export type FaqForm = {
+  categories: { id: number; name: string }[]; topics: { id: number; name: string }[]; langs: Langs
+  values: { trans: Record<string, { question: string; answer: string }>; id: number; question: string; answer: string; notes: string; category_id: number; ispublished: number; topics: number[]; files: FileKeep[] } | null
+}
+export const fetchFaqForm = (id?: number) => get<FaqForm>({ r: 'faqform', id })
+// a form with files: the fields travel as one JSON string, the files as files[]
+async function sendForm<T>(route: string, csrf: string, payload: unknown, files: File[]): Promise<T> {
+  const form = new FormData()
+  form.set('payload', JSON.stringify(payload))
+  files.forEach((f) => form.append('files[]', f))
+  const res = await fetch(`${API}?r=${route}`, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json', 'X-CSRFToken': csrf }, body: form })
+  if (res.status === 401) throw new AuthError('Session expired')
+  const body = (await res.json().catch(() => null)) as (T & { message?: string }) | null
+  if (!res.ok || !body) throw new Error(body?.message || t('Request failed (%s)', res.status))
+  return body
+}
+export const saveFaq = (csrf: string, p: { id?: number; question: string; answer: string; notes: string; category_id: number; ispublished: number; topics: number[]; keep: number[]; trans: Record<string, { question: string; answer: string }> }, files: File[]) =>
+  sendForm<{ ok: boolean; id: number }>('faqsave', csrf, p, files)
+export const faqAct = (csrf: string, id: number, action: 'publish' | 'unpublish' | 'delete') =>
+  send<{ ok: boolean; deleted?: boolean; category?: number; faq?: FaqPage }>('faqact', csrf, { id, action })
+export type CatRow = KbCategory
+export const fetchCats = (p: { sort?: string; dir?: string }) => get<{ rows: CatRow[]; sort: string; dir: 'asc' | 'desc'; csrf: string }>({ r: 'catlist', sort: p.sort, dir: p.dir })
+export type CatForm = { parents: { id: number; name: string }[]; langs: Langs; values: { trans: Record<string, { name: string; description: string }>; id: number; name: string; ispublic: number; pid: number; description: string; notes: string } | null }
+export const fetchCat = (id?: number) => get<CatForm>({ r: 'cat', id })
+export const saveCat = (csrf: string, p: { id?: number; name: string; ispublic: number; pid: number; description: string; notes: string; trans: Record<string, { name: string; description: string }> }) => send<{ ok: boolean; id: number }>('catsave', csrf, p)
+export const catAct = (csrf: string, action: 'public' | 'private' | 'delete', ids: number[]) => send<{ ok: boolean; done: number; failed: number }>('catact', csrf, { action, ids })
+export type CannedRow = { id: number; title: string; enabled: boolean; department: string; files: number; updated: string }
+export const fetchCannedList = (p: { sort?: string; dir?: string }) => get<{ rows: CannedRow[]; sort: string; dir: 'asc' | 'desc'; csrf: string }>({ r: 'cannedlist', sort: p.sort, dir: p.dir })
+export type CannedForm = { depts: { id: number; name: string }[]; values: { id: number; title: string; response: string; notes: string; isenabled: number; dept_id: number; files: FileKeep[] } | null }
+export const fetchCannedForm = (id?: number) => get<CannedForm>({ r: 'cannedget', id })
+export const saveCanned = (csrf: string, p: { id?: number; title: string; response: string; notes: string; isenabled: number; dept_id: number; keep: number[] }, files: File[]) =>
+  sendForm<{ ok: boolean; id: number }>('cannedsave', csrf, p, files)
+export const cannedAct = (csrf: string, action: 'enable' | 'disable' | 'delete', ids: number[]) => send<{ ok: boolean; done: number; failed: number }>('cannedact', csrf, { action, ids })
+
+/* ---- dashboard ---- */
+export type DashMetrics = { created: number; closed: number; sla_total: number; sla: number | null; resp: number | null; reopen: number | null }
+export type Dash = {
+  start: string; period: string; periods: { value: string; label: string }[]; range: number; span: string
+  kpis: { key: string; label: string; total: number; last: number; values: number[] }[]
+  groups: { key: string; label: string; columns: string[]; rows: string[][] }[]
+  plot: { times: number[]; series: Record<string, number[]> }
+  cur: DashMetrics; prev: DashMetrics
+  statuses: { name: string; state: string; n: number }[]
+  weekday: [string, number][]
+  sources: { name: string; n: number }[]
+  agents: { name: string; open: number; closed: number; replies: number; resp: number | null }[]
+}
+export const fetchDashboard = (p: { start?: string; period?: string; range?: number }) => get<Dash>({ r: 'dashboard', start: p.start || undefined, period: p.period, range: p.range })
+export const dashExportUrl = (group: string, start: string, period: string) => `${API}?r=dashexport&group=${encodeURIComponent(group)}&start=${encodeURIComponent(start)}&period=${encodeURIComponent(period)}`
+
+/* ---- agent directory and my profile ---- */
+export type DirRow = { id: number; name: string; dept: string; email: string; phone: string; ext: string; mobile: string }
+export type DirPage = { rows: DirRow[]; total: number; page: number; pageSize: number; q: string; did: number; sort: string; dir: 'asc' | 'desc'; depts: { id: number; name: string }[] }
+export const fetchDirectory = (p: { q?: string; did?: number; sort?: string; dir?: string; page?: number }) => get<DirPage>({ r: 'directory', q: p.q || undefined, did: p.did || undefined, sort: p.sort, dir: p.dir, p: p.page })
+export type ProfileValues = {
+  id: number; firstname: string; lastname: string; email: string; phone: string; phone_ext: string; mobile: string; username: string; backend: string; passwd: boolean
+  onvacation: boolean; signature: string; avatar: string; avatarChangeable: boolean; max_page_size: number; auto_refresh_rate: number; default_from_name: string
+  default_ticket_queue_id: number; thread_view_order: string; default_signature_type: string; default_paper_size: string; reply_redirect: string; img_att_view: string
+  editor_spacing: string; timezone: string; datetime_format: string; lang: string; locale: string
+}
+export type Profile = {
+  values: ProfileValues; queues: { id: number; name: string }[]; langs: { code: string; name: string }[]; locales: { code: string; name: string }[]
+  papers: { value: string; label: string }[]; zones: { value: string; label: string }[]; systemPageSize: number; hideStaffName: boolean; forcePasswd: boolean; notice: string; csrf: string
+}
+export const fetchProfile = () => get<Profile>({ r: 'profile' })
+export const saveProfile = (csrf: string, p: Partial<ProfileValues> & { avatar_code?: string }) => send<{ ok: boolean; values: ProfileValues }>('profilesave', csrf, p)
+export const changePassword = (csrf: string, p: { current: string; passwd1: string; passwd2: string }) => send<{ ok: boolean }>('profilepasswd', csrf, p)
+export const changeAvatar = (csrf: string) => send<{ ok: boolean; code: string; avatar: string }>('profileavatar', csrf, {})
+
+/* ---- issues and system status ---- */
+export type IssueOpt = { value: string; label: string }
+export type IssueRow = { id: number; title: string; severity: string; severityLabel: string; stage: string; stageLabel: string; services: { id: number; name: string }[]; updated: string }
+export type IssueList = {
+  overall: 'operational' | 'degraded' | 'outage'; rows: IssueRow[]; services: { id: number; name: string }[]; admin: boolean; severities: IssueOpt[]; stages: IssueOpt[]; csrf: string
+  public?: boolean; subscribers?: { confirmed: number; pending: number; addresses: number }; lastMail?: { ok: boolean; time: string; error: string } | null
+}
+export const fetchIssues = () => get<IssueList>({ r: 'issues' })
+export type IssueUpdate = { id: number; staff: string; created: string; stage: string | null; stageLabel: string; public: boolean; body: string; canTouch: boolean }
+export type IssueDetail = { issue: IssueRow & { description: string; created: string; by: string; resolved: string }; updates: IssueUpdate[]; admin: boolean; csrf: string }
+export const fetchIssue = (id: number) => get<IssueDetail>({ r: 'issue', id })
+export const saveIssue = (csrf: string, p: { id?: number; title: string; description?: string; severity: string; services: number[] }) => send<{ ok: boolean; id: number }>('issuesave', csrf, p)
+export const postIssueUpdate = (csrf: string, p: { id: number; body: string; stage: string; is_public: boolean }) => send<{ ok: boolean }>('issueupdate', csrf, p)
+export const editIssueUpdate = (csrf: string, p: { uid: number; body: string; is_public: boolean }) => send<{ ok: boolean }>('issueupdateedit', csrf, p)
+export const deleteIssueUpdate = (csrf: string, uid: number) => send<{ ok: boolean }>('issueupdatedel', csrf, { uid })
+export const deleteIssue = (csrf: string, id: number) => send<{ ok: boolean }>('issuedelete', csrf, { id })
+export const setIssueVisibility = (csrf: string, pub: boolean) => send<{ ok: boolean; public: boolean }>('issuevis', csrf, { public: pub })
+export const issueMailTest = (csrf: string) => send<{ ok: boolean; message: string }>('issuenotifytest', csrf, {})
+export type SvcRow = {
+  id: number; name: string; description: string; state: string; stateLabel: string
+  check: { type: string; target: string; expect: string; auto: boolean; ok: boolean | null; msg: string; last: string; autoDown: boolean; beatUrl: string }
+}
+export type SvcList = { rows: SvcRow[]; admin: boolean; states: IssueOpt[]; checkTypes: IssueOpt[]; csrf: string }
+export const fetchIssueServices = () => get<SvcList>({ r: 'issueservices' })
+export const issueServiceAct = (csrf: string, p: Record<string, unknown>) => send<{ ok: boolean }>('issueservice', csrf, p)
+
+/* ---- admin panel: agents, teams, roles, departments ---- */
+export const adminGet = <T,>(r: string, params: Record<string, string | number | undefined> = {}) => get<T>({ r, ...params })
+export const adminSendForm = <T = { ok: boolean; message?: string }>(r: string, csrf: string, payload: unknown, files: File[]) => sendForm<T>(r, csrf, payload, files)
+export const adminSend = <T = { ok: boolean; id?: number; message?: string; warn?: string }>(r: string, csrf: string, payload: unknown) => send<T>(r, csrf, payload)

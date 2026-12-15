@@ -15,7 +15,7 @@ class FilterApiController extends ApiController {
 
     function getList($format='json') {
         try {
-            if (!($key = $this->requireApiKey()))
+            if (!($key = $this->requireScope('manage')))
                 return $this->exerr(401, 'API key not authorized');
 
             $filters = Filter::objects()->order_by('execorder')->all();
@@ -52,7 +52,7 @@ class FilterApiController extends ApiController {
 
     function delete($args) {
         try {
-            if (!($key = $this->requireApiKey()))
+            if (!($key = $this->requireScope('manage')))
                 return $this->exerr(401, 'API key not authorized');
 
             $id = $this->getResourceId();
@@ -74,7 +74,7 @@ class FilterApiController extends ApiController {
 
     function create($format='json') {
         try {
-            if (!($key = $this->requireApiKey()))
+            if (!($key = $this->requireScope('manage')))
                 return $this->exerr(401, 'API key not authorized');
 
             $data = $this->getRequest('json');
@@ -148,7 +148,7 @@ class FilterApiController extends ApiController {
             if (!$id) throw new Exception("ID is missing or zero.");
 
             // 2. Auth Check
-            $key = $this->requireApiKey();
+            $key = $this->requireScope('manage');
             if (!$key) throw new Exception("API Key Missing or Invalid");
 
             // 3. Look up the Filter
@@ -246,7 +246,7 @@ class FilterApiController extends ApiController {
      * Returns a list of all possible "what" criteria for rules.
      */
     function getFields() {
-        if (!($key = $this->requireApiKey()))
+        if (!($key = $this->requireScope('manage')))
             return $this->exerr(401, 'API key not authorized');
 
         // FIX: Use the correct method 'getSupportedMatches'

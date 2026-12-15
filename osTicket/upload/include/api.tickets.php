@@ -153,8 +153,12 @@ class TicketApiController extends ApiController {
 
         // An API key can create a ticket, but cannot authorize posting a
         // staff canned reply or reuse an existing server-side file ID.
-        if (!strcasecmp($source, 'API'))
+        if (!strcasecmp($source, 'API')) {
             unset($data['cannedResponseId'], $data['files']);
+            // a key may be limited to some help topics or departments
+            if (($key = $this->getKey()) && ($why = $key->restrictionError($data)))
+                return $this->exerr(403, $why);
+        }
 
         // Create the ticket with the data (attempt to anyway)
         $errors = array();
@@ -327,7 +331,7 @@ class TicketReplyApiController extends ApiController {
     }
 
     function getTopics($format='json') {
-        $this->requireApiKey();
+        $this->requireScope('meta');
         
         // In osTicket ost_help_topic:
         // 'ispublic' is the column name (1 = visible, 0 = disabled/internal)
@@ -352,7 +356,7 @@ class TicketReplyApiController extends ApiController {
     }
 
     function getTeams($format='json') {
-        $this->requireApiKey();
+        $this->requireScope('meta');
         
         // Fetch all teams from the ost_team table
         // We order by 'name' for a clean list
@@ -379,7 +383,7 @@ class TicketReplyApiController extends ApiController {
     }
 
     function getDepartments($format='json') {
-        $this->requireApiKey();
+        $this->requireScope('meta');
         
         // Use the ORM to get all objects
         $depts = Dept::objects()->order_by('name');
@@ -431,7 +435,7 @@ class TicketReplyApiController extends ApiController {
     }
 
     function reply($id, $format='json') {
-        $this->requireApiKey();
+        $this->requireScope('reply');
 
         if (!$id)
             $this->exerr(404, __('Ticket ID required'));
@@ -685,7 +689,7 @@ class TicketReplyApiController extends ApiController {
     }
 
     function get($id, $format) {
-        $this->requireApiKey();
+        $this->requireScope('read');
 
         $ticket = null;
         if (!$id)
@@ -726,7 +730,7 @@ class TicketReplyApiController extends ApiController {
     }
 
     function downloadAttachment($id, $file_id) {
-        $this->requireApiKey();
+        $this->requireScope('read');
 
         // Webhook download_url carries the ticket id, but a ticket number can be the same
         // digits (sequential numbering), so try both instead of the first match
@@ -751,7 +755,7 @@ class TicketReplyApiController extends ApiController {
     }
 
     function getList($format) {
-        $this->requireApiKey();
+        $this->requireScope('read');
 
         // Get query parameters for date range
         $startDate = $_GET['start_date'] ?? null;
@@ -857,7 +861,7 @@ class TicketAssignApiController extends TicketReplyApiController {
     // Change the assigned agent, e.g. hand over a ticket auto-claimed by an API user.
     // staffId 0/null releases the agent assignment (team assignment is kept).
     function assign($id, $format='json') {
-        $this->requireApiKey();
+        $this->requireScope('assign');
 
         $ticket = Ticket::lookupByNumber($id) ?: Ticket::lookup($id);
         if (!$ticket)

@@ -2,148 +2,43 @@
 /*********************************************************************
     login.php
 
-    Handles staff authentication/logins
-
-    Peter Rotich <peter@osticket.com>
-    Copyright (c)  2006-2013 osTicket
-    http://www.osticket.com
-
-    Released under the GNU General Public License WITHOUT ANY WARRANTY.
-    See LICENSE.TXT for details.
-
-    vim: expandtab sw=4 ts=4 sts=4:
+    The sign-in screen is a React page (scp/app); the classic page was
+    removed. Old links and bookmarks land here and are sent on. Single
+    sign-on backends and the "?do=ext" links still start here, because
+    they have to run before anything is drawn. The password itself is
+    checked by signin-api.php.
 **********************************************************************/
 require_once('../main.inc.php');
-if(!defined('INCLUDE_DIR')) die('Fatal Error. Kwaheri!');
+if (!defined('INCLUDE_DIR')) die('Fatal Error. Kwaheri!');
 
-// Bootstrap gettext translations. Since no one is yet logged in, use the
-// system or browser default
 TextDomain::configureForUser();
-
 require_once(INCLUDE_DIR.'class.staff.php');
 require_once(INCLUDE_DIR.'class.csrf.php');
 
-$content = Page::lookupByType('banner-staff');
 $thisstaff = StaffAuthenticationBackend::getUser();
 $dest = $_SESSION['_staff']['auth']['dest'] ?? null;
-$msg = $_SESSION['_staff']['auth']['msg'] ?? null;
-// Clear auth messages from session
-unset($_SESSION['_staff']['auth']['dest']);
-unset($_SESSION['_staff']['auth']['msg']);
-$msg = $msg ?: ($content ? $content->getLocalName() : __('Authentication Required'));
-$dest=($dest && (!strstr($dest,'login.php') && !strstr($dest,'ajax.php')))?$dest:'index.php';
-$show_reset = false;
-if ($_POST) {
-    $json = isset($_POST['ajax']) && $_POST['ajax'];
-    $respond = function($code, $message) use ($json, $ost) {
-        if ($json) {
-            $payload = is_array($message) ? $message
-                : array('message' => $message);
-            $payload['status'] = (int) $code;
-            Http::response(200, JSONDataEncoder::encode($payload),
-                'application/json');
-        }
-        else {
-            // Extract the `message` portion only
-            if (is_array($message))
-                $message = $message['message'];
-            Http::response($code, $message);
-        }
-    };
-    $redirect = function($url) use ($json) {
-        // Write session before redirect to ensure data is saved
-        session_write_close();
-        if ($json)
-            Http::response(200, JsonDataEncoder::encode(array(
-                'status' => 302, 'redirect' => $url)), 'application/json');
-        else
-            Http::redirect($url);
-    };
+$dest = ($dest && (!strstr($dest, 'login.php') && !strstr($dest, 'ajax.php') && !strstr($dest, 'app-api.php')
+    && !preg_match('~^[a-z][a-z0-9+.-]*:|^//~i', $dest))) ? ltrim($dest, '/') : 'index.php';
+// the session keeps the request path without the leading slash ("scp/tickets.php")
+$site = ltrim(ROOT_PATH, '/') . 'scp/';
+$dest = strpos($dest, $site) === 0 ? '/' . $dest : ROOT_PATH . 'scp/' . $dest;
+$errors = array();
 
-    // Check the CSRF token, and ensure that future requests will have to
-    // use a different CSRF token. This will help ward off both parallel and
-    // serial brute force attacks, because new tokens will have to be
-    // requested for each attempt.
-    if (!$ost->checkCSRFToken()) {
-        $_SESSION['_staff']['auth']['msg'] = __('Valid CSRF Token Required');
-        $redirect($_SERVER['REQUEST_URI']);
-    }
-
+if (isset($_GET['do']) && $_GET['do'] == 'ext') {
+    // an external backend (for example single sign-on) starts here
+    if (($bk = StaffAuthenticationBackend::getBackend($_GET['bk'] ?? '')))
+        $bk->triggerAuth();
 }
-if ($_POST && isset($_POST['userid'])) {
-    // Lookup support backends for this staff
-    $username = trim($_POST['userid']);
-    // Optional bot check (e.g. Cloudflare Turnstile plugin) before any
-    // password is tried
-    $challenge = array('scope' => 'agent', 'error' => null);
-    Signal::send('login.challenge.verify', null, $challenge);
-    if (!$challenge['error']
-        && Validator::is_userid($username, $errors['err'], false)
-        && ($user = StaffAuthenticationBackend::process($username,
-            substr($_POST['passwd'], 0, 128), $errors))) {
-        $redirect($user->isValid() ? $dest : 'login.php');
-    }
-
-    $msg = $challenge['error'] ?: $errors['err'] ?: __('Invalid login');
-    $show_reset = !$challenge['error'];
-
-    if ($json) {
-        $respond(401, ['message' => $msg, 'show_reset' => $show_reset]);
-    }
-    else {
-        // Rotate the CSRF token (original cannot be reused)
-        $ost->getCSRF()->rotate();
-    }
-}
-elseif ($_POST
-        && !strcmp($_POST['do'], '2fa')
-        && $thisstaff
-        && $thisstaff->is2FAPending()
-        && ($auth=$thisstaff->get2FABackend())) {
-
-    try {
-        $form = $auth->getInputForm($_POST);
-        if ($form->isValid() && $auth->validate($form, $thisstaff))
-            $redirect($dest);
-    } catch (ExpiredOTP $ex) {
-        // Expired or too many attempts
-        $thisstaff->logOut();
-        $redirect('login.php');
-    }
-
-    $msg = __('Invalid Code');
-    if ($json) {
-        $respond(401, ['message' => $msg]);
-    }
-    else {
-        // Rotate the CSRF token (original cannot be reused)
-        $ost->getCSRF()->rotate();
-    }
-}
-elseif (isset($_GET['do'])) {
-    switch ($_GET['do']) {
-    case 'ext':
-        // Lookup external backend
-        if ($bk = StaffAuthenticationBackend::getBackend($_GET['bk']))
-            $bk->triggerAuth();
-    }
-    Http::redirect('login.php');
-}
-// Consider single sign-on authentication backends
 elseif (!$thisstaff || !($thisstaff->getId() || $thisstaff->isValid())) {
+    // single sign-on backends may sign the agent in without a form
     if (($user = StaffAuthenticationBackend::processSignOn($errors, false))
             && ($user instanceof StaffSession)) {
         session_write_close();
         Http::redirect($dest);
-    } else if (isset($_SESSION['_staff']['auth']['msg'])) {
-        $msg = $_SESSION['_staff']['auth']['msg'];
     }
 }
-elseif ($thisstaff && $thisstaff->isValid()) {
+elseif ($thisstaff->isValid()) {
     session_write_close();
     Http::redirect($dest);
 }
-
-define("OSTSCPINC",TRUE); //Make includes happy!
-include_once(INCLUDE_DIR.'staff/login.tpl.php');
-?>
+Http::redirect(ROOT_PATH.'scp/app/#/login');

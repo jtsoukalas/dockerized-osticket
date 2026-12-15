@@ -17,6 +17,25 @@ include_once INCLUDE_DIR.'class.controller.php';
 
 class API {
 
+    // the full key of the one just created or rotated; it exists only for that request
+    static $lastSecret = null;
+
+    static function hashKey($key) {
+        return 'sha256:'.hash('sha256', (string) $key);
+    }
+
+    static function newSecret() {
+        return strtoupper(Misc::randCode(48, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'));
+    }
+
+    // what a key may do besides the three switches that osTicket has always had
+    static $extraScopes = array(
+        'read'   => 'Read tickets',
+        'assign' => 'Assign tickets',
+        'meta'   => 'Read help topics, departments, teams and lists',
+        'manage' => 'Manage filters and list items',
+    );
+
     var $id;
 
     var $ht;
@@ -26,7 +45,46 @@ class API {
         $this->load($id);
     }
 
+    /** The columns this fork adds to the key table (cheap check, once per request) */
+    static function ensureSchema() {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+        $have = array();
+        if (($r = db_query('SHOW COLUMNS FROM '.API_KEY_TABLE, false)))
+            while ($c = db_fetch_row($r)) $have[$c[0]] = true;
+        $add = array(
+            'expires'   => 'datetime NULL DEFAULT NULL',
+            'last_used' => 'datetime NULL DEFAULT NULL',
+            'last_ip'   => 'varchar(64) NULL DEFAULT NULL',
+            'uses'      => 'int unsigned NOT NULL DEFAULT 0',
+            'extra_ips' => 'text NULL',
+            'dept_ids'  => 'varchar(255) NULL DEFAULT NULL',
+            'topic_ids' => 'varchar(255) NULL DEFAULT NULL',
+            'scopes'    => 'varchar(255) NULL DEFAULT NULL',
+            'rate_limit' => 'int unsigned NULL DEFAULT NULL',
+            'win_start' => 'int unsigned NOT NULL DEFAULT 0',
+            'win_count' => 'int unsigned NOT NULL DEFAULT 0',
+            'key_prefix' => 'varchar(12) NULL DEFAULT NULL',
+            'old_key'   => 'varchar(255) NULL DEFAULT NULL',
+            'old_until' => 'datetime NULL DEFAULT NULL',
+        );
+        foreach ($add as $col => $def) {
+            if ($have && !isset($have[$col])) {
+                db_query('ALTER TABLE '.API_KEY_TABLE.' ADD `'.$col.'` '.$def, false);
+                // keys that already exist keep every action they could use before; tighten them in the key's page
+                if ($col == 'scopes')
+                    db_query('UPDATE '.API_KEY_TABLE." SET scopes='".implode(',', array_keys(self::$extraScopes))."'", false);
+            }
+        }
+        // keys are kept only as a hash: whatever is still stored as it was typed is turned into one, once
+        if ($have && ($r = db_query('SELECT id, apikey FROM '.API_KEY_TABLE." WHERE apikey NOT LIKE 'sha256:%'", false)))
+            while ($row = db_fetch_row($r))
+                db_query('UPDATE '.API_KEY_TABLE.' SET apikey='.db_input(self::hashKey($row[1])).', key_prefix='.db_input(substr($row[1], 0, 8)).' WHERE id='.(int) $row[0], false);
+    }
+
     function load($id=0) {
+        self::ensureSchema();
 
         if(!$id && !($id=$this->getId()))
             return false;
@@ -49,8 +107,27 @@ class API {
         return $this->id;
     }
 
-    function getKey() {
-        return $this->ht['apikey'];
+    /** The start of the key, to tell keys apart; the key itself is not stored */
+    function getKeyPrefix() {
+        return (string) $this->ht['key_prefix'];
+    }
+
+    /** When the key that was replaced stops working, if it still does */
+    function getOldKeyUntil() {
+        return ($this->ht['old_key'] && $this->ht['old_until'] && strtotime($this->ht['old_until']) > time()) ? $this->ht['old_until'] : null;
+    }
+
+    /** A new key in place of the old; the old one keeps working for the given seconds. Returns the new key, once. */
+    function rotate($grace = 0) {
+        self::ensureSchema();
+        $secret = self::newSecret();
+        $keep = $grace > 0 ? 'old_key=apikey, old_until=DATE_ADD(NOW(), INTERVAL '.(int) $grace.' SECOND)' : 'old_key=NULL, old_until=NULL';
+        // the old values are read by the same statement, before apikey is replaced
+        $sql = 'UPDATE '.API_KEY_TABLE.' SET '.$keep.', apikey='.db_input(self::hashKey($secret)).', key_prefix='.db_input(substr($secret, 0, 8)).', updated=NOW() WHERE id='.db_input($this->getId());
+        if (!db_query($sql) || !db_affected_rows())
+            return false;
+        $this->reload();
+        return $secret;
     }
 
     function getIPAddr() {
@@ -81,6 +158,127 @@ class API {
         return ($this->ht['can_exec_cron']);
     }
 
+    function getScopes() {
+        return array_values(array_filter(array_map('trim', explode(',', (string) $this->ht['scopes']))));
+    }
+
+    /** May the key do this: create, reply, cron or one of the extra scopes */
+    function hasScope($scope) {
+        switch ($scope) {
+        case 'create': return (bool) $this->canCreateTickets();
+        case 'reply':  return (bool) $this->canReplyTickets();
+        case 'cron':   return (bool) $this->canExecuteCron();
+        }
+        return in_array($scope, $this->getScopes(), true);
+    }
+
+    /** Requests allowed per minute; 0 means no limit */
+    function getRateLimit() {
+        return (int) $this->ht['rate_limit'];
+    }
+
+    /** Count this request; the seconds to wait when the key is over its limit for the minute, else 0 */
+    function rateWait() {
+        if (!($limit = $this->getRateLimit()))
+            return 0;
+        $minute = (int) floor(time() / 60);
+        db_query('UPDATE '.API_KEY_TABLE.' SET win_count=IF(win_start='.$minute.', win_count+1, 1), win_start='.$minute
+            .' WHERE id='.db_input($this->getId()), false);
+        $res = db_query('SELECT win_count FROM '.API_KEY_TABLE.' WHERE id='.db_input($this->getId()), false);
+        $row = $res ? db_fetch_row($res) : null;
+        return ($row && (int) $row[0] > $limit) ? max(1, ($minute + 1) * 60 - time()) : 0;
+    }
+
+    function getExpires() {
+        return $this->ht['expires'] ?: null;
+    }
+
+    function isExpired() {
+        return ($e = $this->getExpires()) && strtotime($e) < time();
+    }
+
+    /** More addresses or ranges (one per line) that may use the key besides the main address */
+    function getExtraIPs() {
+        return array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', (string) $this->ht['extra_ips']))));
+    }
+
+    function getDeptIds() {
+        return self::ids($this->ht['dept_ids']);
+    }
+
+    function getTopicIds() {
+        return self::ids($this->ht['topic_ids']);
+    }
+
+    static function ids($csv) {
+        return array_values(array_filter(array_map('intval', explode(',', (string) $csv))));
+    }
+
+    /** Is the address one the key accepts: the main one, 0.0.0.0 for any, or an extra address or range */
+    function allowsIP($remote) {
+        $main = $this->getIPAddr();
+        if (!$main || $main === '0.0.0.0' || self::ipMatches($main, $remote))
+            return true;
+        foreach ($this->getExtraIPs() as $rule)
+            if (self::ipMatches($rule, $remote))
+                return true;
+        return false;
+    }
+
+    /** An address or a range such as 10.0.0.0/24 or 2001:db8::/32 against an address */
+    static function ipMatches($rule, $ip) {
+        if (strpos($rule, '/') === false)
+            return strcasecmp($rule, $ip) === 0 || (($a = @inet_pton($rule)) !== false && $a === @inet_pton($ip));
+        list($net, $bits) = explode('/', $rule, 2);
+        $a = @inet_pton($net); $b = @inet_pton($ip);
+        if ($a === false || $b === false || strlen($a) !== strlen($b) || !ctype_digit($bits))
+            return false;
+        $bits = (int) $bits;
+        if ($bits > strlen($a) * 8)
+            return false;
+        $full = intdiv($bits, 8);
+        if ($full && substr($a, 0, $full) !== substr($b, 0, $full))
+            return false;
+        $rest = $bits % 8;
+        if (!$rest)
+            return true;
+        $mask = (0xFF << (8 - $rest)) & 0xFF;
+        return (ord($a[$full]) & $mask) === (ord($b[$full]) & $mask);
+    }
+
+    static function validRule($rule) {
+        if (strpos($rule, '/') === false)
+            return Validator::is_ip($rule);
+        list($net, $bits) = explode('/', $rule, 2);
+        $a = @inet_pton($net);
+        return $a !== false && ctype_digit($bits) && (int) $bits <= strlen($a) * 8;
+    }
+
+    /** Whether a ticket request stays inside what the key may create; the reason if not */
+    function restrictionError($data) {
+        global $cfg;
+        $topics = $this->getTopicIds();
+        $depts = $this->getDeptIds();
+        $topicId = isset($data['topicId']) && is_numeric($data['topicId']) ? (int) $data['topicId'] : 0;
+        if ($topics && !in_array($topicId, $topics))
+            return __('This API key may not create tickets for that help topic');
+        if ($depts) {
+            $deptId = isset($data['deptId']) && is_numeric($data['deptId']) ? (int) $data['deptId'] : 0;
+            if (!$deptId && $topicId && ($T = Topic::lookup($topicId)))
+                $deptId = (int) $T->getDeptId();
+            if (!$deptId && $cfg)
+                $deptId = (int) $cfg->getDefaultDeptId();
+            if (!in_array($deptId, $depts))
+                return __('This API key may not create tickets for that department');
+        }
+        return null;
+    }
+
+    /** Note that the key was used: when, from where and how often */
+    function touch($ip) {
+        db_query('UPDATE '.API_KEY_TABLE.' SET last_used=NOW(), last_ip='.db_input(substr((string) $ip, 0, 64)).', uses=uses+1 WHERE id='.db_input($this->getId()), false);
+    }
+
     function update($vars, &$errors) {
 
         if(!API::save($this->getId(), $vars, $errors))
@@ -107,7 +305,9 @@ class API {
 
     static function getIdByKey($key, $ip='') {
 
-        $sql='SELECT id FROM '.API_KEY_TABLE.' WHERE apikey='.db_input($key);
+        self::ensureSchema();
+        $h = db_input(self::hashKey($key));
+        $sql='SELECT id FROM '.API_KEY_TABLE.' WHERE (apikey='.$h.' OR (old_key='.$h.' AND old_until > NOW()))';
         if($ip)
             $sql.=' AND ipaddr='.db_input($ip);
 
@@ -130,9 +330,34 @@ class API {
         if(!$id && (!$vars['ipaddr'] || !Validator::is_ip($vars['ipaddr'])))
             $errors['ipaddr'] = __('Valid IP is required');
 
+        $expires = trim((string) ($vars['expires'] ?? ''));
+        if (preg_match('/^\d{4}-\d\d-\d\d$/', $expires))
+            $expires .= ' 23:59:59'; // a day means the whole day
+        if ($expires !== '' && ($t = strtotime($expires)) === false)
+            $errors['expires'] = __('Invalid date');
+        $extra = array();
+        foreach (preg_split('/[\s,]+/', (string) ($vars['extra_ips'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $rule) {
+            if (!self::validRule($rule))
+                $errors['extra_ips'] = sprintf(__('%s is not a valid address or range'), Format::htmlchars($rule));
+            $extra[] = $rule;
+        }
+        $rate = trim((string) ($vars['rate_limit'] ?? ''));
+        if ($rate !== '' && (!ctype_digit($rate) || (int) $rate > 1000000))
+            $errors['rate_limit'] = __('Enter a valid number');
+        $scopes = implode(',', array_intersect(array_keys(self::$extraScopes), (array) ($vars['scopes'] ?? array())));
+        $depts = implode(',', array_unique(array_map('intval', (array) ($vars['dept_ids'] ?? array()))));
+        $topics = implode(',', array_unique(array_map('intval', (array) ($vars['topic_ids'] ?? array()))));
+
         if($errors) return false;
 
-        $sql='isactive='.db_input($vars['isactive'])
+        self::ensureSchema();
+        $sql='expires='.($expires === '' ? 'NULL' : db_input(date('Y-m-d H:i:s', $t)))
+            .',extra_ips='.($extra ? db_input(implode("\n", $extra)) : 'NULL')
+            .',dept_ids='.($depts === '' ? 'NULL' : db_input($depts))
+            .',topic_ids='.($topics === '' ? 'NULL' : db_input($topics))
+            .',scopes='.db_input($scopes)
+            .',rate_limit='.($rate === '' || (int) $rate === 0 ? 'NULL' : (int) $rate)
+            .',isactive='.db_input($vars['isactive'])
             .',can_create_tickets='.db_input(isset($vars['can_create_tickets']) ? $vars['can_create_tickets'] : 0)
             .',can_reply_tickets='.db_input(isset($vars['can_reply_tickets']) ? $vars['can_reply_tickets'] : 0)
             .',can_exec_cron='.db_input(isset($vars['can_exec_cron']) ? $vars['can_exec_cron'] : 0)
@@ -150,10 +375,13 @@ class API {
             $sql='INSERT INTO '.API_KEY_TABLE.' SET '.$sql
                 .',created=NOW() '
                 .',ipaddr='.db_input($vars['ipaddr'])
-                .',apikey='.db_input(strtoupper(Misc::randCode(48, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')));
+                .',apikey='.db_input(self::hashKey($secret = self::newSecret()))
+                .',key_prefix='.db_input(substr($secret, 0, 8));
 
-            if(db_query($sql) && ($id=db_insert_id()))
+            if(db_query($sql) && ($id=db_insert_id())) {
+                self::$lastSecret = $secret;
                 return $id;
+            }
 
             $errors['err']=sprintf('%s %s',
                 sprintf(__('Unable to add %s.'), __('this API key')),
@@ -207,11 +435,29 @@ class ApiController extends Controller {
         if (!$key->isActive())
             return $this->exerr(401, __('API key not found/active or source IP not authorized'));
 
-        $configuredIp = $key->getIPAddr();
+        if ($key->isExpired())
+            return $this->exerr(401, __('API key has expired'));
+
         $remote = $this->getRemoteAddr();
-        if ($configuredIp && $configuredIp !== '0.0.0.0' && strcasecmp($configuredIp, $remote))
+        if (!$key->allowsIP($remote))
             return $this->exerr(401, __('API key not found/active or source IP not authorized'));
 
+        if (($wait = $key->rateWait())) {
+            if (!headers_sent())
+                header('Retry-After: '.$wait);
+            return $this->exerr(429, sprintf(__('Too many requests for this API key; try again in %d seconds'), $wait));
+        }
+
+        $key->touch($remote);
+        return $key;
+    }
+
+    /** The key, if it may do this; otherwise the request ends with 403 */
+    function requireScope($scope) {
+        if (!($key = $this->requireApiKey()))
+            return null;
+        if (!$key->hasScope($scope))
+            return $this->exerr(403, __('API key not authorized for this action'));
         return $key;
     }
 

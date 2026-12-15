@@ -1741,13 +1741,6 @@ class Task extends TaskModel implements RestrictedAccess, Threadable {
 
         return $stats;
     }
-
-    static function getAgentActions($agent, $options=array()) {
-        if (!$agent)
-            return;
-
-        require STAFFINC_DIR.'templates/tasks-actions.tmpl.php';
-    }
 }
 
 

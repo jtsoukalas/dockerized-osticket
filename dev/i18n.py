@@ -16,17 +16,25 @@ UP = os.path.join(ROOT, 'osTicket', 'upload')
 # Files added or heavily changed by this fork. Add new ones here.
 FILES = """
 include/class.issue.php include/class.dashstats.php include/class.updatecheck.php
-include/client/status.inc.php include/client/header.inc.php
-include/staff/issues.inc.php include/staff/dashboard.inc.php include/staff/profile.inc.php
-include/staff/update-dialog.inc.php include/staff/header.inc.php include/staff/settings-system.inc.php
-include/staff/templates/navigation.tmpl.php include/staff/templates/subnav-icons.php include/staff/templates/thread-entries.tmpl.php include/staff/templates/queue-views-panel.tmpl.php include/staff/templates/queue-tickets.tmpl.php include/staff/templates/sub-navigation.tmpl.php include/staff/templates/queue-sort.tmpl.php
-include/class.nav.php include/class.cron.php include/staff/footer.inc.php include/client/footer.inc.php
-status.php scp/issues.php scp/updates.php scp/dashboard.php include/staff/settings-pages.inc.php include/staff/system.inc.php
+include/client/header.inc.php include/client/footer.inc.php
+client-api.php include/client/shell.inc.php
+include/client/api/kb.php include/client/api/tickets.php include/client/api/account.php include/client/api/status.php
+
+scp/app-settings.php scp/app-queue.php scp/app-upgrade.php scp/app-audit.php scp/app-assets.php
+include/staff/templates/thread-entries.tmpl.php
+include/class.nav.php include/class.cron.php
+include/class.api.php scp/app-api.php status.php scp/issues.php scp/dashboard.php scp/app-system.php
 """.split()
 
 # Texts that come from data and are translated when shown (channel names on the dashboard)
 EXTRA = ['Email', 'PHP curl is not available', 'No response', 'No release has been published yet',
-         'Unexpected answer', 'GitHub answered HTTP %d']
+         'Unexpected answer', 'GitHub answered HTTP %d',
+         # the API key screens (scp/app-manage.php is not scanned as a whole)
+         'More addresses', 'One address or range (such as 10.0.0.0/24) per line; the key also works from these', 'Expires',
+         'Works until the end of this day; leave empty for no end', 'Only these help topics', 'Only these departments',
+         'Tickets from this key may only use the ticked topics; tick none for any', 'Tickets from this key may only go to the ticked departments; tick none for any',
+         'Use', 'Key', 'Limits', 'Notes', 'The address the requests come from; 0.0.0.0 allows any address', 'Only the start of the key is kept; the full key was shown once when it was made', 'Permissions', 'Requests per minute', 'Over this many requests in a minute the key gets "too many requests" until the next minute; leave empty for no limit', 'Can read tickets and their attachments', 'Can assign tickets to agents',
+         'Can read help topics, departments, teams and lists', 'Can manage filters and list items', 'Never used', '%1$s from %2$s, %3$d requests in all', 'Last used', 'Never', 'Expired']
 
 STR = r"""('(?:[^'\\]|\\.)*'|"(?:[^"\\$]|\\.)*")"""
 CALL = re.compile(r"\b(__|_N)\(\s*" + STR + r"(?:\s*,\s*" + STR + r")?")
@@ -50,6 +58,15 @@ def found():
             else:
                 key = unq(m.group(2))
             out.setdefault(key, set()).add(f)
+    # the React screens: every t('...') text in frontend/src (translated by the server, r=strings)
+    fe = os.path.join(ROOT, 'frontend', 'src')
+    if os.path.isdir(fe):
+        for name in sorted(os.listdir(fe)):
+            if not name.endswith(('.ts', '.tsx')) or name == 'i18n.ts':
+                continue
+            src = open(os.path.join(fe, name), encoding='utf-8').read()
+            for m in re.finditer(r"\bt\(\s*" + STR, src):
+                out.setdefault(unq(m.group(1)), set()).add('frontend/src/' + name)
     for t in EXTRA:
         out.setdefault(t, set()).add('(data)')
     # labels kept in arrays and translated when shown: static $stages / $severities / $states

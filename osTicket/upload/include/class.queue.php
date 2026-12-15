@@ -484,7 +484,7 @@ class CustomQueue extends VerySimpleModel {
         return $searchable[$path];
     }
 
-    // Remove this and adjust advanced-search-criteria template to use the
+    // Remove this and adjust the queue editor (scp/app-queue.php) to use the
     // getCriteria() list and getField()
     function getSearchFields($form=false) {
         $form = $form ?: $this->getForm();
