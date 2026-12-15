@@ -289,8 +289,12 @@ check_prerequisites() {
             case "$ext" in
                 imap)  echo -e "  ${YELLOW}⚠ ext-imap missing: email fetching (IMAP/POP3) will not work${NC}"
                        if [ "$(printf '%s\n%s\n' 8.4 "$php_ver" | sort -V | head -1)" = "8.4" ]; then
-                           echo "    PHP 8.4 and later no longer ship imap; it is installed separately:"
-                           echo "      Debian/Ubuntu: apt install php${php_ver%.*}-imap   (or: pecl install imap)"
+                           v="${php_ver%.*}"
+                           echo "    PHP 8.4 and later no longer ship imap, and there is no php${v}-imap package: it is built with PECL."
+                           echo "      Debian/Ubuntu:"
+                           echo "        apt install php-pear php${v}-dev libc-client-dev libkrb5-dev libssl-dev"
+                           echo "        printf '\\n\\n\\n' | pecl install imap"
+                           echo "        echo extension=imap.so > /etc/php/${v}/mods-available/imap.ini && phpenmod -v ${v} imap"
                            echo "      then restart PHP / the web server. Skip this if you do not fetch mail from a mailbox."
                        fi ;;
                 phar)  echo -e "  ${YELLOW}⚠ ext-phar missing: plugins and language packs will not load${NC}" ;;
