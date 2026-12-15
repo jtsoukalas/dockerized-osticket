@@ -5,6 +5,7 @@ import {
   type IssueDetail, type IssueList, type IssueUpdate, type SvcList, type SvcRow,
 } from './api'
 import { t } from './i18n'
+import { SkPage } from './Skeleton'
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : t('Something went wrong'))
 const fail = (e: unknown, set: (m: string) => void) => { if (e instanceof AuthError) location.href = '/scp/login.php'; else set(msg(e)) }
@@ -31,7 +32,7 @@ export function IssueListPage() {
   const { data, error, reload } = useLoad<IssueList>(fetchIssues, [])
   const [err, setErr] = useState('')
   const [note, setNote] = useState('')
-  if (!data) return <div className="users"><Notice err={error} />{!error && <div className="state">{t('Loading…')}</div>}</div>
+  if (!data) return <div className="users"><Notice err={error} />{!error && <SkPage />}</div>
   const d = data
   async function vis(on: boolean) { try { await setIssueVisibility(d.csrf, on); reload() } catch (e) { fail(e, setErr) } }
   async function test() {
@@ -96,7 +97,7 @@ export function IssueForm({ id }: { id?: number }) {
     setReady(true)
   }, [list.data, one.data, id])
   const l = list.data
-  if (!l || !ready) return <div className="users"><Notice err={list.error || one.error} />{!(list.error || one.error) && <div className="state">{t('Loading…')}</div>}</div>
+  if (!l || !ready) return <div className="users"><Notice err={list.error || one.error} />{!(list.error || one.error) && <SkPage />}</div>
   async function save() {
     if (!l) return
     setBusy(true); setErr('')
@@ -162,7 +163,7 @@ export function IssuePage({ id }: { id: number }) {
   const [edit, setEdit] = useState<IssueUpdate | null>(null)
   const [del, setDel] = useState<IssueUpdate | null>(null)
   useEffect(() => { if (data) setStage(data.issue.stage) }, [data])
-  if (!data) return <div className="users"><Notice err={error} />{!error && <div className="state">{t('Loading…')}</div>}</div>
+  if (!data) return <div className="users"><Notice err={error} />{!error && <SkPage />}</div>
   const { issue, updates, csrf } = data
   async function post() {
     setErr('')
@@ -238,7 +239,7 @@ export function Services() {
   const [desc, setDesc] = useState('')
   const [err, setErr] = useState('')
   const [del, setDel] = useState<SvcRow | null>(null)
-  if (!data) return <div className="users"><Notice err={error} />{!error && <div className="state">{t('Loading…')}</div>}</div>
+  if (!data) return <div className="users"><Notice err={error} />{!error && <SkPage />}</div>
   const d = data
   async function act(p: Record<string, unknown>) { setErr(''); try { await issueServiceAct(d.csrf, p); reload() } catch (e) { fail(e, setErr) } }
   return (

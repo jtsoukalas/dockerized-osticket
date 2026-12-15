@@ -4,6 +4,7 @@ import Actions from './Actions'
 import Relations from './Relations'
 import Composer, { size } from './Composer'
 import { t } from './i18n'
+import { SkTicket } from './Skeleton'
 
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -261,7 +262,7 @@ export default function TicketPage({ id, embedded = false }: { id: number; embed
     <div className={"ticketpage" + (embedded ? " embedded" : "")}>
       {!embedded && <div className="crumbs"><a href="#/">← {t('Tickets')}</a>{tk && <span> › #{tk.number}</span>}</div>}
       {error && <div className="state err">{error}</div>}
-      {!tk && !error && <div className="state">{t('Loading…')}</div>}
+      {!tk && !error && <SkTicket />}
       {tk && (
         <>
           {tk.lock && !tk.lock.mine && <div className="state err lockbar" role="alert">🔒 {t('This ticket is locked by %s', tk.lock.by)} <small>({t('about %s minutes left', Math.max(1, Math.ceil(tk.lock.seconds / 60)))})</small></div>}

@@ -20,6 +20,7 @@ import { Dialog } from './Actions'
 import { AuthError, send, bulkChange, fetchCounts, fetchOptions, fetchQueueData, deleteSearch, saveSearch, type Adv, type SavedSearch, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
 import { t } from './i18n'
 import TicketPage from './TicketPage'
+import { SkCards } from './Skeleton'
 
 export function applyTheme(set?: string) {
   if (set) setPref('st-theme', set)
@@ -550,7 +551,7 @@ function MainApp() {
               onDone={() => { setReload((n) => n + 1); fetchCounts(true).then(setCounts).catch(() => {}) }} />
           )}
           {error && <div className="state err">{error}</div>}
-          {!data && !error && <div className="state">{t('Loading…')}</div>}
+          {!data && !error && <SkCards />}
           {data && !data.rows.length && <div className="state">{t('Query returned 0 results.')}</div>}
           <div className={'cards' + (compact ? ' compact' : '')}>
             {data?.rows.map((r) => (

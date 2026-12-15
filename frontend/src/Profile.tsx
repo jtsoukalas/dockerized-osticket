@@ -4,6 +4,7 @@ import { AuthError, changeAvatar, changePassword, fetchDirectory, fetchProfile, 
 import RichEditor from './RichEditor'
 import { t } from './i18n'
 import { getPref, setPref } from './theme'
+import { SkPage } from './Skeleton'
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : t('Something went wrong'))
 const fail = (e: unknown, set: (m: string) => void) => { if (e instanceof AuthError) location.href = '/scp/login.php'; else set(msg(e)) }
@@ -38,7 +39,7 @@ export function Directory() {
         <button type="submit" className="btn">{t('Filter')}</button>
       </form>
       {err && <div className="state err" role="alert">{err}</div>}
-      {!data && !err && <div className="state">{t('Loading…')}</div>}
+      {!data && !err && <SkPage />}
       {data && (data.rows.length === 0 ? <div className="state">{t('No agents found!')}</div> : (
         <>
           <table className="utable">
@@ -151,7 +152,7 @@ export function MyProfile({ onTheme }: { onTheme: (v: string) => void }) {
   useEffect(() => {
     fetchProfile().then((d) => { setData(d); setV(d.values); if (d.forcePasswd) setPw(true) }).catch((e) => fail(e, setErr))
   }, [])
-  if (!data || !v) return <div className="users">{err ? <div className="state err" role="alert">{err}</div> : <div className="state">{t('Loading…')}</div>}</div>
+  if (!data || !v) return <div className="users">{err ? <div className="state err" role="alert">{err}</div> : <SkPage />}</div>
   const set = <K extends keyof ProfileValues>(k: K, val: ProfileValues[K]) => setV({ ...v, [k]: val })
   async function save() {
     if (!data || !v) return

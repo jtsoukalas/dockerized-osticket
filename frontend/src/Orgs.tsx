@@ -3,6 +3,7 @@ import { AuthError, addOrg, addOrgNote, deleteOrgs, fetchOrg, fetchOrgForm, fetc
 import { Dialog } from './Actions'
 import { UserPicker } from './Relations'
 import { t } from './i18n'
+import { SkPage, SkRows } from './Skeleton'
 
 const bye = () => { location.href = '/scp/login.php' }
 const msg = (e: unknown) => (e instanceof Error ? e.message : t('Something went wrong'))
@@ -120,7 +121,7 @@ export function OrgList() {
             </tr>
           ))}
           {data && rows.length === 0 && <tr><td colSpan={5} className="muted empty-row">{t('No organizations found!')}</td></tr>}
-          {!data && !error && <tr><td colSpan={5} className="muted empty-row">{t('Loading…')}</td></tr>}
+          {!data && !error && <SkRows cols={5} />}
         </tbody>
       </table>
       {data && data.total > 0 && (
@@ -220,7 +221,7 @@ export function OrgPage({ id }: { id: number }) {
 
   useEffect(() => { setO(null); setError(''); fetchOrg(id).then(setO).catch((e) => (e instanceof AuthError ? bye() : setError(msg(e)))) }, [id])
   if (error) return <div className="userpage"><p className="error" role="alert">{error}</p><a href="#/orgs">← {t('Organizations')}</a></div>
-  if (!o) return <div className="userpage"><p className="muted">{t('Loading…')}</p></div>
+  if (!o) return <div className="userpage"><SkPage /></div>
 
   async function guard(p: Promise<OrgPageData>) {
     setMsgText('')

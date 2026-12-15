@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AuthError, createTicket, fetchCreateOptions, fetchOptions, fetchTopicForm, findUsers, type CreateOptions, type FieldInfo, type Options } from './api'
 import RichEditor from './RichEditor'
 import { t } from './i18n'
+import { SkPage } from './Skeleton'
 
 type Hit = { id: number; name: string; email: string }
 const visible = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim()
@@ -83,7 +84,7 @@ export default function NewTicket() {
     }
   }
 
-  if (!co) return <section className="newticket">{error ? <div className="state err">{error}</div> : <div className="state">{t('Loading…')}</div>}</section>
+  if (!co) return <section className="newticket">{error ? <div className="state err">{error}</div> : <SkPage />}</section>
   return (
     <section className="newticket" aria-label={t('Open a New Ticket')}>
       <h1>{t('Open a New Ticket')}</h1>

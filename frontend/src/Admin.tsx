@@ -4,6 +4,7 @@ import { Dialog } from './Actions'
 import { adminGet, adminSend, AuthError } from './api'
 import { AuditDialog } from './Audit'
 import { t } from './i18n'
+import { SkPage } from './Skeleton'
 
 /* ---------- shared pieces ---------- */
 const msg = (e: unknown) => (e instanceof Error ? e.message : t('Something went wrong'))
@@ -29,7 +30,7 @@ const Fe = ({ e }: { e?: string }) => (e ? <small className="error" role="alert"
 const Sel = ({ value, onChange, opts, none }: { value: number | string; onChange: (v: number) => void; opts: Opt[]; none?: string }) => (
   <select value={value} onChange={(e) => onChange(Number(e.target.value))}>{none !== undefined && <option value={0}>— {none} —</option>}{opts.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
 )
-const Loading = ({ error }: { error: string }) => <div className="users"><Notice err={error} />{!error && <div className="state">{t('Loading…')}</div>}</div>
+const Loading = ({ error }: { error: string }) => <div className="users"><Notice err={error} />{!error && <SkPage />}</div>
 const Bool = ({ on, yes, no }: { on: boolean; yes: string; no: string }) => <span className={'issue-badge ' + (on ? 'stage-resolved' : 'sev-major')}>{on ? yes : no}</span>
 const flash = (n: { message?: string; warn?: string }) => (n.message ? { note: n.message, warn: '' } : { note: '', warn: n.warn ?? '' })
 
@@ -531,7 +532,7 @@ export function LogList() {
       />
       {open && (
         <Dialog title={data?.title ?? t('System Logs')} onClose={() => setOpen(null)}>
-          {!data ? <p className="muted">{error || t('Loading…')}</p> : <>
+          {!data ? (error ? <p className="muted">{error}</p> : <SkPage />) : <>
             <p style={{ whiteSpace: 'pre-line' }}>{data.text}</p>
             <p className="muted"><strong>{t('Log Date')}:</strong> {data.date} · <strong>{t('IP Address')}:</strong> {data.ip}</p>
           </>}

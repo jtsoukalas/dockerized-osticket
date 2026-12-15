@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AuthError, addUser, fetchOrgs, fetchUsers, importUsers, userAction, usersExportUrl, type UserAction, type UserList } from './api'
 import { Dialog } from './Actions'
 import { t } from './i18n'
+import { SkRows } from './Skeleton'
 
 type Dlg = null | 'add' | 'import' | 'org' | UserAction
 
@@ -239,7 +240,7 @@ export default function Users() {
             </tr>
           ))}
           {data && rows.length === 0 && <tr><td colSpan={5} className="muted empty-row">{t('No users found!')}</td></tr>}
-          {!data && !error && <tr><td colSpan={5} className="muted empty-row">{t('Loading…')}</td></tr>}
+          {!data && !error && <SkRows cols={5} />}
         </tbody>
       </table>
 

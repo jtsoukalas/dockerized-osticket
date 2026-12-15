@@ -6,6 +6,7 @@ import { Dialog } from './Actions'
 import { KeyReveal, RotateKey } from './ApiKeys'
 import RichEditor from './RichEditor'
 import { t } from './i18n'
+import { SkPage } from './Skeleton'
 
 /* The Manage menu: one list and one form that are drawn from what the server describes
    (columns, actions, fields), so a help topic, an SLA plan, an API key or a page differ only on the server. */
@@ -279,7 +280,7 @@ function ListItems({ lid, extra, csrf }: { lid: number; extra: EditorExtra; csrf
     if (action === 'delete' && !confirm(t('Delete the selected items? This cannot be undone.'))) return
     void run(() => adminSend('managelistitemsmass', csrf, { id: lid, action, ids: sel }))
   }
-  if (!data) return <div className="state">{t('Loading…')}</div>
+  if (!data) return <SkPage />
   return (
     <div className="dfield">
       <h3>{t('Items (%d)', data.total)}</h3>
@@ -404,7 +405,7 @@ function AuthDialog({ id, csrf, type, auth, form, onClose }: { id: number; csrf:
     <Dialog title={d?.title ?? t('Authentication')} onClose={onClose}>
       {d?.notice && <p className="muted">{d.notice}</p>}
       <Notice err={err || f.err} />
-      {!d ? <p className="muted">{t('Loading…')}</p> : d.fields.map((fl) => <FieldView key={fl.k} fl={fl} v={vals} set={(k, x) => setVals((c) => ({ ...c, [k]: x }))} fe={f.fe} isNew={false} />)}
+      {!d ? <SkPage /> : d.fields.map((fl) => <FieldView key={fl.k} fl={fl} v={vals} set={(k, x) => setVals((c) => ({ ...c, [k]: x }))} fe={f.fe} isNew={false} />)}
       <div className="dfoot"><button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button>{auth.startsWith('oauth2') && <button type="button" className="btn danger" onClick={async () => { try { await adminSend('manageemailtoken', csrf, { id, type }); onClose() } catch (e) { setErr(e instanceof Error ? e.message : t('Something went wrong')) } }}>{t('Delete Token')}</button>}<button type="button" className="send" disabled={f.busy || !d} onClick={save}>{f.busy ? t('Working…') : t('Save')}</button></div>
     </Dialog>
   )

@@ -6,6 +6,7 @@ import {
 import { Dialog } from './Actions'
 import RichEditor from './RichEditor'
 import { t } from './i18n'
+import { SkPage, SkRows } from './Skeleton'
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : t('Something went wrong'))
 const bye = () => { location.href = '/scp/login.php' }
@@ -82,7 +83,7 @@ export function KbBrowse({ cid }: { cid?: number }) {
         </div>
       </div>
       {error && <div className="state err" role="alert">{error}</div>}
-      {!data && !error && <div className="state">{t('Loading…')}</div>}
+      {!data && !error && <SkPage />}
       {data?.mode === 'category' && data.category && (
         <>
           <Crumbs items={[{ href: '#/kb', label: t('All Categories') }, ...(data.category.parent ? [{ href: `#/kb/cat/${data.category.parent}`, label: '…' }] : []), { label: data.category.name }]} />
@@ -117,7 +118,7 @@ export function FaqView({ id }: { id: number }) {
   return (
     <div className="users kb">
       {(error || err) && <div className="state err" role="alert">{error || err}</div>}
-      {!f && !error && <div className="state">{t('Loading…')}</div>}
+      {!f && !error && <SkPage />}
       {f && (
         <>
           <Crumbs items={[{ href: '#/kb', label: t('All Categories') }, ...(f.category ? [{ href: `#/kb/cat/${f.category.id}`, label: f.category.name }] : []), { label: f.question }]} />
@@ -214,7 +215,7 @@ export function FaqEdit({ id, cid }: { id?: number; cid?: number }) {
       <Crumbs items={[{ href: '#/kb', label: t('All Categories') }, { label: id ? t('Update FAQ') : t('Add New FAQ') }]} />
       <div className="usershead"><h1>{id ? t('Update FAQ') : t('Add New FAQ')}</h1></div>
       {(error || err) && <div className="state err" role="alert">{error || err}</div>}
-      {!ready && !error && <div className="state">{t('Loading…')}</div>}
+      {!ready && !error && <SkPage />}
       {ready && data && (
         <div className="kbform">
           <label className="dfield"><span>{t('Category Listing')} *</span>
@@ -287,7 +288,7 @@ function CatDialog({ id, csrf, onClose, onSaved }: { id?: number; csrf: string; 
   return (
     <Dialog title={id ? t('Update Category') : t('Add New Category')} onClose={onClose}>
       {(error || err) && <p className="error" role="alert">{error || err}</p>}
-      {!ready && !error && <p className="muted">{t('Loading…')}</p>}
+      {!ready && !error && <SkPage />}
       {ready && data && (
         <>
           <label className="dfield"><span>{t('Category Type')} *</span>
@@ -372,7 +373,7 @@ export function Categories({ edit }: { edit?: number }) {
             </tr>
           ))}
           {data && rows.length === 0 && <tr><td colSpan={5} className="muted empty-row">{t('No FAQ categories found!')}</td></tr>}
-          {!data && !error && <tr><td colSpan={5} className="muted empty-row">{t('Loading…')}</td></tr>}
+          {!data && !error && <SkRows cols={5} />}
         </tbody>
       </table>
       {data && (dlg === 'new' || edit !== undefined) && <CatDialog id={edit} csrf={data.csrf} onClose={() => { setDlg(null); if (edit !== undefined) location.hash = '#/kb/categories' }} onSaved={() => { setDlg(null); setNote(t('Category saved')); reload(); if (edit !== undefined) location.hash = '#/kb/categories' }} />}
@@ -415,7 +416,7 @@ function CannedDialog({ id, csrf, onClose, onSaved }: { id?: number; csrf: strin
   return (
     <Dialog title={id ? t('Update Canned Response') : t('Add New Canned Response')} onClose={onClose}>
       {(error || err) && <p className="error" role="alert">{error || err}</p>}
-      {!ready && !error && <p className="muted">{t('Loading…')}</p>}
+      {!ready && !error && <SkPage />}
       {ready && data && (
         <>
           <label className="dfield"><span>{t('Status')}</span>
@@ -484,7 +485,7 @@ export function CannedList({ edit }: { edit?: number }) {
             </tr>
           ))}
           {data && rows.length === 0 && <tr><td colSpan={5} className="muted empty-row">{t('NO canned responses found!')}</td></tr>}
-          {!data && !error && <tr><td colSpan={5} className="muted empty-row">{t('Loading…')}</td></tr>}
+          {!data && !error && <SkRows cols={5} />}
         </tbody>
       </table>
       {data && (dlg === 'new' || edit !== undefined) && <CannedDialog id={edit} csrf={data.csrf} onClose={() => { setDlg(null); if (edit !== undefined) location.hash = '#/kb/canned' }} onSaved={() => { setDlg(null); setNote(t('Canned response saved')); reload(); if (edit !== undefined) location.hash = '#/kb/canned' }} />}

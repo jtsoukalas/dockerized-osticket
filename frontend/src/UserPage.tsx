@@ -3,6 +3,7 @@ import { AuthError, addUserNote, fetchOrgs, fetchUser, saveUser, setUserOrg, use
 import { Dialog } from './Actions'
 import { AuditDialog } from './Audit'
 import { t } from './i18n'
+import { SkPage } from './Skeleton'
 
 type Props = { id: number }
 
@@ -152,7 +153,7 @@ export default function UserPage({ id }: Props) {
   }, [menu])
 
   if (error) return <div className="userpage"><p className="error" role="alert">{error}</p><a href="#/users">← {t('User Directory')}</a></div>
-  if (!u) return <div className="userpage"><p className="muted">{t('Loading…')}</p></div>
+  if (!u) return <div className="userpage"><SkPage /></div>
 
   async function account(o: AccountOp, done: string) {
     setMenu(false)

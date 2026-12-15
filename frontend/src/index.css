@@ -472,6 +472,11 @@ fieldset.multi legend { font-size: 13px; color: var(--muted); padding: 0; margin
 .sk.w20 { width: 20%; } .sk.w30 { width: 30%; } .sk.w40 { width: 40%; } .sk.w60 { width: 60%; }
 .dash-skel .dash-form { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
 .dash-skel .dash-form .sk { margin: 0; }
+.sk-page { padding: 4px 0; } .sk-page > .dash-card { margin-bottom: 12px; }
+.sk-h { height: 26px; width: 34%; margin: 6px 0 16px; }
+.sk-card { grid-template-columns: 1fr; gap: 4px; }
+.sk-card .sk-line { margin: 6px 0; }
+.sk-row td { padding: 14px 12px; }
 @keyframes sk-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 .hbar { display: grid; grid-template-columns: 140px 1fr 40px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }

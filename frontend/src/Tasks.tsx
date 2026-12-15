@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { actTask, AuthError, createTask, deleteTask, fetchDepts, fetchOptions, fetchTask, fetchTaskFields, postTask, saveTaskFields, taskPrintUrl, type FieldInfo, type Options, type TaskPage, type Ticket } from './api'
 import { Dialog } from './Actions'
 import { t } from './i18n'
+import { SkPage } from './Skeleton'
 
 // a task of a ticket (id > 0), or the form for a new one (id 0): opened over the ticket page
 export default function TaskDialog({ id, ticket, onClose, onChanged }: { id: number; ticket: Ticket; onClose: () => void; onChanged: () => void }) {
@@ -90,7 +91,7 @@ export function TaskView({ id, onClose, onChanged }: { id: number; onClose: () =
 
   return (
     <Dialog title={task ? `${t('Task')} #${task.number}` : t('Task')} onClose={onClose}>
-      {!task && !error && <p className="muted">{t('Loading…')}</p>}
+      {!task && !error && <SkPage />}
       {error && <p className="error" role="alert">{error}</p>}
       {task && (
         <div className="taskview">
@@ -171,7 +172,7 @@ function EditTask({ task, onClose, onSaved }: { task: TaskPage; onClose: () => v
   }
   return (
     <Dialog title={`${t('Edit')} ${t('Task')} #${task.number}`} onClose={onClose}>
-      {!groups && !error && <p className="muted">{t('Loading…')}</p>}
+      {!groups && !error && <SkPage />}
       {groups?.map((g) => g.fields.map((f) => (
         <label key={f.key} className="dfield"><span>{f.label}{f.required && ' *'}</span>
           {f.kind === 'memo'

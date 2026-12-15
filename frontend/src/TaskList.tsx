@@ -3,6 +3,7 @@ import { actTaskBulk, AuthError, fetchDepts, fetchOptions, fetchTaskList, taskLi
 import { Dialog } from './Actions'
 import { NewTask, TaskView } from './Tasks'
 import { t } from './i18n'
+import { SkRows } from './Skeleton'
 
 const QUEUES: { id: string; label: () => string; stat: 'open' | 'assigned' | 'overdue' | 'closed' }[] = [
   { id: 'open', label: () => t('Open'), stat: 'open' },
@@ -122,7 +123,7 @@ export default function TaskList({ queue, task }: { queue: string; task?: number
             </tr>
           ))}
           {data && rows.length === 0 && <tr><td colSpan={7} className="muted empty-row">{t('There are no tasks here.')}</td></tr>}
-          {!data && !error && <tr><td colSpan={7} className="muted empty-row">{t('Loading…')}</td></tr>}
+          {!data && !error && <SkRows cols={7} />}
         </tbody>
       </table>
 
