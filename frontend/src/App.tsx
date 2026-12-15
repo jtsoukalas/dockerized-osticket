@@ -17,7 +17,7 @@ import { setPref } from './theme'
 import { Directory, MyProfile } from './Profile'
 import AdvSearch from './AdvSearch'
 import { Dialog } from './Actions'
-import { AuthError, bulkChange, fetchCounts, fetchOptions, fetchQueueData, deleteSearch, saveSearch, type Adv, type SavedSearch, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
+import { AuthError, send, bulkChange, fetchCounts, fetchOptions, fetchQueueData, deleteSearch, saveSearch, type Adv, type SavedSearch, fetchShell, fetchTickets, type Options, type QueueNode, type Shell, type Row, type TicketList } from './api'
 import { t } from './i18n'
 import TicketPage from './TicketPage'
 
@@ -166,6 +166,8 @@ const ADMIN_TABS = (audit = false): AdminTab[] => [
 function Rail({ shell, onTheme, section, sub, admin }: { shell: Shell | null; onTheme: (v: string) => void; section: 'tickets' | 'users' | 'tasks' | 'kbase' | 'dashboard' | 'issues'; admin?: string; sub?: 'users' | 'orgs' | 'faqs' | 'cats' | 'canned' | 'dash' | 'dir' | 'profile' | 'issuelist' | 'services' }) {
   const [wide, setWide] = useState(() => (localStorage.getItem('st-rail') || (innerWidth >= 1181 ? 'wide' : 'narrow')) === 'wide')
   const [menu, setMenu] = useState(false)
+  // the choice is kept on the agent's profile; the page reloads so every text comes back in that language
+  const onLang = (code: string) => { if (shell) send('langset', shell.csrf, { lang: code }).then(() => location.reload()).catch(() => undefined) }
   useEffect(() => { document.documentElement.dataset.rail = wide ? 'wide' : 'narrow' }, [wide])
   useEffect(() => {
     if (!menu) return
@@ -253,6 +255,13 @@ function Rail({ shell, onTheme, section, sub, admin }: { shell: Shell | null; on
                   <button type="button" onClick={() => onTheme('dark')} title={t('Dark')} aria-label={t('Dark')}><Icon d={MOON} /></button>
                   <button type="button" onClick={() => onTheme('system')} title={t('System')} aria-label={t('System')}><Icon d={DESKTOP} /></button>
                 </div>
+                {shell.langs && shell.langs.length > 1 && (
+                  <div className="langs" role="group" aria-label={t('Language')}>
+                    {shell.langs.map((l) => (
+                      <button key={l.code} type="button" className={l.code === shell.lang ? 'on' : ''} aria-pressed={l.code === shell.lang} onClick={() => onLang(l.code)}>{l.name}</button>
+                    ))}
+                  </div>
+                )}
                 <a role="menuitem" href="#/profile"><Icon d={USER} /> {t('Profile')}</a>
                 <a role="menuitem" href={shell.logout}><Icon d={LOGOUT} /> {t('Log Out')}</a>
               </div>

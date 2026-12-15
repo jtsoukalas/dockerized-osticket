@@ -12,6 +12,8 @@ export type Shell = {
   audit?: boolean // the Help Desk Audit plugin is on and the agent is an admin
   force?: boolean // the agent must change their password first: only My Profile may be used
   logout: string
+  langs?: { code: string; name: string }[] // the languages to choose from (only when there is more than one)
+  lang?: string
   canCreate: boolean
   kbManage: boolean
   kbCanned: boolean

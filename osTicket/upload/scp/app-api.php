@@ -342,6 +342,11 @@ if ($route === 'counts') {
 
 if ($route === 'shell') {
     // what the page around the list needs: the agent panel's own menu, the logo and who is logged in
+    $langs = array();
+    if ($cfg->getSecondaryLanguages())
+        foreach (Internationalization::getConfiguredSystemLanguages() as $l)
+            // each language in its own words, whichever language the panel is in now
+            $langs[] = array('code' => (string) $l['code'], 'name' => (string) (extension_loaded('intl') ? Locale::getDisplayName($l['code'], $l['code']) : (isset($l['nativeName']) ? $l['nativeName'] : $l['code'])));
     $nav = new StaffNav($thisstaff);
     $tabs = array();
     foreach ($nav->getTabs() as $id => $tab)
@@ -351,6 +356,8 @@ if ($route === 'shell') {
         'nav' => $tabs,
         'logo' => ROOT_PATH . 'scp/logo.php?' . strtotime($cfg->lastModified('staff_logo_id')),
         'logoDark' => $dark ? ROOT_PATH . 'scp/logo.php?dark&' . strtotime($cfg->lastModified('staff_dark_logo_id')) : '',
+        'langs' => count($langs) > 1 ? $langs : array(),
+        'lang' => (string) Internationalization::getCurrentLanguage($thisstaff),
         'name' => (string) $thisstaff->getName(),
         'firstName' => (string) $thisstaff->getFirstName(),
         'admin' => (bool) $thisstaff->isAdmin(),
@@ -362,6 +369,22 @@ if ($route === 'shell') {
         'kbCanned' => app_canned_allowed(),
         'csrf' => $ost->getCSRFToken(),
     ));
+}
+
+if ($route === 'langset') {
+    // the language switcher in the user menu: only the languages the system offers
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST')
+        app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    $code = isset($in['lang']) ? (string) $in['lang'] : '';
+    $ok = array_keys((array) Internationalization::getConfiguredSystemLanguages());
+    if (!in_array($code, $ok, true))
+        app_json(array('error' => 'invalid', 'message' => __('Unknown language')), 422);
+    $staff = Staff::lookup($thisstaff->getId());
+    $staff->lang = $code;
+    $staff->save();
+    $_SESSION['::lang'] = null;
+    app_json(array('ok' => true));
 }
 
 if ($route === 'queues') {

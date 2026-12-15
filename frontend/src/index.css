@@ -44,6 +44,10 @@ button { font: inherit; color: inherit; }
 .nav-user-menu .theme { display: flex; gap: 4px; padding: 4px 6px 8px; }
 .rail .nav-user-menu .theme button { width: auto; flex: 1; flex-direction: row; justify-content: center; padding: 6px; border: 1px solid var(--border-strong); background: var(--card); color: var(--muted); }
 .rail .nav-user-menu .theme button:hover { background: var(--hover); color: var(--primary); }
+.nav-user-menu .langs { display: flex; gap: 4px; padding: 0 6px 8px; flex-wrap: wrap; }
+.rail .nav-user-menu .langs button { width: auto; flex: 1; flex-direction: row; justify-content: center; padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--card); color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.rail .nav-user-menu .langs button:hover { background: var(--hover); color: var(--primary); }
+.rail .nav-user-menu .langs button.on { background: var(--primary-solid); border-color: var(--primary-solid); color: #fff; }
 .rail .nav-user-menu a { flex-direction: row; justify-content: flex-start; gap: 8px; padding: 8px 10px; border-radius: 6px; color: var(--text); font-size: 13px; text-align: left; }
 .rail .nav-user-menu a:hover { background: var(--bg); color: var(--primary); }
 
