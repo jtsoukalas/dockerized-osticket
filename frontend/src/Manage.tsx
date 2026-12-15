@@ -1,3 +1,4 @@
+import { FormBlocks, type FRow, type NRow } from './FormBuilder'
 import { useEffect, useState } from 'react'
 import { AdminList, Fe, FormPage, Loading, Tabs, useForm, useLoad, useNote, Notice } from './Admin'
 import { adminGet, adminSend, adminSendForm } from './api'
@@ -233,14 +234,12 @@ function Diagnostic({ sid }: { sid: number }) {
 }
 
 /* the fields of a custom form, or the properties of a custom list: label, type, name, and the settings of each field */
-type FRow = { id: number; label: string; type: string; name: string; sort: number; vis: string; can: boolean; typeLocked: boolean; nameLocked: boolean; config: boolean; remove?: boolean; deldata?: boolean }
-type NRow = { label: string; type: string; name: string; vis: string }
 type EditorExtra = { editor: boolean; fields: FRow[]; types: { id: string; name: string; group: string; add: boolean }[]; modes: { id: string; name: string }[]; isList: boolean; notes: boolean; newCount: number; items?: boolean; abbrev?: boolean; allowAdd?: boolean; manual?: boolean; plural?: string }
 function FieldsEditor({ res, id, extra, v, set, fe }: { res: string; id?: number; extra: EditorExtra; v: Record<string, unknown>; set: (k: string, x: unknown) => void; fe: Record<string, string> }) {
   useEffect(() => {
     if (v.fieldrows === undefined) {
       set('fieldrows', extra.fields)
-      set('newfields', Array.from({ length: extra.newCount }, () => ({ label: '', type: 'text', name: '', vis: 'a' })))
+      set('newfields', [])
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -249,43 +248,13 @@ function FieldsEditor({ res, id, extra, v, set, fe }: { res: string; id?: number
   const news = (v.newfields as NRow[]) ?? []
   const save = (next: FRow[]) => { set('fieldrows', next); set('fields', next.map((r) => ({ ...r, del: !!r.remove }))) }
   const put = (rid: number, p: Partial<FRow>) => save(((v.fieldrows as FRow[]) ?? []).map((r) => (r.id === rid ? { ...r, ...p } : r)))
-  const move = (rid: number, dir: -1 | 1) => {
-    const i = rows.findIndex((r) => r.id === rid); const j = i + dir
-    if (j < 0 || j >= rows.length) return
-    const a = rows[i], b = rows[j]
-    const next = ((v.fieldrows as FRow[]) ?? []).map((r) => (r.id === a.id ? { ...r, sort: b.sort === a.sort ? b.sort + dir : b.sort } : r.id === b.id ? { ...r, sort: a.sort } : r))
-    save(next)
-  }
   const putNew = (i: number, p: Partial<NRow>) => set('newfields', news.map((r, k) => (k === i ? { ...r, ...p } : r)))
-  const groups = [...new Set(extra.types.map((x) => x.group))]
-  const typeOpts = (all: boolean) => groups.map((g) => <optgroup key={g} label={g}>{extra.types.filter((x) => x.group === g && (all || x.add)).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)
   return (
     <div className="dfield">
       <h3>{extra.isList ? t('Item Properties') : t('Form Fields')}</h3>
-      <p className="muted">{extra.isList ? t('properties definable for each item') : t('fields available where this form is used')}</p>
-      <table className="utable"><thead><tr><th /><th>{t('Label')}</th><th>{t('Type')}</th><th>{t('Visibility')}</th><th>{t('Variable')}</th><th>{t('Delete')}</th></tr></thead><tbody>
-        {rows.map((r) => (
-          <tr key={r.id}>
-            <td><button type="button" className="btn" aria-label={t('Move up')} onClick={() => move(r.id, -1)}>↑</button><button type="button" className="btn" aria-label={t('Move down')} onClick={() => move(r.id, 1)}>↓</button></td>
-            <td><input type="text" aria-label={t('Label')} value={r.label} onChange={(e) => put(r.id, { label: e.target.value })} /></td>
-            <td><select aria-label={t('Type')} value={r.type} disabled={r.typeLocked} onChange={(e) => put(r.id, { type: e.target.value })}>{typeOpts(true)}</select>{r.config && <> <a className="btn" href={`#/admin/manage/${res}/${id}/field/${r.id}`}>{t('Config')}</a></>}</td>
-            <td>{r.vis}</td>
-            <td><input type="text" aria-label={t('Variable')} value={r.name} disabled={r.nameLocked} onChange={(e) => put(r.id, { name: e.target.value })} /></td>
-            <td><input type="checkbox" aria-label={t('Delete')} disabled={!r.can} checked={!!r.remove} onChange={(e) => put(r.id, { remove: e.target.checked })} />
-              {!extra.isList && r.remove && <label className="check"><input type="checkbox" checked={!!r.deldata} onChange={(e) => put(r.id, { deldata: e.target.checked })} /> {t('Also remove the data entered for this field')}</label>}
-              <Fe e={fe['f' + r.id]} /></td>
-          </tr>))}
-        {news.map((r, i) => (
-          <tr key={'n' + i}>
-            <td><em>＋</em></td>
-            <td><input type="text" aria-label={t('Label')} value={r.label} onChange={(e) => putNew(i, { label: e.target.value })} /></td>
-            <td><select aria-label={t('Type')} value={r.type} onChange={(e) => putNew(i, { type: e.target.value })}>{typeOpts(false)}</select></td>
-            <td>{!extra.isList && <select aria-label={t('Visibility')} value={r.vis} onChange={(e) => putNew(i, { vis: e.target.value })}>{extra.modes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>}</td>
-            <td><input type="text" aria-label={t('Variable')} value={r.name} onChange={(e) => putNew(i, { name: e.target.value })} /><Fe e={fe['n' + i]} /></td>
-            <td />
-          </tr>))}
-      </tbody></table>
-      <button type="button" className="btn" onClick={() => set('newfields', [...news, { label: '', type: 'text', name: '', vis: 'a' }])}>＋ {t('Add a field')}</button>
+      <FormBlocks res={res} id={id} isList={extra.isList} rows={rows} news={news} types={extra.types} modes={extra.modes} errors={fe}
+        put={put} putNew={putNew} setNews={(n) => set('newfields', n)}
+        setOrder={(ids) => save(((v.fieldrows as FRow[]) ?? []).map((r) => ({ ...r, sort: ids.indexOf(r.id) + 1 })))} />
     </div>
   )
 }

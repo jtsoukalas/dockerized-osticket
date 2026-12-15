@@ -599,3 +599,35 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .admin .dfield input[type=password] { width: 100%; }
 .linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .linkish:hover { color: var(--primary); text-decoration: underline; }
+
+/* the form builder (custom forms and lists) */
+.fb { display: grid; grid-template-columns: 220px 1fr; gap: 16px; align-items: start; }
+.fb-palette { position: sticky; top: 12px; display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.fb-palette h4 { margin: 0; }
+.fb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.fb-canvas { display: grid; gap: 10px; }
+.fb-block { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 8px; }
+.fb-block.sel { border-color: var(--primary); box-shadow: 0 0 0 2px var(--sel); }
+.fb-block.new { border-style: dashed; }
+.fb-block.gone { opacity: .45; }
+.fb-body { cursor: pointer; display: grid; gap: 6px; }
+.fb-label { font-weight: 600; }
+.fb-body input, .fb-body select, .fb-body textarea { width: 100%; box-sizing: border-box; pointer-events: none; }
+.fb-drop { border: 2px dashed var(--border-strong); border-radius: 6px; padding: 12px; text-align: center; color: var(--muted); }
+.fb-head { display: flex; align-items: center; gap: 8px; }
+.fb-head .fb-label { flex: 1; }
+.fb-trash { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 4px; border-radius: 6px; display: inline-grid; place-items: center; }
+.fb-trash:hover { color: #b3261e; background: var(--hover); }
+.fb-grip { cursor: grab; font-size: 16px; color: var(--muted); letter-spacing: -2px; user-select: none; }
+.fb-panel { display: grid; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.fb-panel label { display: grid; gap: 4px; color: var(--muted); font-size: 12.5px; }
+.fb-panel label.check { display: flex; align-items: center; gap: 6px; }
+.fb-panel input[type=text], .fb-panel select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--border-strong); border-radius: 6px; padding: 7px 9px; width: 100%; box-sizing: border-box; }
+.fb-actions { display: flex; align-items: center; gap: 12px; }
+@media (max-width: 800px) { .fb { grid-template-columns: 1fr; } .fb-palette { position: static; } }
+
+/* the field types in the palette look like buttons you can press */
+.fb-chips .btn { cursor: pointer; background: var(--sel); color: var(--primary); border-color: var(--primary); font-weight: 600; transition: background .12s, box-shadow .12s, transform .12s; }
+.fb-chips .btn:hover { background: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.18); transform: translateY(-1px); }
+.fb-chips .btn:active { transform: none; box-shadow: none; }
+.fb-chips .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
