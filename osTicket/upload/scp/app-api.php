@@ -354,6 +354,7 @@ if ($route === 'shell') {
         'name' => (string) $thisstaff->getName(),
         'firstName' => (string) $thisstaff->getFirstName(),
         'admin' => (bool) $thisstaff->isAdmin(),
+        'audit' => $thisstaff->isAdmin() && PluginManager::auditPlugin() ? true : false,
         'force' => (bool) ($thisstaff->forcePasswdChange() || $thisstaff->force2faConfig()),
         'logout' => ROOT_PATH . 'scp/logout.php?auth=' . $ost->getLinkToken(),
         'canCreate' => (bool) $thisstaff->hasPerm(Ticket::PERM_CREATE, false),
@@ -573,6 +574,10 @@ if ($route === 'ticket') {
     if (!$ticket || !$ticket->checkStaffPerm($thisstaff))
         app_json(array('error' => 'ticket', 'message' => __('Access denied. Contact admin if you believe this is in error')), 404);
 
+    // the Help Desk Audit plugin records who looked at a ticket
+    $viewInfo = array('type' => 'viewed');
+    Signal::send('object.view', $ticket, $viewInfo);
+
     $name = function ($o) { return $o ? (string) $o->getName() : null; };
     $status = $ticket->getStatus();
     $priority = $ticket->getPriority();
@@ -622,6 +627,7 @@ if ($route === 'ticket') {
         'answered' => (bool) $ticket->isAnswered(),
         'thread' => $thread,
         'lock' => $lockInfo,
+        'audit' => $thisstaff->isAdmin() && PluginManager::auditPlugin() ? true : false,
         'csrf' => $ost->getCSRFToken(),
     ) + app_ticket_state($ticket));
 }
@@ -1057,6 +1063,7 @@ function app_task_page($task) {
             'transfer' => $has(Task::PERM_TRANSFER),
             'delete' => $has(Task::PERM_DELETE),
         ),
+        'audit' => $thisstaff->isAdmin() && PluginManager::auditPlugin() ? true : false,
         'csrf' => $GLOBALS['ost']->getCSRFToken(),
     );
 }

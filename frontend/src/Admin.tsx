@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Dialog } from './Actions'
 import { adminGet, adminSend, AuthError } from './api'
+import { AuditDialog } from './Audit'
 import { t } from './i18n'
 
 /* ---------- shared pieces ---------- */
@@ -231,6 +232,7 @@ function Bulk({ d, mode, setMode, perms, setPerms, dept, setDept, role, setRole,
 }
 
 type AgentForm = {
+  audit?: boolean
   values: { id: number; firstname: string; lastname: string; email: string; phone: string; phone_ext: string; mobile: string; username: string; backend: string; isadmin: boolean; locked: boolean; assigned_only: boolean; onvacation: boolean; notes: string; dept_id: number; role_id: number; assign_use_pri_role: boolean; perms: string[]; access: { id: number; name: string; role: number; alerts: boolean }[]; teams: { id: number; name: string; alerts: boolean }[] }
   isNew: boolean; name: string; primaryDepts: Opt[]; allDepts: Opt[]; roles: Opt[]; teams: Opt[]; backends: { id: string; name: string }[]; canSetPassword: boolean; twofa: string | null; permGroups: Group[]; self: boolean; csrf: string
 }
@@ -241,6 +243,7 @@ export function AgentPage({ id }: { id?: number }) {
   const [p2, setP2] = useState('')
   const [force, setForce] = useState(false)
   const [tab, setTab] = useState('account')
+  const [audit, setAudit] = useState(false)
   const [pw, setPw] = useState(false)
   const [info, setInfo] = useState('')
   const [pwErr, setPwErr] = useState('')
@@ -261,6 +264,8 @@ export function AgentPage({ id }: { id?: number }) {
   async function reset2fa() { try { await adminSend('adminagentreset2fa', d.csrf, { id }); setInfo(t('Two factor authentication was reset.')); } catch (e) { fail(e, setPwErr) } }
   return (
     <FormPage title={d.isNew ? t('Add New Agent') : d.name} back="#/admin/agents" err={f.err} note={info} busy={f.busy} onSave={save} saveLabel={d.isNew ? t('Create Agent') : t('Save Changes')}>
+      {d.audit && !d.isNew && <p><button type="button" className="btn" onClick={() => setAudit(true)}>{t('View Audit Log')}</button></p>}
+      {audit && d.values.id > 0 && <AuditDialog scope="staff" id={d.values.id} title={t('Audit Logs')} onClose={() => setAudit(false)} />}
       <Tabs cur={tab} onPick={setTab} tabs={[['account', t('Account')], ['access', t('Access')], ['perms', t('Permissions')], ['teams', t('Teams')]]} />
       {tab === 'account' && <>
         {text('firstname', t('First Name'))}{text('lastname', t('Last Name'))}{text('email', t('Email Address'), 'email')}{text('phone', t('Phone Number'))}{text('phone_ext', t('Extension'))}{text('mobile', t('Mobile Number'))}

@@ -748,5 +748,13 @@
  "Unknown or invalid column": "Άγνωστη ή μη έγκυρη στήλη",
  "Unknown or invalid queue": "Άγνωστη ή μη έγκυρη ουρά",
  "Unknown or invalid sort": "Άγνωστη ή μη έγκυρη ταξινόμηση",
- "Upgrade Guide": "Οδηγός αναβάθμισης"
+ "Upgrade Guide": "Οδηγός αναβάθμισης",
+ "Events": "Συμβάντα",
+ "No Audits found": "Δεν βρέθηκαν καταγραφές",
+ "Sort by %s": "Ταξινόμηση κατά %s",
+ "The Help Desk Audit plugin is not enabled": "Το πρόσθετο Help Desk Audit δεν είναι ενεργοποιημένο",
+ "Ticket History": "Ιστορικό αιτήματος",
+ "Timestamp": "Χρονοσφραγίδα",
+ "Unknown or invalid ID": "Άγνωστο ή μη έγκυρο αναγνωριστικό",
+ "View Audit Log": "Προβολή αρχείου καταγραφής ελέγχου"
 }

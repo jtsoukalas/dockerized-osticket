@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { actOnTicket, announceChange, fetchDepts, AuthError, type ActPayload, type Ticket } from './api'
+import { AuditDialog } from './Audit'
 import { t } from './i18n'
 
 const API = '/scp/app-api.php'
@@ -23,6 +24,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 export default function Actions({ tk, onChange }: { tk: Ticket; onChange: (patch: Partial<Ticket>) => void }) {
   const [menu, setMenu] = useState(false)
   const [dialog, setDialog] = useState<'transfer' | 'delete' | null>(null)
+  const [audit, setAudit] = useState(false)
   const [depts, setDepts] = useState<{ id: number; name: string }[]>([])
   const [deptId, setDeptId] = useState(0)
   const [comments, setComments] = useState('')
@@ -78,10 +80,12 @@ export default function Actions({ tk, onChange }: { tk: Ticket; onChange: (patch
           <a role="menuitem" href={`${API}?r=print&id=${tk.id}`} target="_blank" rel="noopener">{t('Print')}</a>
           <a role="menuitem" href={`${API}?r=print&id=${tk.id}&notes=1`} target="_blank" rel="noopener">{t('Print with internal notes')}</a>
           <a role="menuitem" href={`${API}?r=zip&id=${tk.id}&notes=1`} target="_blank" rel="noopener">{t('Download as ZIP')}</a>
+          {tk.audit && <button role="menuitem" onClick={() => { setMenu(false); setAudit(true) }}>{t('View Audit Log')}</button>}
           {can.delete && <button role="menuitem" className="danger" onClick={() => { setMenu(false); setError(''); setDialog('delete') }}>{t('Delete Ticket')}…</button>}
         </div>
       )}
       {error && !dialog && <div className="state err" role="alert">{error}</div>}
+      {audit && <AuditDialog scope="ticket" id={tk.id} title={t('Ticket History')} onClose={() => setAudit(false)} />}
 
       {dialog === 'transfer' && (
         <Dialog title={t('Transfer')} onClose={() => setDialog(null)}>

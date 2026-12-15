@@ -155,7 +155,7 @@ if ($route === 'adminagent') {
     $depts = Dept::getDepartments(array('activeonly' => true, 'publiconly' => true));
     $v = ad_agent_values($s);
     if ($v['dept_id'] && !isset($depts[$v['dept_id']]) && $s->dept) $depts[$v['dept_id']] = (string) $s->dept;
-    app_json(array('values' => $v, 'isNew' => !$id, 'name' => $id ? (string) $s->getName() : '', 'primaryDepts' => ad_opts($depts), 'allDepts' => ad_opts(Dept::getDepartments()),
+    app_json(array('audit' => PluginManager::auditPlugin() ? true : false, 'values' => $v, 'isNew' => !$id, 'name' => $id ? (string) $s->getName() : '', 'primaryDepts' => ad_opts($depts), 'allDepts' => ad_opts(Dept::getDepartments()),
         'roles' => ad_opts(Role::getRoles()), 'teams' => ad_opts(Team::getTeams()), 'backends' => $bks, 'canSetPassword' => !$bk || $bk->supportsPasswordChange(),
         'twofa' => $twofa, 'permGroups' => ad_perm_groups(true), 'self' => $id == $thisstaff->getId(), 'csrf' => $ost->getCSRFToken()));
 }
@@ -532,6 +532,10 @@ if ($route === 'admindeptexport') {
     if (!$id || !($d = Dept::lookup($id)) || !Dept::export($d)) app_json(array('error' => 'export', 'message' => sprintf(__('Unable to export %s.'), __('Department'))), 500);
     exit;
 }
+
+/* the Help Desk Audit plugin's logs */
+if (strncmp($route, 'adminaudit', 10) === 0)
+    require(__DIR__ . '/app-audit.php');
 
 /* the dashboard's system logs and information live in their own file */
 if (strncmp($route, 'adminlog', 8) === 0 || strncmp($route, 'adminsystem', 11) === 0)

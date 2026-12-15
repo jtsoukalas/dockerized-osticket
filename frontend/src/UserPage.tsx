@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { AuthError, addUserNote, fetchOrgs, fetchUser, saveUser, setUserOrg, userAccount, userAction, type AccountOp, type FieldInfo, type UserPageData } from './api'
 import { Dialog } from './Actions'
+import { AuditDialog } from './Audit'
 import { t } from './i18n'
 
 type Props = { id: number }
@@ -134,6 +135,7 @@ export default function UserPage({ id }: Props) {
   const [tab, setTab] = useState<'tickets' | 'notes'>('tickets')
   const [dialog, setDialog] = useState<'org' | 'account' | 'delete' | null>(null)
   const [menu, setMenu] = useState(false)
+  const [audit, setAudit] = useState(false)
   const [msg, setMsg] = useState('')
   const [delTickets, setDelTickets] = useState(false)
 
@@ -190,6 +192,7 @@ export default function UserPage({ id }: Props) {
                 {u.account && (u.account.confirmed
                   ? <button type="button" role="menuitem" onClick={() => account({ op: 'reset' }, t('Password reset e-mail sent'))}>{t('Send Password Reset Email')}</button>
                   : <button type="button" role="menuitem" onClick={() => account({ op: 'activation' }, t('Account activation e-mail sent'))}>{t('Send Activation Email')}</button>)}
+                {u.audit && <button type="button" role="menuitem" onClick={() => { setMenu(false); setAudit(true) }}>{t('View Audit Log')}</button>}
                 {u.can.edit && <button type="button" role="menuitem" onClick={() => { setMenu(false); setDialog('org') }}>{u.org ? t('Change Organization') : t('Add Organization')}</button>}
               </div>
             )}
@@ -197,6 +200,7 @@ export default function UserPage({ id }: Props) {
         </div>
       </header>
       {msg && <p className="state ok" role="status">{msg}</p>}
+      {audit && <AuditDialog scope="user" id={u.id} title={t('Audit Logs')} onClose={() => setAudit(false)} />}
 
       <div className="usergrid">
         <Profile u={u} onData={setU} fail={fail} />

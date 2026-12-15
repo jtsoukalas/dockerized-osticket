@@ -9,6 +9,7 @@ export type Shell = {
   name: string
   firstName: string
   admin: boolean
+  audit?: boolean // the Help Desk Audit plugin is on and the agent is an admin
   force?: boolean // the agent must change their password first: only My Profile may be used
   logout: string
   canCreate: boolean
@@ -86,6 +87,7 @@ export type Entry = {
   html: string
 }
 export type Ticket = {
+  audit?: boolean // the Help Desk Audit plugin is on and the agent is an admin
   lock?: { mine: boolean; by: string; seconds: number } | null
   id: number
   number: string
@@ -282,6 +284,7 @@ export const importUsers = async (csrf: string, pasted: string, file?: File | nu
 /* ---- one user ---- */
 export type UserAccountInfo = { username: string; confirmed: boolean; locked: boolean; pwreset: boolean; forbidPw: boolean }
 export type UserPageData = {
+  audit?: boolean
   id: number; name: string; email: string; org: { id: number; name: string } | null; status: string; avatar: string | null
   created: string; updated: string; groups: { title: string; fields: FieldInfo[] }[]; account: UserAccountInfo | null
   tickets: { id: number; number: string; subject: string; status: string; state: string; department: string; created: string; updated: string }[]
