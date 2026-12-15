@@ -51,6 +51,9 @@ class API {
             'dept_ids'  => 'varchar(255) NULL DEFAULT NULL',
             'topic_ids' => 'varchar(255) NULL DEFAULT NULL',
             'scopes'    => 'varchar(255) NULL DEFAULT NULL',
+            'rate_limit' => 'int unsigned NULL DEFAULT NULL',
+            'win_start' => 'int unsigned NOT NULL DEFAULT 0',
+            'win_count' => 'int unsigned NOT NULL DEFAULT 0',
         );
         foreach ($add as $col => $def) {
             if ($have && !isset($have[$col])) {
@@ -130,6 +133,23 @@ class API {
         case 'cron':   return (bool) $this->canExecuteCron();
         }
         return in_array($scope, $this->getScopes(), true);
+    }
+
+    /** Requests allowed per minute; 0 means no limit */
+    function getRateLimit() {
+        return (int) $this->ht['rate_limit'];
+    }
+
+    /** Count this request; the seconds to wait when the key is over its limit for the minute, else 0 */
+    function rateWait() {
+        if (!($limit = $this->getRateLimit()))
+            return 0;
+        $minute = (int) floor(time() / 60);
+        db_query('UPDATE '.API_KEY_TABLE.' SET win_count=IF(win_start='.$minute.', win_count+1, 1), win_start='.$minute
+            .' WHERE id='.db_input($this->getId()), false);
+        $res = db_query('SELECT win_count FROM '.API_KEY_TABLE.' WHERE id='.db_input($this->getId()), false);
+        $row = $res ? db_fetch_row($res) : null;
+        return ($row && (int) $row[0] > $limit) ? max(1, ($minute + 1) * 60 - time()) : 0;
     }
 
     function getExpires() {
@@ -282,6 +302,9 @@ class API {
                 $errors['extra_ips'] = sprintf(__('%s is not a valid address or range'), Format::htmlchars($rule));
             $extra[] = $rule;
         }
+        $rate = trim((string) ($vars['rate_limit'] ?? ''));
+        if ($rate !== '' && (!ctype_digit($rate) || (int) $rate > 1000000))
+            $errors['rate_limit'] = __('Enter a valid number');
         $scopes = implode(',', array_intersect(array_keys(self::$extraScopes), (array) ($vars['scopes'] ?? array())));
         $depts = implode(',', array_unique(array_map('intval', (array) ($vars['dept_ids'] ?? array()))));
         $topics = implode(',', array_unique(array_map('intval', (array) ($vars['topic_ids'] ?? array()))));
@@ -294,6 +317,7 @@ class API {
             .',dept_ids='.($depts === '' ? 'NULL' : db_input($depts))
             .',topic_ids='.($topics === '' ? 'NULL' : db_input($topics))
             .',scopes='.db_input($scopes)
+            .',rate_limit='.($rate === '' || (int) $rate === 0 ? 'NULL' : (int) $rate)
             .',isactive='.db_input($vars['isactive'])
             .',can_create_tickets='.db_input(isset($vars['can_create_tickets']) ? $vars['can_create_tickets'] : 0)
             .',can_reply_tickets='.db_input(isset($vars['can_reply_tickets']) ? $vars['can_reply_tickets'] : 0)
@@ -375,6 +399,12 @@ class ApiController extends Controller {
         $remote = $this->getRemoteAddr();
         if (!$key->allowsIP($remote))
             return $this->exerr(401, __('API key not found/active or source IP not authorized'));
+
+        if (($wait = $key->rateWait())) {
+            if (!headers_sent())
+                header('Retry-After: '.$wait);
+            return $this->exerr(429, sprintf(__('Too many requests for this API key; try again in %d seconds'), $wait));
+        }
 
         $key->touch($remote);
         return $key;

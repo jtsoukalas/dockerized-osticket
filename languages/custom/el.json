@@ -850,5 +850,9 @@
  "Can assign tickets to agents": "Μπορεί να αναθέτει αιτήματα σε πράκτορες",
  "Can manage filters and list items": "Μπορεί να διαχειρίζεται φίλτρα και στοιχεία λιστών",
  "Can read help topics, departments, teams and lists": "Μπορεί να διαβάζει θέματα βοήθειας, τμήματα, ομάδες και λίστες",
- "Can read tickets and their attachments": "Μπορεί να διαβάζει αιτήματα και τα συνημμένα τους"
+ "Can read tickets and their attachments": "Μπορεί να διαβάζει αιτήματα και τα συνημμένα τους",
+ "Enter a valid number": "Εισάγετε έγκυρο αριθμό",
+ "Requests per minute": "Αιτήματα ανά λεπτό",
+ "Over this many requests in a minute the key gets \"too many requests\" until the next minute; leave empty for no limit": "Πάνω από αυτά τα αιτήματα ανά λεπτό το κλειδί παίρνει «πάρα πολλά αιτήματα» μέχρι το επόμενο λεπτό· αφήστε κενό για χωρίς όριο",
+ "Too many requests for this API key; try again in %d seconds": "Πάρα πολλά αιτήματα για αυτό το κλειδί API· δοκιμάστε ξανά σε %d δευτερόλεπτα"
 }

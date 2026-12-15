@@ -429,21 +429,23 @@ function mg_res($name) {
                 foreach (Dept::getDepartments() as $did => $dname) $depts[] = array('id' => (string) $did, 'name' => (string) $dname);
                 $f[] = array('k' => 'topic_ids', 'label' => __('Only these help topics'), 'type' => 'multi', 'options' => $topics, 'help' => __('Tickets from this key may only use the ticked topics; tick none for any'));
                 $f[] = array('k' => 'dept_ids', 'label' => __('Only these departments'), 'type' => 'multi', 'options' => $depts, 'help' => __('Tickets from this key may only go to the ticked departments; tick none for any'));
+                $f[] = array('k' => 'rate_limit', 'label' => __('Requests per minute'), 'type' => 'number', 'help' => __('Over this many requests in a minute the key gets "too many requests" until the next minute; leave empty for no limit'));
                 if ($o) $f[] = array('k' => 'usage', 'label' => __('Use'), 'type' => 'readonly');
                 $f[] = array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'textarea');
                 return $f;
             },
             'values' => function ($o) {
-                if (!$o) return array('ipaddr' => '', 'isactive' => 1, 'can_create_tickets' => true, 'can_reply_tickets' => false, 'can_exec_cron' => false, 'scope_read' => true, 'scope_assign' => false, 'scope_meta' => false, 'scope_manage' => false, 'notes' => '', 'extra_ips' => '', 'expires' => '', 'topic_ids' => array(), 'dept_ids' => array());
+                if (!$o) return array('ipaddr' => '', 'isactive' => 1, 'can_create_tickets' => true, 'can_reply_tickets' => false, 'can_exec_cron' => false, 'scope_read' => true, 'scope_assign' => false, 'scope_meta' => false, 'scope_manage' => false, 'notes' => '', 'extra_ips' => '', 'expires' => '', 'rate_limit' => '', 'topic_ids' => array(), 'dept_ids' => array());
                 $h = $o->getHashtable();
                 $usage = $h['last_used'] ? sprintf(__('%1$s from %2$s, %3$d requests in all'), Format::datetime($h['last_used']), $h['last_ip'], (int) $h['uses']) : __('Never used');
                 return array('apikey' => (string) $h['apikey'], 'ipaddr' => (string) $h['ipaddr'], 'isactive' => (int) (bool) $h['isactive'], 'can_create_tickets' => (bool) $h['can_create_tickets'], 'can_reply_tickets' => (bool) $h['can_reply_tickets'], 'can_exec_cron' => (bool) $h['can_exec_cron'], 'notes' => (string) $h['notes'],
                     'scope_read' => $o->hasScope('read'), 'scope_assign' => $o->hasScope('assign'), 'scope_meta' => $o->hasScope('meta'), 'scope_manage' => $o->hasScope('manage'),
+                    'rate_limit' => $o->getRateLimit() ?: '',
                     'extra_ips' => implode("\n", $o->getExtraIPs()), 'expires' => $h['expires'] ? substr($h['expires'], 0, 10) : '', 'topic_ids' => array_map('strval', $o->getTopicIds()), 'dept_ids' => array_map('strval', $o->getDeptIds()), 'usage' => $usage);
             },
             'save' => function ($in, &$errors, $o) {
                 $v = array('ipaddr' => mg_s($in, 'ipaddr'), 'isactive' => (int) mg_s($in, 'isactive'), 'notes' => mg_s($in, 'notes'),
-                    'extra_ips' => mg_s($in, 'extra_ips'), 'expires' => mg_s($in, 'expires'),
+                    'extra_ips' => mg_s($in, 'extra_ips'), 'expires' => mg_s($in, 'expires'), 'rate_limit' => mg_s($in, 'rate_limit'),
                     'topic_ids' => isset($in['topic_ids']) && is_array($in['topic_ids']) ? $in['topic_ids'] : array(),
                     'dept_ids' => isset($in['dept_ids']) && is_array($in['dept_ids']) ? $in['dept_ids'] : array());
                 foreach (array('can_create_tickets', 'can_reply_tickets', 'can_exec_cron') as $k) if (mg_b($in, $k)) $v[$k] = 1;
