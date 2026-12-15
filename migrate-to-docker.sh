@@ -131,7 +131,7 @@ dump_old_db() {   # DEST.gz
     rm -f "$out.err"; gzip -f "$out"; chmod 600 "$1"
     gzip -t "$1" || { bad "The dump is not a valid gzip file"; return 1; }
     if zcat "$1" | grep -qi 'utf8mb4_uca1400\|utf8mb3_uca1400'; then
-        bad "The dump uses MariaDB-only collations (uca1400) that MySQL 8 cannot import."
+        bad "The dump uses MariaDB-only collations (uca1400) that MySQL 8.4 cannot import."
         info "Convert the tables on the old server first, or ask for a MariaDB-based Docker setup."
         return 1
     fi
@@ -257,7 +257,7 @@ preflight() {
     size=$(old_sql "SELECT ROUND(SUM(data_length+index_length)/1024/1024) FROM information_schema.tables WHERE table_schema=DATABASE()")
     ok "Database $DB_NAME (prefix $DB_PREFIX), server $ver, about ${size:-?} MB"
     DB_MB=${size:-0}
-    case "$ver" in *MariaDB*) warn "MariaDB source: the dump is imported into MySQL 8 (checked for incompatible collations at dump time)." ;; esac
+    case "$ver" in *MariaDB*) warn "MariaDB source: the dump is imported into MySQL 8.4 (checked for incompatible collations at dump time)." ;; esac
     TICKETS=$(old_sql "SELECT COUNT(*) FROM ${DB_PREFIX}ticket")
     ok "${TICKETS:-?} tickets"
 
@@ -433,8 +433,10 @@ build_images() {
 
 import_db() {   # DUMP.gz
     dc exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "DROP DATABASE IF EXISTS \`$MYSQL_DATABASE\`; CREATE DATABASE \`$MYSQL_DATABASE\` CHARACTER SET utf8mb4; GRANT ALL ON \`$MYSQL_DATABASE\`.* TO \"$MYSQL_USER\"@\"%\";"' >/dev/null 2>&1 || { bad "Could not recreate the new database"; return 1; }
-    if ! zcat "$1" | dc exec -T db sh -c 'mysql --max-allowed-packet=256M -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' 2>"$BACKUP_DIR/import.err"; then
-        bad "Import into MySQL 8 failed:"; head -5 "$BACKUP_DIR/import.err" | sed 's/^/      /'; return 1
+    # Views, triggers and routines are dumped with DEFINER=`olduser`@`host`; that user does not exist in the new database
+    # (error 1449), so the definer is dropped and the objects belong to whoever imports them.
+    if ! zcat "$1" | LC_ALL=C sed -E 's/DEFINER[[:space:]]*=[[:space:]]*(`[^`]*`|[^[:space:]`@]+)@(`[^`]*`|[^[:space:]`*]+)//g' | dc exec -T db sh -c 'mysql --max-allowed-packet=256M -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' 2>"$BACKUP_DIR/import.err"; then
+        bad "Import into MySQL 8.4 failed:"; head -5 "$BACKUP_DIR/import.err" | sed 's/^/      /'; return 1
     fi
     if [ -n "$FS_PLUGIN_PATH" ]; then
         new_sql "UPDATE ${DB_PREFIX}config SET value='$CONTAINER_ATTACH' WHERE namespace LIKE 'plugin.%' AND \`key\`='uploadpath'" >/dev/null
