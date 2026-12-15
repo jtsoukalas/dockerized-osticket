@@ -146,7 +146,7 @@ export function Dashboard() {
               <p className="dash-sub">{t('Overdue events in the last %d days.', d.range)}</p>
             </div>
             <div className="dash-card"><h2>{t('Workload per agent')}</h2>
-              <Bars empty="" rows={d.agents.map((a) => ({ name: a.name, n: a.open, n2: a.closed, cls: 'st-open' }))} />
+              <div className="dash-scroll"><Bars empty="" rows={d.agents.map((a) => ({ name: a.name, n: a.open, n2: a.closed, cls: 'st-open' }))} /></div>
               <p className="dash-sub"><span className="key st-open" /> {t('Open now')} &nbsp; <span className="key st-closed" /> {t('Closed in last %d days', d.range)}</p>
             </div>
             <div className="dash-card"><h2>{t('Tickets by channel')}</h2><Bars empty={t('No tickets created in the last %d days.', d.range)} rows={d.sources.map((s) => ({ name: s.name, n: s.n, cls: 'st-open' }))} /></div>

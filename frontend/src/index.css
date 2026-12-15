@@ -451,7 +451,9 @@ fieldset.multi legend { font-size: 13px; color: var(--muted); padding: 0; margin
 .dash-seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 6px; overflow: hidden; }
 .dash-seg button { background: var(--card); color: var(--text); border: 0; padding: 5px 12px; cursor: pointer; font: inherit; }
 .dash-seg button.on { background: var(--primary-solid); color: #fff; }
-.dash-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.dash-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; margin-bottom: 12px; align-items: start; }
+/* a long list (many agents) scrolls inside its card instead of stretching its neighbours */
+.dash-scroll { max-height: 320px; overflow: auto; padding-right: 6px; }
 .dash-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
 .dash-grid2 .dash-card { margin-bottom: 0; }
 .dash-card h2 { margin: 0 0 10px; font-size: 15px; }
