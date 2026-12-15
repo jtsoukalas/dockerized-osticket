@@ -41,26 +41,53 @@ export function KbBrowse({ cid }: { cid?: number }) {
   const { data, error } = useLoad(() => fetchKb(searching ? { q: applied, topic, cid: cat || undefined } : { cid }), [applied, topic, cat, cid, searching])
 
   const clear = () => { setQ(''); setApplied(''); setTopic(0); if (!cid) setCat(0) }
-  const faqList = (rows: NonNullable<KbData['faqs']>) => (
-    <ol className="kblist">
+  const faqRows = (rows: NonNullable<KbData['faqs']>) => (
+    <ul className="kbrows">
       {rows.map((f) => (
-        <li key={f.id}><a href={`#/kb/faq/${f.id}`}>{f.question}</a> <span className={'badge ' + (f.published ? 'open' : 'closed')}>{f.visibility}</span>{f.attachments && <span title={t('Attachments')}> 📎</span>}
-          {searching && f.category && <small className="muted"> · {f.category.name}</small>}</li>
+        <li key={f.id}>
+          <a className="kbrow" href={`#/kb/faq/${f.id}`}>
+            <span className="kbrow-main">
+              <span className="kbrow-title">{f.question}{f.attachments && <span title={t('Attachments')}> 📎</span>}</span>
+              {f.excerpt && <span className="kbrow-excerpt">{f.excerpt}</span>}
+              {searching && f.category && <span className="kbrow-cat">{f.category.name}</span>}
+            </span>
+            <span className="kbrow-side"><span className={'badge ' + (f.published ? 'open' : 'closed')}>{f.visibility}</span><small className="muted">{f.updated}</small></span>
+          </a>
+        </li>
       ))}
-    </ol>
+    </ul>
   )
-  const catRow = (c: KbCategory) => (
-    <div key={c.id} className="kbcat">
-      <h3><a href={`#/kb/cat/${c.id}`}>{c.name}</a> <small className="muted">({c.faqs}) · {c.type}</small></h3>
+  const catCard = (c: KbCategory) => (
+    <article key={c.id} className="kbcard">
+      <header>
+        <h3><a href={`#/kb/cat/${c.id}`}>{c.name}</a></h3>
+        <span className="kbcount">{c.faqs}</span>
+      </header>
+      <div className="kbmeta"><span className={'kbvis' + (c.public ? ' pub' : '')}>{c.type}</span><small className="muted">{t('Last Updated')} {c.updated}</small></div>
       {c.description && <div className="kbdesc" dangerouslySetInnerHTML={{ __html: c.description }} />}
-      {c.children && c.children.length > 0 && <ul className="kbsub">{c.children.map((s) => <li key={s.id}><a href={`#/kb/cat/${s.id}`}>{s.name}</a> <small className="muted">({s.faqs}) · {s.type}</small></li>)}</ul>}
-    </div>
+      {c.children && c.children.length > 0 && <div className="kbchips">{c.children.map((s) => <a key={s.id} href={`#/kb/cat/${s.id}`}>{s.name} <small>{s.faqs}</small></a>)}</div>}
+      {c.top ? (c.top.length > 0 ? (
+        <ul className="kbtop">{c.top.map((f) => <li key={f.id}><a href={`#/kb/faq/${f.id}`}>{f.question}</a></li>)}</ul>
+      ) : (
+        <p className="muted kbnone">{t('No articles yet')}{data?.can.manage && <> · <a href={`#/kb/faq/new/${c.id}`}>{t('Add an article')}</a></>}</p>
+      )) : null}
+      {c.faqs > 0 && <a className="kbmore" href={`#/kb/cat/${c.id}`}>{t('View all')} →</a>}
+    </article>
   )
+  const title = searching ? t('Search Results') : data?.mode === 'category' ? data.category?.fullName : t('Knowledgebase')
 
   return (
     <div className="users kb">
-      <form className="usersearch" role="search" onSubmit={(e) => { e.preventDefault(); setApplied(q.trim()) }}>
-        <input type="text" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder={t('Search the knowledgebase')} aria-label={t('Search')} />
+      <div className="kbhead">
+        <h1>{title}{data?.faqs && <span className="count">({data.faqs.length})</span>}</h1>
+        <div className="toolbar">
+          {data?.can.manage && data.mode === 'home' && <a className="btn" href="#/kb/categories/new">＋ {t('Add Category')}</a>}
+          {data?.can.manage && data.mode === 'category' && data.category && <a className="btn" href={`#/kb/categories/${data.category.id}`}>{t('Edit Category')}</a>}
+          {data?.can.manage && <a className="btn primary" href={`#/kb/faq/new${cid ? '/' + cid : ''}`}>＋ {t('Add New FAQ')}</a>}
+        </div>
+      </div>
+      <form className="kbsearch" role="search" onSubmit={(e) => { e.preventDefault(); setApplied(q.trim()) }}>
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder={t('Search the knowledgebase')} aria-label={t('Search')} />
         <select aria-label={t('Category')} value={cat} onChange={(e) => setCat(Number(e.target.value))}>
           <option value={0}>{t('All Categories')}</option>
           {data?.filters.categories.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}
@@ -74,27 +101,29 @@ export function KbBrowse({ cid }: { cid?: number }) {
         <button type="submit" className="send">{t('Search')}</button>
         {(applied || topic > 0) && <button type="button" className="btn" onClick={clear}>{t('Clear search')}</button>}
       </form>
-
-      <div className="usershead">
-        <h1>{searching ? t('Search Results') : data?.mode === 'category' ? data.category?.fullName : t('Frequently Asked Questions')}{data?.faqs && <span className="count">({data.faqs.length})</span>}</h1>
-        <div className="toolbar">
-          {data?.can.manage && <a className="btn" href={`#/kb/faq/new${cid ? '/' + cid : ''}`}>＋ {t('Add New FAQ')}</a>}
-          {data?.can.manage && data.mode === 'category' && data.category && <a className="btn" href={`#/kb/categories/${data.category.id}`}>{t('Edit Category')}</a>}
-        </div>
-      </div>
       {error && <div className="state err" role="alert">{error}</div>}
       {!data && !error && <SkPage />}
       {data?.mode === 'category' && data.category && (
         <>
           <Crumbs items={[{ href: '#/kb', label: t('All Categories') }, ...(data.category.parent ? [{ href: `#/kb/cat/${data.category.parent}`, label: '…' }] : []), { label: data.category.name }]} />
-          <p className="muted">{data.category.type} · {t('Last Updated')} {data.category.updated}</p>
-          {data.category.description && <div className="kbdesc" dangerouslySetInnerHTML={{ __html: data.category.description }} />}
-          {data.category.children && data.category.children.length > 0 && <ul className="kbsub">{data.category.children.map((s) => <li key={s.id}><a href={`#/kb/cat/${s.id}`}>{s.name}</a> <small className="muted">({s.faqs}) · {s.type}</small></li>)}</ul>}
-          {data.faqs && data.faqs.length > 0 ? faqList(data.faqs) : !data.category.children?.length && <p className="muted">{t('Category does not have FAQs')}</p>}
+          <p className="muted kbmeta">{data.category.type} · {t('Last Updated')} {data.category.updated}</p>
+          {data.category.description && <div className="kbdesc kbintro" dangerouslySetInnerHTML={{ __html: data.category.description }} />}
+          {data.category.children && data.category.children.length > 0 && <div className="kbgrid sub">{data.category.children.map(catCard)}</div>}
+          {data.faqs && data.faqs.length > 0 ? faqRows(data.faqs) : !data.category.children?.length && <p className="muted">{t('Category does not have FAQs')}</p>}
         </>
       )}
-      {data?.mode === 'search' && (data.faqs?.length ? faqList(data.faqs) : <p className="muted">{t('The search did not match any FAQs.')}</p>)}
-      {data?.mode === 'home' && (data.categories?.length ? <div className="kbhome">{data.categories.map(catRow)}</div> : <p className="muted">{t('NO FAQs found')}</p>)}
+      {data?.mode === 'search' && (data.faqs?.length ? faqRows(data.faqs) : <p className="muted">{t('The search did not match any FAQs.')}</p>)}
+      {data?.mode === 'home' && (data.categories?.length ? (
+        <div className="kbmain">
+          <div className="kbgrid">{data.categories.map(catCard)}</div>
+          {data.recent && data.recent.length > 0 && (
+            <aside className="kbside" aria-label={t('Recently updated')}>
+              <h2>{t('Recently updated')}</h2>
+              <ul>{data.recent.map((f) => <li key={f.id}><a href={`#/kb/faq/${f.id}`}>{f.question}</a><small className="muted">{f.category ? f.category.name + ' · ' : ''}{f.updated}</small></li>)}</ul>
+            </aside>
+          )}
+        </div>
+      ) : <p className="muted">{t('NO FAQs found')}</p>)}
     </div>
   )
 }

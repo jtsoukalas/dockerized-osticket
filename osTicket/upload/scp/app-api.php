@@ -1297,10 +1297,25 @@ function app_kb_category_row($C) {
         'updated' => Format::datetime($C->getUpdateDate()), 'parent' => $C->category_pid ? (int) $C->category_pid : 0);
 }
 
-function app_kb_faq_row($F) {
-    return array('id' => (int) $F->getId(), 'question' => (string) $F->getLocalQuestion(), 'visibility' => (string) $F->getVisibilityDescription(),
-        'published' => (bool) $F->isPublished(), 'attachments' => $F->getLocalAttachments()->count() > 0,
+function app_kb_faq_row($F, $excerpt = false) {
+    $row = array('id' => (int) $F->getId(), 'question' => (string) $F->getLocalQuestion(), 'visibility' => (string) $F->getVisibilityDescription(),
+        'published' => (bool) $F->isPublished(), 'attachments' => $F->getLocalAttachments()->count() > 0, 'updated' => Format::datetime($F->getUpdateDate()),
         'category' => $F->getCategory() ? array('id' => (int) $F->getCategoryId(), 'name' => (string) $F->getCategory()->getFullName()) : null);
+    if ($excerpt) {
+        // the first words of the answer, as plain text
+        $txt = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string) $F->getLocalAnswer()), ENT_QUOTES, 'UTF-8')));
+        $row['excerpt'] = mb_strimwidth($txt, 0, 170, '…', 'UTF-8');
+    }
+    return $row;
+}
+
+// an article the agent may see: one that belongs to help topics is hidden when the agent has none of them
+function app_kb_faq_visible($F, $staffTopics) {
+    if ($staffTopics === null || !($ids = $F->getHelpTopicsIds()))
+        return true;
+    foreach ($ids as $v)
+        if (array_key_exists($v, $staffTopics)) return true;
+    return false;
 }
 
 // the help topics this agent may filter by (all of them for agents with department-wide access)
@@ -1349,14 +1364,9 @@ if ($route === 'kb') {
         $children = array();
         foreach ($C->children as $c) $children[] = app_kb_category_row($c);
         $rows = array();
-        $filter = $staffTopics !== null;
         foreach ($C->faqs as $F) {
-            if ($filter && ($ids = $F->getHelpTopicsIds())) {
-                $show = false;
-                foreach ($ids as $v) if (array_key_exists($v, $staffTopics)) $show = true;
-                if (!$show) continue;
-            }
-            $rows[] = app_kb_faq_row($F);
+            if (!app_kb_faq_visible($F, $staffTopics)) continue;
+            $rows[] = app_kb_faq_row($F, true);
         }
         $out['mode'] = 'category';
         $out['category'] = app_kb_category_row($C) + array('description' => (string) Format::safe_html($C->getLocalDescriptionWithImages()), 'children' => $children);
@@ -1370,10 +1380,25 @@ if ($route === 'kb') {
     foreach ($cats as $C) {
         $children = array();
         foreach ($C->children as $c) $children[] = app_kb_category_row($c);
-        $rows[] = app_kb_category_row($C) + array('description' => (string) Format::safe_html($C->getLocalDescriptionWithImages()), 'children' => $children);
+        // the latest articles of the category, for its card
+        $top = array();
+        foreach (FAQ::objects()->filter(array('category_id' => $C->getId()))->order_by('-updated')->limit(25) as $F) {
+            if (!app_kb_faq_visible($F, $staffTopics)) continue;
+            $top[] = array('id' => (int) $F->getId(), 'question' => (string) $F->getLocalQuestion());
+            if (count($top) >= 3) break;
+        }
+        $rows[] = app_kb_category_row($C) + array('description' => (string) Format::safe_html($C->getLocalDescriptionWithImages()), 'children' => $children, 'top' => $top);
+    }
+    // the most recently changed articles, for the side list
+    $recent = array();
+    foreach (FAQ::objects()->order_by('-updated')->limit(30) as $F) {
+        if (!app_kb_faq_visible($F, $staffTopics)) continue;
+        $recent[] = app_kb_faq_row($F);
+        if (count($recent) >= 6) break;
     }
     $out['mode'] = 'home';
     $out['categories'] = $rows;
+    $out['recent'] = $recent;
     app_json($out);
 }
 

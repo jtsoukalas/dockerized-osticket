@@ -346,12 +346,12 @@ export const actTaskBulk = (csrf: string, p: { action: 'assign' | 'delete' | 'tr
   send<{ ok: boolean; done: number; failed: number }>('taskbulk', csrf, p)
 
 /* ---- knowledge base ---- */
-export type KbCategory = { id: number; name: string; fullName: string; type: string; public: number; faqs: number; updated: string; parent: number; description?: string; children?: KbCategory[] }
-export type KbFaqRow = { id: number; question: string; visibility: string; published: boolean; attachments: boolean; category: { id: number; name: string } | null }
+export type KbCategory = { id: number; name: string; fullName: string; type: string; public: number; faqs: number; updated: string; parent: number; description?: string; children?: KbCategory[]; top?: { id: number; question: string }[] }
+export type KbFaqRow = { id: number; question: string; visibility: string; published: boolean; attachments: boolean; updated: string; excerpt?: string; category: { id: number; name: string } | null }
 export type KbData = {
   mode: 'home' | 'category' | 'search'; can: { manage: boolean }; csrf: string
   filters: { total: number; categories: { id: number; name: string; count: number }[]; topics: { id: number; name: string; count: number }[] }
-  categories?: KbCategory[]; category?: KbCategory; faqs?: KbFaqRow[]
+  categories?: KbCategory[]; category?: KbCategory; faqs?: KbFaqRow[]; recent?: KbFaqRow[]
 }
 export const fetchKb = (p: { cid?: number; q?: string; topic?: number }) => get<KbData>({ r: 'kb', cid: p.cid, q: p.q, topic: p.topic })
 export type FaqPage = {
