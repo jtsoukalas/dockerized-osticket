@@ -130,7 +130,7 @@ dump_old_db() {   # DEST.gz
     fi
     rm -f "$out.err"; gzip -f "$out"; chmod 600 "$1"
     gzip -t "$1" || { bad "The dump is not a valid gzip file"; return 1; }
-    if zcat "$1" | grep -qi 'utf8mb4_uca1400\|utf8mb3_uca1400'; then
+    if zcat "$1" | grep -i 'utf8mb4_uca1400\|utf8mb3_uca1400' >/dev/null; then
         bad "The dump uses MariaDB-only collations (uca1400) that MySQL 8.4 cannot import."
         info "Convert the tables on the old server first, or ask for a MariaDB-based Docker setup."
         return 1
@@ -497,7 +497,7 @@ verify() {
     local hdr; hdr=$(curl -fsI "http://127.0.0.1:$port/scp/login.php" 2>/dev/null)
     [ -n "$hdr" ] && ok "login page answers" || bad "login page does not answer"
     echo "$hdr" | grep -qi 'x-content-type-options\|x-frame-options' && ok "security headers present" || warn "security headers not seen on the login page"
-    if dc logs web 2>&1 | grep -aqE 'PHP (Fatal|Parse) error'; then bad "PHP errors in the container log"; else ok "no PHP fatal errors in the container log"; fi
+    if dc logs web 2>&1 | grep -aE 'PHP (Fatal|Parse) error' >/dev/null; then bad "PHP errors in the container log"; else ok "no PHP fatal errors in the container log"; fi
     local pub; pub=$(docker ps --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Names}} {{.Ports}}' | grep -E '0\.0\.0\.0|:::' || true)
     [ -z "$pub" ] && ok "nothing is published on the network (127.0.0.1 only)" || bad "published beyond 127.0.0.1: $pub"
     [ "$PROBLEMS" -eq 0 ]
@@ -630,7 +630,8 @@ env_del() { grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.tmp"; mv "$ENV_FILE.tmp" "$E
 
 # Reads a curl -i answer for the staff login address: the old (classic) site returns the login page, which says "osTicket";
 # version 3 and later redirects it to the React screens (/scp/app/).
-looks_like_site() { grep -qi 'osticket\|^location: .*/scp/app/'; }
+# (grep without -q on purpose: with pipefail, -q stops reading at the first match, curl is killed mid-answer and the pipeline fails)
+looks_like_site() { grep -i 'osticket\|^location: .*/scp/app/' >/dev/null; }
 
 serves_site() {   # PORT → 0 when the site answers on that port (tried on 127.0.0.1 and on this machine's own addresses, since a virtual host can be bound to one address)
     local host addr; host=$(old_sql "SELECT value FROM ${DB_PREFIX}config WHERE namespace='core' AND \`key\`='helpdesk_url'" | sed -E 's#^[a-z]+://##; s#/.*##')
