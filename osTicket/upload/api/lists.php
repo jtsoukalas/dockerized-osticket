@@ -58,7 +58,7 @@ class ListsApiController extends ApiController {
 
     function getList($format='json') {
         try {
-            if (!($key = $this->requireApiKey()))
+            if (!($key = $this->requireScope('meta')))
                 return $this->exerr(401, 'API key not authorized');
 
             $lists = DynamicList::objects()->order_by('name');
@@ -85,7 +85,7 @@ class ListsApiController extends ApiController {
 
     function create($id, $format='json') {
         try {
-            if (!($key = $this->requireApiKey()))
+            if (!($key = $this->requireScope('manage')))
                 return $this->exerr(401, 'API key not authorized');
 
             $data = $this->getRequest('json');

@@ -414,8 +414,12 @@ function mg_res($name) {
                 if ($o) $f[] = array('k' => 'apikey', 'label' => __('API Key'), 'type' => 'readonly');
                 $f[] = array('k' => 'ipaddr', 'label' => __('IP Address'), 'type' => 'text', 'readonly' => (bool) $o, 'help' => $o ? '' : __('Valid IP is required'));
                 $f[] = array('k' => 'isactive', 'label' => __('Status'), 'type' => 'select', 'options' => $mg_status, 'num' => true);
-                $f[] = array('k' => 'can_create_tickets', 'label' => __('Services'), 'type' => 'check', 'text' => __('Can Create Tickets <em>(XML/JSON/EMAIL)</em>'));
+                $f[] = array('k' => 'can_create_tickets', 'label' => __('Permissions'), 'type' => 'check', 'text' => __('Can Create Tickets <em>(XML/JSON/EMAIL)</em>'));
                 $f[] = array('k' => 'can_reply_tickets', 'label' => '', 'type' => 'check', 'text' => __('Can Reply to Tickets <em>(JSON)</em>'));
+                $f[] = array('k' => 'scope_read', 'label' => '', 'type' => 'check', 'text' => __('Can read tickets and their attachments'));
+                $f[] = array('k' => 'scope_assign', 'label' => '', 'type' => 'check', 'text' => __('Can assign tickets to agents'));
+                $f[] = array('k' => 'scope_meta', 'label' => '', 'type' => 'check', 'text' => __('Can read help topics, departments, teams and lists'));
+                $f[] = array('k' => 'scope_manage', 'label' => '', 'type' => 'check', 'text' => __('Can manage filters and list items'));
                 $f[] = array('k' => 'can_exec_cron', 'label' => '', 'type' => 'check', 'text' => __('Can Execute Cron'));
                 $f[] = array('k' => 'extra_ips', 'label' => __('More addresses'), 'type' => 'textarea', 'help' => __('One address or range (such as 10.0.0.0/24) per line; the key also works from these'));
                 $f[] = array('k' => 'expires', 'label' => __('Expires'), 'type' => 'date', 'help' => __('Works until the end of this day; leave empty for no end'));
@@ -430,10 +434,11 @@ function mg_res($name) {
                 return $f;
             },
             'values' => function ($o) {
-                if (!$o) return array('ipaddr' => '', 'isactive' => 1, 'can_create_tickets' => true, 'can_reply_tickets' => false, 'can_exec_cron' => true, 'notes' => '', 'extra_ips' => '', 'expires' => '', 'topic_ids' => array(), 'dept_ids' => array());
+                if (!$o) return array('ipaddr' => '', 'isactive' => 1, 'can_create_tickets' => true, 'can_reply_tickets' => false, 'can_exec_cron' => false, 'scope_read' => true, 'scope_assign' => false, 'scope_meta' => false, 'scope_manage' => false, 'notes' => '', 'extra_ips' => '', 'expires' => '', 'topic_ids' => array(), 'dept_ids' => array());
                 $h = $o->getHashtable();
                 $usage = $h['last_used'] ? sprintf(__('%1$s from %2$s, %3$d requests in all'), Format::datetime($h['last_used']), $h['last_ip'], (int) $h['uses']) : __('Never used');
                 return array('apikey' => (string) $h['apikey'], 'ipaddr' => (string) $h['ipaddr'], 'isactive' => (int) (bool) $h['isactive'], 'can_create_tickets' => (bool) $h['can_create_tickets'], 'can_reply_tickets' => (bool) $h['can_reply_tickets'], 'can_exec_cron' => (bool) $h['can_exec_cron'], 'notes' => (string) $h['notes'],
+                    'scope_read' => $o->hasScope('read'), 'scope_assign' => $o->hasScope('assign'), 'scope_meta' => $o->hasScope('meta'), 'scope_manage' => $o->hasScope('manage'),
                     'extra_ips' => implode("\n", $o->getExtraIPs()), 'expires' => $h['expires'] ? substr($h['expires'], 0, 10) : '', 'topic_ids' => array_map('strval', $o->getTopicIds()), 'dept_ids' => array_map('strval', $o->getDeptIds()), 'usage' => $usage);
             },
             'save' => function ($in, &$errors, $o) {
@@ -442,6 +447,8 @@ function mg_res($name) {
                     'topic_ids' => isset($in['topic_ids']) && is_array($in['topic_ids']) ? $in['topic_ids'] : array(),
                     'dept_ids' => isset($in['dept_ids']) && is_array($in['dept_ids']) ? $in['dept_ids'] : array());
                 foreach (array('can_create_tickets', 'can_reply_tickets', 'can_exec_cron') as $k) if (mg_b($in, $k)) $v[$k] = 1;
+                $v['scopes'] = array();
+                foreach (array_keys(API::$extraScopes) as $k) if (mg_b($in, 'scope_' . $k)) $v['scopes'][] = $k;
                 if ($o) { return $o->update($v, $errors) ? $o : false; }
                 $id = API::add($v, $errors);
                 return $id ? API::lookup($id) : false;

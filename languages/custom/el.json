@@ -845,5 +845,10 @@
  "Unable to read email request": "Δεν ήταν δυνατή η ανάγνωση του αιτήματος email",
  "Unexpected Data": "Μη αναμενόμενα δεδομένα",
  "Use": "Χρήση",
- "Works until the end of this day; leave empty for no end": "Λειτουργεί μέχρι το τέλος αυτής της ημέρας· αφήστε κενό για χωρίς λήξη"
+ "Works until the end of this day; leave empty for no end": "Λειτουργεί μέχρι το τέλος αυτής της ημέρας· αφήστε κενό για χωρίς λήξη",
+ "API key not authorized for this action": "Το κλειδί API δεν επιτρέπεται για αυτή την ενέργεια",
+ "Can assign tickets to agents": "Μπορεί να αναθέτει αιτήματα σε πράκτορες",
+ "Can manage filters and list items": "Μπορεί να διαχειρίζεται φίλτρα και στοιχεία λιστών",
+ "Can read help topics, departments, teams and lists": "Μπορεί να διαβάζει θέματα βοήθειας, τμήματα, ομάδες και λίστες",
+ "Can read tickets and their attachments": "Μπορεί να διαβάζει αιτήματα και τα συνημμένα τους"
 }

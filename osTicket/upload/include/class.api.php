@@ -17,6 +17,14 @@ include_once INCLUDE_DIR.'class.controller.php';
 
 class API {
 
+    // what a key may do besides the three switches that osTicket has always had
+    static $extraScopes = array(
+        'read'   => 'Read tickets',
+        'assign' => 'Assign tickets',
+        'meta'   => 'Read help topics, departments, teams and lists',
+        'manage' => 'Manage filters and list items',
+    );
+
     var $id;
 
     var $ht;
@@ -42,10 +50,16 @@ class API {
             'extra_ips' => 'text NULL',
             'dept_ids'  => 'varchar(255) NULL DEFAULT NULL',
             'topic_ids' => 'varchar(255) NULL DEFAULT NULL',
+            'scopes'    => 'varchar(255) NULL DEFAULT NULL',
         );
-        foreach ($add as $col => $def)
-            if ($have && !isset($have[$col]))
+        foreach ($add as $col => $def) {
+            if ($have && !isset($have[$col])) {
                 db_query('ALTER TABLE '.API_KEY_TABLE.' ADD `'.$col.'` '.$def, false);
+                // keys that already exist keep every action they could use before; tighten them in the key's page
+                if ($col == 'scopes')
+                    db_query('UPDATE '.API_KEY_TABLE." SET scopes='".implode(',', array_keys(self::$extraScopes))."'", false);
+            }
+        }
     }
 
     function load($id=0) {
@@ -102,6 +116,20 @@ class API {
 
     function canExecuteCron() {
         return ($this->ht['can_exec_cron']);
+    }
+
+    function getScopes() {
+        return array_values(array_filter(array_map('trim', explode(',', (string) $this->ht['scopes']))));
+    }
+
+    /** May the key do this: create, reply, cron or one of the extra scopes */
+    function hasScope($scope) {
+        switch ($scope) {
+        case 'create': return (bool) $this->canCreateTickets();
+        case 'reply':  return (bool) $this->canReplyTickets();
+        case 'cron':   return (bool) $this->canExecuteCron();
+        }
+        return in_array($scope, $this->getScopes(), true);
     }
 
     function getExpires() {
@@ -254,6 +282,7 @@ class API {
                 $errors['extra_ips'] = sprintf(__('%s is not a valid address or range'), Format::htmlchars($rule));
             $extra[] = $rule;
         }
+        $scopes = implode(',', array_intersect(array_keys(self::$extraScopes), (array) ($vars['scopes'] ?? array())));
         $depts = implode(',', array_unique(array_map('intval', (array) ($vars['dept_ids'] ?? array()))));
         $topics = implode(',', array_unique(array_map('intval', (array) ($vars['topic_ids'] ?? array()))));
 
@@ -264,6 +293,7 @@ class API {
             .',extra_ips='.($extra ? db_input(implode("\n", $extra)) : 'NULL')
             .',dept_ids='.($depts === '' ? 'NULL' : db_input($depts))
             .',topic_ids='.($topics === '' ? 'NULL' : db_input($topics))
+            .',scopes='.db_input($scopes)
             .',isactive='.db_input($vars['isactive'])
             .',can_create_tickets='.db_input(isset($vars['can_create_tickets']) ? $vars['can_create_tickets'] : 0)
             .',can_reply_tickets='.db_input(isset($vars['can_reply_tickets']) ? $vars['can_reply_tickets'] : 0)
@@ -347,6 +377,15 @@ class ApiController extends Controller {
             return $this->exerr(401, __('API key not found/active or source IP not authorized'));
 
         $key->touch($remote);
+        return $key;
+    }
+
+    /** The key, if it may do this; otherwise the request ends with 403 */
+    function requireScope($scope) {
+        if (!($key = $this->requireApiKey()))
+            return null;
+        if (!$key->hasScope($scope))
+            return $this->exerr(403, __('API key not authorized for this action'));
         return $key;
     }
 
