@@ -397,12 +397,12 @@ function mg_res($name) {
 
     case 'apikey':
         API::ensureSchema();
-        $sorts = array('key' => 'apikey', 'status' => 'isactive', 'ip' => 'ipaddr', 'date' => 'created', 'created' => 'created', 'updated' => 'updated', 'used' => 'last_used', 'expires' => 'expires');
-        return array('title' => __('API Keys'), 'add' => __('Add New API Key'), 'one' => 'selected API key', 'many' => 'selected API keys', 'what' => __('this API key'), 'sorts' => $sorts, 'defsort' => 'key', 'sql' => array('table' => API_KEY_TABLE, 'cols' => 'id,apikey,ipaddr,isactive,created,updated,last_used,expires'),
+        $sorts = array('key' => 'key_prefix', 'status' => 'isactive', 'ip' => 'ipaddr', 'date' => 'created', 'created' => 'created', 'updated' => 'updated', 'used' => 'last_used', 'expires' => 'expires');
+        return array('title' => __('API Keys'), 'add' => __('Add New API Key'), 'one' => 'selected API key', 'many' => 'selected API keys', 'what' => __('this API key'), 'sorts' => $sorts, 'defsort' => 'key', 'sql' => array('table' => API_KEY_TABLE, 'cols' => 'id,key_prefix,ipaddr,isactive,created,updated,last_used,expires'),
             'cols' => array(array('key', __('API Key'), 'key'), array('ip', __('IP Address'), 'ip'), array('status', __('Status'), 'status'), array('used', __('Last used'), 'used'), array('expires', __('Expires'), 'expires'), array('created', __('Date Added'), 'date')),
             'row' => function ($o) {
                 $expired = $o['expires'] && strtotime($o['expires']) < time();
-                return array('id' => (int) $o['id'], 'locked' => false, 'key' => (string) $o['apikey'], 'ip' => (string) $o['ipaddr'],
+                return array('id' => (int) $o['id'], 'locked' => false, 'key' => (string) $o['key_prefix'] . '…', 'ip' => (string) $o['ipaddr'],
                     'status' => $expired ? mg_badge(0, '', __('Expired')) : mg_badge($o['isactive'], __('Active'), __('Disabled')),
                     'used' => $o['last_used'] ? (string) Format::datetime($o['last_used']) : __('Never'),
                     'expires' => $o['expires'] ? (string) Format::date($o['expires']) : '—',
@@ -411,7 +411,7 @@ function mg_res($name) {
             'acts' => array(array('enable', __('Enable')), array('disable', __('Disable'), true), array('delete', __('Delete'), true, '1')),
             'fields' => function ($o) use ($mg_status) {
                 $f = array();
-                if ($o) $f[] = array('k' => 'apikey', 'label' => __('API Key'), 'type' => 'readonly');
+                if ($o) $f[] = array('k' => 'apikey', 'label' => __('API Key'), 'type' => 'readonly', 'help' => __('Only the start of the key is kept; the full key was shown once when it was made'));
                 $f[] = array('k' => 'ipaddr', 'label' => __('IP Address'), 'type' => 'text', 'readonly' => (bool) $o, 'help' => $o ? '' : __('Valid IP is required'));
                 $f[] = array('k' => 'isactive', 'label' => __('Status'), 'type' => 'select', 'options' => $mg_status, 'num' => true);
                 $f[] = array('k' => 'can_create_tickets', 'label' => __('Permissions'), 'type' => 'check', 'text' => __('Can Create Tickets <em>(XML/JSON/EMAIL)</em>'));
@@ -437,8 +437,9 @@ function mg_res($name) {
             'values' => function ($o) {
                 if (!$o) return array('ipaddr' => '', 'isactive' => 1, 'can_create_tickets' => true, 'can_reply_tickets' => false, 'can_exec_cron' => false, 'scope_read' => true, 'scope_assign' => false, 'scope_meta' => false, 'scope_manage' => false, 'notes' => '', 'extra_ips' => '', 'expires' => '', 'rate_limit' => '', 'topic_ids' => array(), 'dept_ids' => array());
                 $h = $o->getHashtable();
-                $usage = $h['last_used'] ? sprintf(__('%1$s from %2$s, %3$d requests in all'), Format::datetime($h['last_used']), $h['last_ip'], (int) $h['uses']) : __('Never used');
-                return array('apikey' => (string) $h['apikey'], 'ipaddr' => (string) $h['ipaddr'], 'isactive' => (int) (bool) $h['isactive'], 'can_create_tickets' => (bool) $h['can_create_tickets'], 'can_reply_tickets' => (bool) $h['can_reply_tickets'], 'can_exec_cron' => (bool) $h['can_exec_cron'], 'notes' => (string) $h['notes'],
+                $old = $o->getOldKeyUntil();
+                $usage = ($old ? sprintf(__('The previous key still works until %s'), Format::datetime($old)) . '. ' : '') . ($h['last_used'] ? sprintf(__('%1$s from %2$s, %3$d requests in all'), Format::datetime($h['last_used']), $h['last_ip'], (int) $h['uses']) : __('Never used'));
+                return array('apikey' => $o->getKeyPrefix() . '…', 'ipaddr' => (string) $h['ipaddr'], 'isactive' => (int) (bool) $h['isactive'], 'can_create_tickets' => (bool) $h['can_create_tickets'], 'can_reply_tickets' => (bool) $h['can_reply_tickets'], 'can_exec_cron' => (bool) $h['can_exec_cron'], 'notes' => (string) $h['notes'],
                     'scope_read' => $o->hasScope('read'), 'scope_assign' => $o->hasScope('assign'), 'scope_meta' => $o->hasScope('meta'), 'scope_manage' => $o->hasScope('manage'),
                     'rate_limit' => $o->getRateLimit() ?: '',
                     'extra_ips' => implode("\n", $o->getExtraIPs()), 'expires' => $h['expires'] ? substr($h['expires'], 0, 10) : '', 'topic_ids' => array_map('strval', $o->getTopicIds()), 'dept_ids' => array_map('strval', $o->getDeptIds()), 'usage' => $usage);
@@ -1420,7 +1421,19 @@ if ($route === 'managesave') {
     if (!$id && is_object($saved)) { $type = array('type' => 'created'); Signal::send('object.created', $saved, $type); }
     $sid = is_object($saved) ? (int) $saved->getId() : (int) $saved;
     if (isset($R['done'])) app_json(array('ok' => true, 'id' => 0, 'message' => $R['done'] instanceof Closure ? $R['done']($in) : sprintf(__('Test email sent successfully to <%s>'), mg_s($in, 'email'))));
-    app_json(array('ok' => true, 'id' => $sid, 'message' => $id ? sprintf(__('Successfully updated %s.'), $R['what']) : sprintf(__('Successfully added %s.'), $R['what'])));
+    app_json(array('ok' => true, 'id' => $sid, 'message' => $id ? sprintf(__('Successfully updated %s.'), $R['what']) : sprintf(__('Successfully added %s.'), $R['what'])) + (API::$lastSecret && !$id && ($_GET['res'] ?? '') === 'apikey' ? array('secret' => API::$lastSecret) : array()));
+}
+
+// a new key in place of the old one: the key is shown in the answer, once
+if ($route === 'manageapikeyrotate') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') app_json(array('error' => 'method', 'message' => 'POST required'), 405);
+    $in = app_body();
+    if (!($k = API::lookup((int) ($in['id'] ?? 0)))) app_json(array('error' => 'item', 'message' => sprintf(__('%s: Unknown or invalid ID.'), __('this API key'))), 404);
+    $grace = array('0' => 0, '1h' => 3600, '24h' => 86400, '7d' => 604800);
+    $g = isset($in['grace']) && isset($grace[(string) $in['grace']]) ? $grace[(string) $in['grace']] : 0;
+    if (!($secret = $k->rotate($g))) app_json(array('error' => 'save', 'message' => sprintf(__('Unable to update %s.'), __('this API key'))), 500);
+    $t = array('type' => 'edited'); Signal::send('object.edited', $k, $t);
+    app_json(array('ok' => true, 'secret' => $secret, 'prefix' => $k->getKeyPrefix(), 'until' => $k->getOldKeyUntil() ? (string) Format::datetime($k->getOldKeyUntil()) : ''));
 }
 
 if ($route === 'managemass') {

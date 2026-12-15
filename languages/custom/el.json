@@ -854,5 +854,20 @@
  "Enter a valid number": "Εισάγετε έγκυρο αριθμό",
  "Requests per minute": "Αιτήματα ανά λεπτό",
  "Over this many requests in a minute the key gets \"too many requests\" until the next minute; leave empty for no limit": "Πάνω από αυτά τα αιτήματα ανά λεπτό το κλειδί παίρνει «πάρα πολλά αιτήματα» μέχρι το επόμενο λεπτό· αφήστε κενό για χωρίς όριο",
- "Too many requests for this API key; try again in %d seconds": "Πάρα πολλά αιτήματα για αυτό το κλειδί API· δοκιμάστε ξανά σε %d δευτερόλεπτα"
+ "Too many requests for this API key; try again in %d seconds": "Πάρα πολλά αιτήματα για αυτό το κλειδί API· δοκιμάστε ξανά σε %d δευτερόλεπτα",
+ "Copied": "Αντιγράφηκε",
+ "Copy": "Αντιγραφή",
+ "Copy it now. It is shown only once; afterwards only the start of the key can be seen.": "Αντιγράψτε το τώρα. Εμφανίζεται μία μόνο φορά· στη συνέχεια φαίνεται μόνο η αρχή του κλειδιού.",
+ "Done": "Τέλος",
+ "Keep the previous key for 1 hour": "Διατήρηση του προηγούμενου κλειδιού για 1 ώρα",
+ "Keep the previous key for 24 hours": "Διατήρηση του προηγούμενου κλειδιού για 24 ώρες",
+ "Keep the previous key for 7 days": "Διατήρηση του προηγούμενου κλειδιού για 7 ημέρες",
+ "Make a new key": "Δημιουργία νέου κλειδιού",
+ "Make a new key? Integrations that use the current key stop working when it is replaced.": "Δημιουργία νέου κλειδιού; Οι ενσωματώσεις που χρησιμοποιούν το τρέχον κλειδί θα σταματήσουν να λειτουργούν όταν αντικατασταθεί.",
+ "Replace the key": "Αντικατάσταση κλειδιού",
+ "Stop the previous key now": "Άμεση διακοπή του προηγούμενου κλειδιού",
+ "The previous key keeps working": "Το προηγούμενο κλειδί συνεχίζει να λειτουργεί",
+ "The previous key still works until %s": "Το προηγούμενο κλειδί λειτουργεί ακόμη μέχρι %s",
+ "Your new API key": "Το νέο σας κλειδί API",
+ "Only the start of the key is kept; the full key was shown once when it was made": "Διατηρείται μόνο η αρχή του κλειδιού· ολόκληρο το κλειδί εμφανίστηκε μία φορά κατά τη δημιουργία"
 }

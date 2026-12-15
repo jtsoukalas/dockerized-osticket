@@ -17,6 +17,17 @@ include_once INCLUDE_DIR.'class.controller.php';
 
 class API {
 
+    // the full key of the one just created or rotated; it exists only for that request
+    static $lastSecret = null;
+
+    static function hashKey($key) {
+        return 'sha256:'.hash('sha256', (string) $key);
+    }
+
+    static function newSecret() {
+        return strtoupper(Misc::randCode(48, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'));
+    }
+
     // what a key may do besides the three switches that osTicket has always had
     static $extraScopes = array(
         'read'   => 'Read tickets',
@@ -54,6 +65,9 @@ class API {
             'rate_limit' => 'int unsigned NULL DEFAULT NULL',
             'win_start' => 'int unsigned NOT NULL DEFAULT 0',
             'win_count' => 'int unsigned NOT NULL DEFAULT 0',
+            'key_prefix' => 'varchar(12) NULL DEFAULT NULL',
+            'old_key'   => 'varchar(255) NULL DEFAULT NULL',
+            'old_until' => 'datetime NULL DEFAULT NULL',
         );
         foreach ($add as $col => $def) {
             if ($have && !isset($have[$col])) {
@@ -63,6 +77,10 @@ class API {
                     db_query('UPDATE '.API_KEY_TABLE." SET scopes='".implode(',', array_keys(self::$extraScopes))."'", false);
             }
         }
+        // keys are kept only as a hash: whatever is still stored as it was typed is turned into one, once
+        if ($have && ($r = db_query('SELECT id, apikey FROM '.API_KEY_TABLE." WHERE apikey NOT LIKE 'sha256:%'", false)))
+            while ($row = db_fetch_row($r))
+                db_query('UPDATE '.API_KEY_TABLE.' SET apikey='.db_input(self::hashKey($row[1])).', key_prefix='.db_input(substr($row[1], 0, 8)).' WHERE id='.(int) $row[0], false);
     }
 
     function load($id=0) {
@@ -89,8 +107,27 @@ class API {
         return $this->id;
     }
 
-    function getKey() {
-        return $this->ht['apikey'];
+    /** The start of the key, to tell keys apart; the key itself is not stored */
+    function getKeyPrefix() {
+        return (string) $this->ht['key_prefix'];
+    }
+
+    /** When the key that was replaced stops working, if it still does */
+    function getOldKeyUntil() {
+        return ($this->ht['old_key'] && $this->ht['old_until'] && strtotime($this->ht['old_until']) > time()) ? $this->ht['old_until'] : null;
+    }
+
+    /** A new key in place of the old; the old one keeps working for the given seconds. Returns the new key, once. */
+    function rotate($grace = 0) {
+        self::ensureSchema();
+        $secret = self::newSecret();
+        $keep = $grace > 0 ? 'old_key=apikey, old_until=DATE_ADD(NOW(), INTERVAL '.(int) $grace.' SECOND)' : 'old_key=NULL, old_until=NULL';
+        // the old values are read by the same statement, before apikey is replaced
+        $sql = 'UPDATE '.API_KEY_TABLE.' SET '.$keep.', apikey='.db_input(self::hashKey($secret)).', key_prefix='.db_input(substr($secret, 0, 8)).', updated=NOW() WHERE id='.db_input($this->getId());
+        if (!db_query($sql) || !db_affected_rows())
+            return false;
+        $this->reload();
+        return $secret;
     }
 
     function getIPAddr() {
@@ -268,7 +305,9 @@ class API {
 
     static function getIdByKey($key, $ip='') {
 
-        $sql='SELECT id FROM '.API_KEY_TABLE.' WHERE apikey='.db_input($key);
+        self::ensureSchema();
+        $h = db_input(self::hashKey($key));
+        $sql='SELECT id FROM '.API_KEY_TABLE.' WHERE (apikey='.$h.' OR (old_key='.$h.' AND old_until > NOW()))';
         if($ip)
             $sql.=' AND ipaddr='.db_input($ip);
 
@@ -336,10 +375,13 @@ class API {
             $sql='INSERT INTO '.API_KEY_TABLE.' SET '.$sql
                 .',created=NOW() '
                 .',ipaddr='.db_input($vars['ipaddr'])
-                .',apikey='.db_input(strtoupper(Misc::randCode(48, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')));
+                .',apikey='.db_input(self::hashKey($secret = self::newSecret()))
+                .',key_prefix='.db_input(substr($secret, 0, 8));
 
-            if(db_query($sql) && ($id=db_insert_id()))
+            if(db_query($sql) && ($id=db_insert_id())) {
+                self::$lastSecret = $secret;
                 return $id;
+            }
 
             $errors['err']=sprintf('%s %s',
                 sprintf(__('Unable to add %s.'), __('this API key')),

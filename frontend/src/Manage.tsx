@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { AdminList, Fe, FormPage, Loading, Tabs, useForm, useLoad, useNote, Notice } from './Admin'
 import { adminGet, adminSend, adminSendForm } from './api'
 import { Dialog } from './Actions'
+import { KeyReveal, RotateKey } from './ApiKeys'
 import RichEditor from './RichEditor'
 import { t } from './i18n'
 
@@ -35,22 +36,25 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
   const [v, setV] = useState<Record<string, unknown> | null>(null)
   const [tab, setTab] = useState('')
   const [sent, setSent] = useState('')
+  const [secret, setSecret] = useState('')
   const single = res === 'emailtest' || res.startsWith('set')
   const f = useForm(sub ? SUB[sub.kind].save : `managesave&res=${res}`, data?.csrf, back)
   useEffect(() => { if (data) { setV(data.values); setTab(data.tabs?.[0]?.[0] ?? '') } }, [data])
   if (!data || !v) return <Loading error={error} />
   const d = data
+  if (secret) return <KeyReveal secret={secret} onDone={() => { location.hash = back }} />
   const set = (k: string, x: unknown) => setV((c) => (c ? { ...c, [k]: x } : c))
   const holds = ([k, x, not]: Cond) => (Array.isArray(x) ? x.includes(v[k]) : v[k] === x) !== !!not
   const shown = (fl: Field) => (!fl.when || (Array.isArray(fl.when[0]) ? (fl.when as Cond[]).every(holds) : holds(fl.when as Cond))) && (!d.tabs || !fl.tab || fl.tab === tab)
   const title = d.isNew || single ? d.title : String(v.name ?? v.title ?? v.topic ?? v.key ?? v.apikey ?? v.ipaddr ?? d.title)
   return (
-    <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n, code: sub.code } : { ...v, id }, single ? (r) => { setSent(r.message ?? ''); window.scrollTo(0, 0) } : undefined)} saveLabel={res === 'emailtest' ? t('Send Message') : d.isNew ? t('Create') : t('Save Changes')}>
+    <FormPage title={title} back={back} err={f.err} busy={f.busy} onSave={() => f.save(sub ? { ...v, id, xid: sub.n, code: sub.code } : { ...v, id }, single ? (r) => { setSent(r.message ?? ''); window.scrollTo(0, 0) } : res === 'apikey' && d.isNew ? (r) => { const k = (r as { secret?: string }).secret; if (k) setSecret(k); else location.hash = back } : undefined)} saveLabel={res === 'emailtest' ? t('Send Message') : d.isNew ? t('Create') : t('Save Changes')}>
       {sent && <Notice note={sent} />}
       {d.note && <p className="muted">{d.note}</p>}
       {d.tabs && <Tabs cur={tab} onPick={setTab} tabs={d.tabs} />}
       {d.fields.filter(shown).map((fl) => <FieldView key={fl.k} fl={fl} v={v} set={set} fe={f.fe} isNew={d.isNew} ctx={{ id, csrf: d.csrf }} />)}
       {d.tabs && tab === 'forms' && d.extra?.forms && <TopicForms extra={d.extra as NonNullable<Item['extra']>} v={v} set={set} />}
+      {res === 'apikey' && !sub && !d.isNew && id && <RotateKey id={id} csrf={d.csrf} />}
       {res === 'plugin' && !sub && !d.isNew && d.extra && <Instances pid={id!} extra={d.extra as unknown as { instances: { id: number; name: string; enabled: boolean }[]; warn: string }} csrf={d.csrf} />}
       {(res === 'form' || res === 'list') && !sub && d.extra && (d.extra as unknown as EditorExtra).editor && <FieldsEditor res={res} id={id} extra={d.extra as unknown as EditorExtra} v={v} set={set} fe={f.fe} />}
       {(res === 'form' || res === 'list') && !sub && d.extra && (d.extra as unknown as EditorExtra).notes && <div className="dfield"><span>{t('Internal Notes')}</span><RichEditor initial={String(v.notes ?? '')} onChange={(h) => set('notes', h)} placeholder={t('Internal Notes')} label={t('Internal Notes')} /></div>}
