@@ -618,10 +618,14 @@ svc_enabled() { command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system
 env_set() { grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.tmp"; echo "$1=$2" >> "$ENV_FILE.tmp"; mv "$ENV_FILE.tmp" "$ENV_FILE"; chmod 600 "$ENV_FILE"; }
 env_del() { grep -v "^$1=" "$ENV_FILE" > "$ENV_FILE.tmp"; mv "$ENV_FILE.tmp" "$ENV_FILE"; chmod 600 "$ENV_FILE"; }
 
+# Reads a curl -i answer for the staff login address: the old (classic) site returns the login page, which says "osTicket";
+# version 3 and later redirects it to the React screens (/scp/app/).
+looks_like_site() { grep -qi 'osticket\|^location: .*/scp/app/'; }
+
 serves_site() {   # PORT → 0 when the site answers on that port (tried on 127.0.0.1 and on this machine's own addresses, since a virtual host can be bound to one address)
     local host addr; host=$(old_sql "SELECT value FROM ${DB_PREFIX}config WHERE namespace='core' AND \`key\`='helpdesk_url'" | sed -E 's#^[a-z]+://##; s#/.*##')
     for addr in 127.0.0.1 $(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | grep -v '^172\.\(1[6-9]\|2[0-9]\|3[01]\)\.'); do
-        curl -s -m 8 -H "Host: ${host:-localhost}" "http://$addr:$1/scp/login.php" 2>/dev/null | grep -qi 'osticket' && return 0
+        curl -si -m 8 -H "Host: ${host:-localhost}" "http://$addr:$1/scp/login.php" 2>/dev/null | looks_like_site && return 0
     done
     return 1
 }
@@ -715,7 +719,7 @@ MSG
 serves_https_here() {
     local host; host=$(old_sql "SELECT value FROM ${DB_PREFIX}config WHERE namespace='core' AND \`key\`='helpdesk_url'" | sed -E 's#^[a-z]+://##; s#/.*##')
     ss -ltnH 2>/dev/null | awk '{print $4}' | grep -Eq '[:.]443$' || return 1
-    curl -sk -m 8 -H "Host: ${host:-localhost}" "https://127.0.0.1:443/scp/login.php" 2>/dev/null | grep -qi 'osticket'
+    curl -ski -m 8 -H "Host: ${host:-localhost}" "https://127.0.0.1:443/scp/login.php" 2>/dev/null | looks_like_site
 }
 
 do_rollback() {
