@@ -26,7 +26,30 @@ class API {
         $this->load($id);
     }
 
+    /** The columns this fork adds to the key table (cheap check, once per request) */
+    static function ensureSchema() {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+        $have = array();
+        if (($r = db_query('SHOW COLUMNS FROM '.API_KEY_TABLE, false)))
+            while ($c = db_fetch_row($r)) $have[$c[0]] = true;
+        $add = array(
+            'expires'   => 'datetime NULL DEFAULT NULL',
+            'last_used' => 'datetime NULL DEFAULT NULL',
+            'last_ip'   => 'varchar(64) NULL DEFAULT NULL',
+            'uses'      => 'int unsigned NOT NULL DEFAULT 0',
+            'extra_ips' => 'text NULL',
+            'dept_ids'  => 'varchar(255) NULL DEFAULT NULL',
+            'topic_ids' => 'varchar(255) NULL DEFAULT NULL',
+        );
+        foreach ($add as $col => $def)
+            if ($have && !isset($have[$col]))
+                db_query('ALTER TABLE '.API_KEY_TABLE.' ADD `'.$col.'` '.$def, false);
+    }
+
     function load($id=0) {
+        self::ensureSchema();
 
         if(!$id && !($id=$this->getId()))
             return false;
@@ -81,6 +104,96 @@ class API {
         return ($this->ht['can_exec_cron']);
     }
 
+    function getExpires() {
+        return $this->ht['expires'] ?: null;
+    }
+
+    function isExpired() {
+        return ($e = $this->getExpires()) && strtotime($e) < time();
+    }
+
+    /** More addresses or ranges (one per line) that may use the key besides the main address */
+    function getExtraIPs() {
+        return array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', (string) $this->ht['extra_ips']))));
+    }
+
+    function getDeptIds() {
+        return self::ids($this->ht['dept_ids']);
+    }
+
+    function getTopicIds() {
+        return self::ids($this->ht['topic_ids']);
+    }
+
+    static function ids($csv) {
+        return array_values(array_filter(array_map('intval', explode(',', (string) $csv))));
+    }
+
+    /** Is the address one the key accepts: the main one, 0.0.0.0 for any, or an extra address or range */
+    function allowsIP($remote) {
+        $main = $this->getIPAddr();
+        if (!$main || $main === '0.0.0.0' || self::ipMatches($main, $remote))
+            return true;
+        foreach ($this->getExtraIPs() as $rule)
+            if (self::ipMatches($rule, $remote))
+                return true;
+        return false;
+    }
+
+    /** An address or a range such as 10.0.0.0/24 or 2001:db8::/32 against an address */
+    static function ipMatches($rule, $ip) {
+        if (strpos($rule, '/') === false)
+            return strcasecmp($rule, $ip) === 0 || (($a = @inet_pton($rule)) !== false && $a === @inet_pton($ip));
+        list($net, $bits) = explode('/', $rule, 2);
+        $a = @inet_pton($net); $b = @inet_pton($ip);
+        if ($a === false || $b === false || strlen($a) !== strlen($b) || !ctype_digit($bits))
+            return false;
+        $bits = (int) $bits;
+        if ($bits > strlen($a) * 8)
+            return false;
+        $full = intdiv($bits, 8);
+        if ($full && substr($a, 0, $full) !== substr($b, 0, $full))
+            return false;
+        $rest = $bits % 8;
+        if (!$rest)
+            return true;
+        $mask = (0xFF << (8 - $rest)) & 0xFF;
+        return (ord($a[$full]) & $mask) === (ord($b[$full]) & $mask);
+    }
+
+    static function validRule($rule) {
+        if (strpos($rule, '/') === false)
+            return Validator::is_ip($rule);
+        list($net, $bits) = explode('/', $rule, 2);
+        $a = @inet_pton($net);
+        return $a !== false && ctype_digit($bits) && (int) $bits <= strlen($a) * 8;
+    }
+
+    /** Whether a ticket request stays inside what the key may create; the reason if not */
+    function restrictionError($data) {
+        global $cfg;
+        $topics = $this->getTopicIds();
+        $depts = $this->getDeptIds();
+        $topicId = isset($data['topicId']) && is_numeric($data['topicId']) ? (int) $data['topicId'] : 0;
+        if ($topics && !in_array($topicId, $topics))
+            return __('This API key may not create tickets for that help topic');
+        if ($depts) {
+            $deptId = isset($data['deptId']) && is_numeric($data['deptId']) ? (int) $data['deptId'] : 0;
+            if (!$deptId && $topicId && ($T = Topic::lookup($topicId)))
+                $deptId = (int) $T->getDeptId();
+            if (!$deptId && $cfg)
+                $deptId = (int) $cfg->getDefaultDeptId();
+            if (!in_array($deptId, $depts))
+                return __('This API key may not create tickets for that department');
+        }
+        return null;
+    }
+
+    /** Note that the key was used: when, from where and how often */
+    function touch($ip) {
+        db_query('UPDATE '.API_KEY_TABLE.' SET last_used=NOW(), last_ip='.db_input(substr((string) $ip, 0, 64)).', uses=uses+1 WHERE id='.db_input($this->getId()), false);
+    }
+
     function update($vars, &$errors) {
 
         if(!API::save($this->getId(), $vars, $errors))
@@ -130,9 +243,28 @@ class API {
         if(!$id && (!$vars['ipaddr'] || !Validator::is_ip($vars['ipaddr'])))
             $errors['ipaddr'] = __('Valid IP is required');
 
+        $expires = trim((string) ($vars['expires'] ?? ''));
+        if (preg_match('/^\d{4}-\d\d-\d\d$/', $expires))
+            $expires .= ' 23:59:59'; // a day means the whole day
+        if ($expires !== '' && ($t = strtotime($expires)) === false)
+            $errors['expires'] = __('Invalid date');
+        $extra = array();
+        foreach (preg_split('/[\s,]+/', (string) ($vars['extra_ips'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) as $rule) {
+            if (!self::validRule($rule))
+                $errors['extra_ips'] = sprintf(__('%s is not a valid address or range'), Format::htmlchars($rule));
+            $extra[] = $rule;
+        }
+        $depts = implode(',', array_unique(array_map('intval', (array) ($vars['dept_ids'] ?? array()))));
+        $topics = implode(',', array_unique(array_map('intval', (array) ($vars['topic_ids'] ?? array()))));
+
         if($errors) return false;
 
-        $sql='isactive='.db_input($vars['isactive'])
+        self::ensureSchema();
+        $sql='expires='.($expires === '' ? 'NULL' : db_input(date('Y-m-d H:i:s', $t)))
+            .',extra_ips='.($extra ? db_input(implode("\n", $extra)) : 'NULL')
+            .',dept_ids='.($depts === '' ? 'NULL' : db_input($depts))
+            .',topic_ids='.($topics === '' ? 'NULL' : db_input($topics))
+            .',isactive='.db_input($vars['isactive'])
             .',can_create_tickets='.db_input(isset($vars['can_create_tickets']) ? $vars['can_create_tickets'] : 0)
             .',can_reply_tickets='.db_input(isset($vars['can_reply_tickets']) ? $vars['can_reply_tickets'] : 0)
             .',can_exec_cron='.db_input(isset($vars['can_exec_cron']) ? $vars['can_exec_cron'] : 0)
@@ -207,11 +339,14 @@ class ApiController extends Controller {
         if (!$key->isActive())
             return $this->exerr(401, __('API key not found/active or source IP not authorized'));
 
-        $configuredIp = $key->getIPAddr();
+        if ($key->isExpired())
+            return $this->exerr(401, __('API key has expired'));
+
         $remote = $this->getRemoteAddr();
-        if ($configuredIp && $configuredIp !== '0.0.0.0' && strcasecmp($configuredIp, $remote))
+        if (!$key->allowsIP($remote))
             return $this->exerr(401, __('API key not found/active or source IP not authorized'));
 
+        $key->touch($remote);
         return $key;
     }
 

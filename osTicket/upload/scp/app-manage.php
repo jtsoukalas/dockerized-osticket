@@ -396,10 +396,18 @@ function mg_res($name) {
         );
 
     case 'apikey':
-        $sorts = array('key' => 'apikey', 'status' => 'isactive', 'ip' => 'ipaddr', 'date' => 'created', 'created' => 'created', 'updated' => 'updated');
-        return array('title' => __('API Keys'), 'add' => __('Add New API Key'), 'one' => 'selected API key', 'many' => 'selected API keys', 'what' => __('this API key'), 'sorts' => $sorts, 'defsort' => 'key', 'sql' => array('table' => API_KEY_TABLE, 'cols' => 'id,apikey,ipaddr,isactive,created,updated'),
-            'cols' => array(array('key', __('API Key'), 'key'), array('ip', __('IP Address'), 'ip'), array('status', __('Status'), 'status'), array('created', __('Date Added'), 'date'), array('updated', __('Last Updated'), 'updated')),
-            'row' => function ($o) { return array('id' => (int) $o['id'], 'locked' => false, 'key' => (string) $o['apikey'], 'ip' => (string) $o['ipaddr'], 'status' => mg_badge($o['isactive'], __('Active'), __('Disabled')), 'created' => (string) Format::date($o['created']), 'updated' => (string) Format::datetime($o['updated'])); },
+        API::ensureSchema();
+        $sorts = array('key' => 'apikey', 'status' => 'isactive', 'ip' => 'ipaddr', 'date' => 'created', 'created' => 'created', 'updated' => 'updated', 'used' => 'last_used', 'expires' => 'expires');
+        return array('title' => __('API Keys'), 'add' => __('Add New API Key'), 'one' => 'selected API key', 'many' => 'selected API keys', 'what' => __('this API key'), 'sorts' => $sorts, 'defsort' => 'key', 'sql' => array('table' => API_KEY_TABLE, 'cols' => 'id,apikey,ipaddr,isactive,created,updated,last_used,expires'),
+            'cols' => array(array('key', __('API Key'), 'key'), array('ip', __('IP Address'), 'ip'), array('status', __('Status'), 'status'), array('used', __('Last used'), 'used'), array('expires', __('Expires'), 'expires'), array('created', __('Date Added'), 'date')),
+            'row' => function ($o) {
+                $expired = $o['expires'] && strtotime($o['expires']) < time();
+                return array('id' => (int) $o['id'], 'locked' => false, 'key' => (string) $o['apikey'], 'ip' => (string) $o['ipaddr'],
+                    'status' => $expired ? mg_badge(0, '', __('Expired')) : mg_badge($o['isactive'], __('Active'), __('Disabled')),
+                    'used' => $o['last_used'] ? (string) Format::datetime($o['last_used']) : __('Never'),
+                    'expires' => $o['expires'] ? (string) Format::date($o['expires']) : '—',
+                    'created' => (string) Format::date($o['created']));
+            },
             'acts' => array(array('enable', __('Enable')), array('disable', __('Disable'), true), array('delete', __('Delete'), true, '1')),
             'fields' => function ($o) use ($mg_status) {
                 $f = array();
@@ -409,16 +417,30 @@ function mg_res($name) {
                 $f[] = array('k' => 'can_create_tickets', 'label' => __('Services'), 'type' => 'check', 'text' => __('Can Create Tickets <em>(XML/JSON/EMAIL)</em>'));
                 $f[] = array('k' => 'can_reply_tickets', 'label' => '', 'type' => 'check', 'text' => __('Can Reply to Tickets <em>(JSON)</em>'));
                 $f[] = array('k' => 'can_exec_cron', 'label' => '', 'type' => 'check', 'text' => __('Can Execute Cron'));
+                $f[] = array('k' => 'extra_ips', 'label' => __('More addresses'), 'type' => 'textarea', 'help' => __('One address or range (such as 10.0.0.0/24) per line; the key also works from these'));
+                $f[] = array('k' => 'expires', 'label' => __('Expires'), 'type' => 'date', 'help' => __('Works until the end of this day; leave empty for no end'));
+                $topics = array();
+                foreach (Topic::getHelpTopics(false, Topic::DISPLAY_DISABLED) as $tid => $tname) $topics[] = array('id' => (string) $tid, 'name' => (string) $tname);
+                $depts = array();
+                foreach (Dept::getDepartments() as $did => $dname) $depts[] = array('id' => (string) $did, 'name' => (string) $dname);
+                $f[] = array('k' => 'topic_ids', 'label' => __('Only these help topics'), 'type' => 'multi', 'options' => $topics, 'help' => __('Tickets from this key may only use the ticked topics; tick none for any'));
+                $f[] = array('k' => 'dept_ids', 'label' => __('Only these departments'), 'type' => 'multi', 'options' => $depts, 'help' => __('Tickets from this key may only go to the ticked departments; tick none for any'));
+                if ($o) $f[] = array('k' => 'usage', 'label' => __('Use'), 'type' => 'readonly');
                 $f[] = array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'textarea');
                 return $f;
             },
             'values' => function ($o) {
-                if (!$o) return array('ipaddr' => '', 'isactive' => 1, 'can_create_tickets' => true, 'can_reply_tickets' => false, 'can_exec_cron' => true, 'notes' => '');
+                if (!$o) return array('ipaddr' => '', 'isactive' => 1, 'can_create_tickets' => true, 'can_reply_tickets' => false, 'can_exec_cron' => true, 'notes' => '', 'extra_ips' => '', 'expires' => '', 'topic_ids' => array(), 'dept_ids' => array());
                 $h = $o->getHashtable();
-                return array('apikey' => (string) $h['apikey'], 'ipaddr' => (string) $h['ipaddr'], 'isactive' => (int) (bool) $h['isactive'], 'can_create_tickets' => (bool) $h['can_create_tickets'], 'can_reply_tickets' => (bool) $h['can_reply_tickets'], 'can_exec_cron' => (bool) $h['can_exec_cron'], 'notes' => (string) $h['notes']);
+                $usage = $h['last_used'] ? sprintf(__('%1$s from %2$s, %3$d requests in all'), Format::datetime($h['last_used']), $h['last_ip'], (int) $h['uses']) : __('Never used');
+                return array('apikey' => (string) $h['apikey'], 'ipaddr' => (string) $h['ipaddr'], 'isactive' => (int) (bool) $h['isactive'], 'can_create_tickets' => (bool) $h['can_create_tickets'], 'can_reply_tickets' => (bool) $h['can_reply_tickets'], 'can_exec_cron' => (bool) $h['can_exec_cron'], 'notes' => (string) $h['notes'],
+                    'extra_ips' => implode("\n", $o->getExtraIPs()), 'expires' => $h['expires'] ? substr($h['expires'], 0, 10) : '', 'topic_ids' => array_map('strval', $o->getTopicIds()), 'dept_ids' => array_map('strval', $o->getDeptIds()), 'usage' => $usage);
             },
             'save' => function ($in, &$errors, $o) {
-                $v = array('ipaddr' => mg_s($in, 'ipaddr'), 'isactive' => (int) mg_s($in, 'isactive'), 'notes' => mg_s($in, 'notes'));
+                $v = array('ipaddr' => mg_s($in, 'ipaddr'), 'isactive' => (int) mg_s($in, 'isactive'), 'notes' => mg_s($in, 'notes'),
+                    'extra_ips' => mg_s($in, 'extra_ips'), 'expires' => mg_s($in, 'expires'),
+                    'topic_ids' => isset($in['topic_ids']) && is_array($in['topic_ids']) ? $in['topic_ids'] : array(),
+                    'dept_ids' => isset($in['dept_ids']) && is_array($in['dept_ids']) ? $in['dept_ids'] : array());
                 foreach (array('can_create_tickets', 'can_reply_tickets', 'can_exec_cron') as $k) if (mg_b($in, $k)) $v[$k] = 1;
                 if ($o) { return $o->update($v, $errors) ? $o : false; }
                 $id = API::add($v, $errors);

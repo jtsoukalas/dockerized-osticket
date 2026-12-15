@@ -23,12 +23,17 @@ include/client/api/kb.php include/client/api/tickets.php include/client/api/acco
 scp/app-settings.php scp/app-queue.php scp/app-upgrade.php scp/app-audit.php scp/app-assets.php
 include/staff/templates/thread-entries.tmpl.php
 include/class.nav.php include/class.cron.php
-scp/app-api.php status.php scp/issues.php scp/dashboard.php scp/app-system.php
+include/class.api.php scp/app-api.php status.php scp/issues.php scp/dashboard.php scp/app-system.php
 """.split()
 
 # Texts that come from data and are translated when shown (channel names on the dashboard)
 EXTRA = ['Email', 'PHP curl is not available', 'No response', 'No release has been published yet',
-         'Unexpected answer', 'GitHub answered HTTP %d']
+         'Unexpected answer', 'GitHub answered HTTP %d',
+         # the API key screens (scp/app-manage.php is not scanned as a whole)
+         'More addresses', 'One address or range (such as 10.0.0.0/24) per line; the key also works from these', 'Expires',
+         'Works until the end of this day; leave empty for no end', 'Only these help topics', 'Only these departments',
+         'Tickets from this key may only use the ticked topics; tick none for any', 'Tickets from this key may only go to the ticked departments; tick none for any',
+         'Use', 'Never used', '%1$s from %2$s, %3$d requests in all', 'Last used', 'Never', 'Expired']
 
 STR = r"""('(?:[^'\\]|\\.)*'|"(?:[^"\\$]|\\.)*")"""
 CALL = re.compile(r"\b(__|_N)\(\s*" + STR + r"(?:\s*,\s*" + STR + r")?")
