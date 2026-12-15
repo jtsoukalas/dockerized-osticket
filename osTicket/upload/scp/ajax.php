@@ -34,70 +34,10 @@ if(!defined('INCLUDE_DIR'))	Http::response(500, 'Server configuration error');
 require_once INCLUDE_DIR.'/class.dispatcher.php';
 require_once INCLUDE_DIR.'/class.ajax.php';
 $dispatcher = patterns('',
-    url('^/content/', patterns('ajax.content.php:ContentAjaxAPI',
-        url_get('^context$', 'context'),
-        url_get('^ticket_variables', 'ticket_variables'),
-        url_get('^signature/(?P<type>\w+)(?:/(?P<id>\d+))?$', 'getSignature'),
-        url_get('^(?P<id>\d+)/(?:(?P<lang>\w+)/)?manage$', 'manageContent'),
-        url_get('^(?P<id>[\w-]+)/(?:(?P<lang>\w+)/)?manage$', 'manageNamedContent'),
-        url_post('^(?P<id>\d+)(?:/(?P<lang>\w+))?$', 'updateContent')
-    )),
     url('^/config/', patterns('ajax.config.php:ConfigAjaxAPI',
         url_get('^scp', 'scp'),
         url_get('^links', 'templateLinks'),
         url_get('^date-format', 'dateFormat')
-    )),
-    url('^/form/', patterns('ajax.forms.php:DynamicFormsAjaxAPI',
-        url_get('^help-topic/(?P<id>\d+)$', 'getFormsForHelpTopic'),
-        url_delete('^answer/(?P<entry>\d+)/(?P<field>\d+)$', 'deleteAnswer'),
-        url_post('^upload/(\d+)?$', 'upload'),
-        url_post('^upload/(\w+)?$', 'attach'),
-        url_post('^upload/(?P<object>ticket|task)/(\w+)$', 'attach'),
-        url_get('^(?P<id>\d+)/fields/view$', 'getAllFields')
-    )),
-    url('^/list/', patterns('ajax.forms.php:DynamicFormsAjaxAPI',
-        url_get('^(?P<list>\w+)/items/search$', 'searchListItems')
-    )),
-    url('^/users', patterns('ajax.users.php:UsersAjaxAPI',
-        url_get('^$', 'search'),
-        url_get('^/local$', 'search', array('local')),
-        url_get('^/remote$', 'search', array('remote')),
-        url_get('^/staff$', 'searchStaff')
-    )),
-    url('^/tickets/', patterns('ajax.tickets.php:TicketsAjaxAPI',
-        url_get('^(?P<tid>\d+)/preview', 'previewTicket'),
-        url_get('^(?P<tid>\d+)/canned-resp/(?P<cid>\w+).(?P<format>json|txt)', 'cannedResponse'),
-        url_get('^lookup', 'lookup')
-    )),
-    url('^/thread/', patterns('ajax.thread.php:ThreadAjaxAPI',
-        url_get('^(?P<tid>\d+)/collaborators/(?P<manage>\d+)/preview$', 'previewCollaborators'),
-        url_get('^(?P<tid>\d+)/collaborators/(?P<manage>\d+)$', 'showCollaborators'),
-        url_post('^(?P<tid>\d+)/collaborators$', 'updateCollaborators'),
-        url_get('^(?P<tid>\d+)/add-collaborator/(?P<type>\w+)/(?P<uid>\d+)$', 'addCollaborator'),
-        url_get('^(?P<tid>\d+)/add-collaborator/(?P<type>\w+)/auth:(?P<bk>[\w.]+):(?P<id>.+)$', 'addRemoteCollaborator'),
-        url('^(?P<tid>\d+)/add-collaborator/(?P<type>\w+)$', 'addCollaborator'),
-        url_get('^(?P<tid>\d+)/collaborators/(?P<cid>\d+)/view$', 'viewCollaborator'),
-        url_post('^(?P<tid>\d+)/collaborators/(?P<cid>\d+)$', 'updateCollaborator')
-    )),
-    url('^/draft/', patterns('ajax.draft.php:DraftAjaxAPI',
-        url_post('^(?P<id>\d+)$', 'updateDraft'),
-        url_delete('^(?P<id>\d+)$', 'deleteDraft'),
-        url_post('^(?P<id>\d+)/attach$', 'uploadInlineImage'),
-        url_post('^(?P<namespace>[\w.]+)/attach$', 'uploadInlineImageEarly'),
-        url_get('^(?P<namespace>[\w.]+)$', 'getDraft'),
-        url_post('^(?P<namespace>[\w.]+)$', 'createDraft'),
-        url_get('^images/browse$', 'getFileList')
-    )),
-    url('^/note/', patterns('ajax.note.php:NoteAjaxAPI',
-        url_get('^(?P<id>\d+)$', 'getNote'),
-        url_post('^(?P<id>\d+)$', 'updateNote'),
-        url_delete('^(?P<id>\d+)$', 'deleteNote'),
-        url_post('^attach/(?P<ext_id>\w\d+)$', 'createNote')
-    )),
-    url('^/sequence/', patterns('ajax.sequence.php:SequenceAjaxAPI',
-        url_get('^(?P<id>\d+)$', 'current'),
-        url_get('^manage$', 'manage'),
-        url_post('^manage$', 'manage')
     )),
     url_post('^/upgrader', array('ajax.upgrader.php:UpgraderAjaxAPI', 'upgrade')),
     url('^/help/', patterns('ajax.tips.php:HelpTipAjaxAPI',
@@ -110,24 +50,6 @@ $dispatcher = patterns('',
         url_get('^translate/(?P<tag>\w+)$', 'getTranslations'),
         url_post('^translate/(?P<tag>\w+)$', 'updateTranslations'),
         url_get('^(?P<lang>[\w_]+)/(?P<tag>\w+)$', 'getLanguageFile')
-    )),
-    url('^/admin', patterns('ajax.admin.php:AdminAjaxAPI',
-        url('^/quick-add', patterns('ajax.admin.php:AdminAjaxAPI',
-            url('^/department$', 'addDepartment'),
-            url('^/team$', 'addTeam'),
-            url('^/role$', 'addRole'),
-            url('^/staff$', 'addStaff')
-        )),
-        url_get('^/role/(?P<id>\d+)/perms', 'getRolePerms')
-    )),
-    url('^/staff', patterns('ajax.staff.php:StaffAjaxAPI',
-        url('^/(?P<id>\d+)/change-password$', 'changePassword'),
-        url('^/(?P<id>\d+)/avatar/change', 'setAvatar'),
-        url('^/(?P<id>\d+)/2fa/configure(?:/(?P<mfid>.+))?$', 'configure2FA')
-    )),
-    url('^/queue/', patterns('ajax.search.php:SearchAjaxAPI',
-        url_get('^counts$', 'collectQueueCounts'),
-        url('^(?P<id>\d+)/delete$', 'deleteQueue')
     ))
 );
 

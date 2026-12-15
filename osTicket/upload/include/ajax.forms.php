@@ -174,24 +174,5 @@ class DynamicFormsAjaxAPI extends AjaxController {
             array('id'=>$field->ajaxUpload())
         );
     }
-
-    function getAllFields($id) {
-        global $thisstaff;
-
-        if (!$thisstaff)
-            Http::response(403, 'Login required');
-        elseif (!$form = DynamicForm::lookup($id))
-            Http::response(400, 'No such form');
-
-        // XXX: Fetch the form via the list!
-        ob_start();
-        include STAFFINC_DIR . 'templates/dynamic-form-fields-view.tmpl.php';
-        $html = ob_get_clean();
-
-        return $this->encode(array(
-            'success'=>true,
-            'html' => $html,
-        ));
-    }
 }
 ?>
