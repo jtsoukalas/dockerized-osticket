@@ -71,6 +71,23 @@ function LineChart({ plot }: { plot: Dash['plot'] }) {
   )
 }
 
+// grey blocks in the shape of the page while the numbers load
+function DashSkeleton() {
+  const kpi = (i: number) => <div className="dash-kpi sk-kpi" key={i}><span className="sk sk-line w40" /><span className="sk sk-big" /><span className="sk sk-line w60" /></div>
+  const card = (i: number, rows: number) => (
+    <div className="dash-card" key={i}><span className="sk sk-line w40 sk-title" />{Array.from({ length: rows }, (_, r) => <span className="sk sk-line" style={{ width: `${90 - r * 14}%` }} key={r} />)}</div>
+  )
+  return (
+    <div className="dash-skel" role="status" aria-busy="true" aria-label={t('Loading…')}>
+      <div className="dash-form"><span className="sk sk-line w30" /><span className="sk sk-line w20" /></div>
+      <div className="dash-kpis">{[0, 1, 2, 3].map(kpi)}</div>
+      <div className="dash-kpis">{[4, 5, 6, 7].map(kpi)}</div>
+      <div className="dash-grid2">{[0, 1, 2, 3].map((i) => card(i, 4))}</div>
+      <div className="dash-card"><span className="sk sk-line w30 sk-title" /><span className="sk sk-chart" /></div>
+    </div>
+  )
+}
+
 export function Dashboard() {
   const [start, setStart] = useState('')
   const [period, setPeriod] = useState('now')
@@ -91,7 +108,7 @@ export function Dashboard() {
     <div className="users dash">
       <div className="usershead"><h1>{t('Agent Dashboard')}</h1></div>
       {err && <div className="state err" role="alert">{err}</div>}
-      {!d && !err && <div className="state">{t('Loading…')}</div>}
+      {!d && !err && <DashSkeleton />}
       {d && cur && prev && (
         <>
           <form className="dash-form" onSubmit={(e) => { e.preventDefault(); setApplied({ start, period }) }}>
