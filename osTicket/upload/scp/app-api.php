@@ -1681,6 +1681,10 @@ if ($route === 'cannedact') {
 if (strncmp($route, 'manage', 6) === 0)
     require(__DIR__ . '/app-manage.php');
 
+// ---- the upgrade wizard
+if (strncmp($route, 'upgrade', 7) === 0)
+    require(__DIR__ . '/app-upgrade.php');
+
 // ---- the admin panel's screens (agents, teams, roles, departments)
 if (strncmp($route, 'admin', 5) === 0)
     require(__DIR__ . '/app-admin.php');

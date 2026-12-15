@@ -1,5 +1,6 @@
 import { ManageForm, ManageList, type Sub } from './Manage'
 import { QueueEditor } from './QueueEdit'
+import { Upgrader } from './Upgrade'
 import { AgentList, AgentPage, DeptList, DeptPage, LogList, RoleList, RolePage, SystemInfo, TeamList, TeamPage } from './Admin'
 import { useEffect, useState } from 'react'
 import NewTicket from './NewTicket'
@@ -431,7 +432,7 @@ function BulkBar({ count, total, csrf, ids, onAll, onClear, onDone }: { count: n
   )
 }
 
-export default function App() {
+function MainApp() {
   const route = useRoute()
   const [shell, setShell] = useState<Shell | null>(null)
   const [queues, setQueues] = useState<QueueNode[]>([])
@@ -582,4 +583,11 @@ export default function App() {
       )}
     </div>
   )
+}
+
+// while an upgrade is pending the whole panel is locked and only the upgrade wizard is shown
+export default function App() {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => { const f = () => setHash(location.hash); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [])
+  return hash.startsWith('#/upgrade') ? <Upgrader /> : <MainApp />
 }

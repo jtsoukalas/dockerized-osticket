@@ -123,10 +123,18 @@ require_once(INCLUDE_DIR.'class.nav.php');
 $tabs=array();
 $submenu=array();
 $exempt = in_array(basename($_SERVER['SCRIPT_NAME']), array('logout.php', 'ajax.php', 'logs.php', 'upgrade.php'));
+// the upgrade wizard of the React panel has to work while the upgrade is pending
+$onApi = basename($_SERVER['SCRIPT_NAME']) == 'app-api.php';
+$upgradeRoute = $onApi && strncmp($_GET['r'] ?? '', 'upgrade', 7) === 0;
 
-if($ost->isUpgradePending() && !$exempt) {
-    $errors['err']=$sysnotice=__('System upgrade is pending').' <a href="upgrade.php">'.__('Upgrade Now').'</a>';
-    require('upgrade.php');
+if($ost->isUpgradePending() && !$exempt && !$upgradeRoute) {
+    if ($onApi) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(409);
+        echo json_encode(array('error' => 'upgrade', 'message' => __('System upgrade is pending')));
+    } else {
+        Http::redirect(ROOT_PATH.'scp/app/#/upgrade');
+    }
     exit;
 } elseif($cfg->isHelpDeskOffline()) {
     $sysnotice='<strong>'.__('System is set to offline mode').'</strong> - '.__('Client interface is disabled and ONLY admins can access staff control panel.');
@@ -140,7 +148,7 @@ if (!defined('AJAX_REQUEST'))
 //reach their own profile: the React screens are told with a "force" error and open it.
 $mustFix = $thisstaff->forcePasswdChange() ? __('Password change required to continue')
     : ($thisstaff->force2faConfig() ? __('Two Factor Authentication configuration required to continue') : '');
-if ($mustFix && !$exempt) {
+if ($mustFix && !$exempt && !$upgradeRoute) {
     if (basename($_SERVER['SCRIPT_NAME']) == 'app-api.php') {
         // what the profile screen needs, and nothing else
         if (!in_array($_GET['r'] ?? '', array('profile', 'profilesave', 'profilepasswd', 'profileavatar', 'strings', 'shell'), true)) {

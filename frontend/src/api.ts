@@ -49,7 +49,8 @@ async function get<T>(params: Record<string, string | number | undefined>): Prom
   const res = await fetch(`${API}?${q}`, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
   if (res.status === 401) throw new AuthError('Session expired')
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null
+    const body = (await res.json().catch(() => null)) as { message?: string; error?: string } | null
+    if (res.status === 409 && body?.error === 'upgrade' && !location.hash.startsWith('#/upgrade')) location.hash = '#/upgrade' // an upgrade is pending: only the wizard works
     throw new Error(body?.message || t('Request failed (%s)', res.status))
   }
   return res.json() as Promise<T>
