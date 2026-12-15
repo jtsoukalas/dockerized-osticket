@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
@@ -11,8 +12,10 @@ export default defineConfig({
   build: {
     outDir: '../osTicket/upload/scp/app',
     emptyOutDir: true,
+    // the agent panel (index.html) and the support portal (client.html) are two pages of one build
+    rollupOptions: { input: { index: resolve(__dirname, 'index.html'), client: resolve(__dirname, 'client.html') } },
   },
   server: {
-    proxy: { '/scp/app-api.php': { target: OSTICKET, changeOrigin: true } },
+    proxy: { '/scp/app-api.php': { target: OSTICKET, changeOrigin: true }, '/client-api.php': { target: OSTICKET, changeOrigin: true } },
   },
 })

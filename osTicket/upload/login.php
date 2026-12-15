@@ -1,201 +1,53 @@
 <?php
 /*********************************************************************
     login.php
-
-    User access link recovery
-
-    TODO: This is a temp. fix to allow for collaboration in lieu of real
-    username and password coming in 1.8.2
-
-    Peter Rotich <peter@osticket.com>
-    Copyright (c)  2006-2013 osTicket
-    http://www.osticket.com
-
-    Released under the GNU General Public License WITHOUT ANY WARRANTY.
-    See LICENSE.TXT for details.
-
-    vim: expandtab sw=4 ts=4 sts=4:
+    Signing in. React portal page; the password is checked by
+    client-api.php. Single sign-on backends start here, because they have
+    to run before anything is drawn.
 **********************************************************************/
 require_once('client.inc.php');
-if(!defined('INCLUDE_DIR')) die('Fatal Error');
-define('CLIENTINC_DIR',INCLUDE_DIR.'client/');
-define('OSTCLIENTINC',TRUE); //make includes happy
-
+if (!defined('INCLUDE_DIR')) die('Fatal Error');
 require_once(INCLUDE_DIR.'class.client.php');
 require_once(INCLUDE_DIR.'class.ticket.php');
+require_once(CLIENTINC_DIR.'shell.inc.php');
+$errors = array();
 
-if ($cfg->getClientRegistrationMode() == 'disabled'
-        || isset($_POST['lticket']))
-    $inc = 'accesslink.inc.php';
-else
-    $inc = 'login.inc.php';
-
-$suggest_pwreset = false;
-
-// Message left by an external sign-in (OAuth2) that failed
-if (!$_POST && !empty($_SESSION['_client']['auth']['msg'])) {
-    $errors['err'] = $_SESSION['_client']['auth']['msg'];
-    unset($_SESSION['_client']['auth']['msg']);
+if (isset($_GET['do']) && $_GET['do'] == 'ext') {
+    // an external backend starts here
+    if (($bk = UserAuthenticationBackend::getBackend(isset($_GET['bk']) ? $_GET['bk'] : '')) && ($result = $bk->triggerAuth())
+            && $result instanceof AccessDenied)
+        $_SESSION['_client']['auth']['msg'] = $result->getMessage();
 }
-
-// Check the CSRF token, and ensure that future requests will have to use a
-// different CSRF token. This will help ward off both parallel and serial
-// brute force attacks, because new tokens will have to be requested for
-// each attempt.
-if ($_POST) {
-    // Check CSRF token
-    if (!$ost->checkCSRFToken()) {
-        Http::response(400, __('Valid CSRF Token Required'));
-    }
-
-    // Rotate the CSRF token (original cannot be reused)
-    $ost->getCSRF()->rotate();
-}
-
-// Optional bot check (e.g. Cloudflare Turnstile plugin) before any password
-// or ticket number is tried
-$challenge = array('scope' => 'client', 'error' => null);
-if ($_POST && (isset($_POST['luser']) || isset($_POST['lticket'])))
-    Signal::send('login.challenge.verify', null, $challenge);
-
-if ($_POST && isset($_POST['luser'])) {
-    if ($challenge['error'])
-        $errors['err'] = $challenge['error'];
-    elseif (!$_POST['luser'])
-        $errors['err'] = __('Valid username or email address is required');
-    elseif (Validator::is_userid(trim($_POST['luser']), $errors['err'], false)
-            && ($user = UserAuthenticationBackend::process(trim($_POST['luser']),
-                substr($_POST['lpasswd'], 0, 128), $errors))) {
-        if ($user instanceof ClientCreateRequest) {
-            if ($cfg && $cfg->isClientRegistrationEnabled()) {
-                // Attempt to automatically register
-                if ($user->attemptAutoRegister()) {
-                    session_write_close();
-                    Http::redirect('tickets.php');
-                }
-
-                // Auto-registration failed. Show the user the info we have
-                $inc = 'register.inc.php';
-                $user_form = UserForm::getUserForm()->getForm($user->getInfo());
-            }
-            else {
-                $errors['err'] = __('Access Denied. Contact your help desk administrator to have an account registered for you');
-                // fall through to show login page again
-            }
-        }
-        else {
-            // Get destination and clear it from session
-            $dest = $_SESSION['_client']['auth']['dest'] ?? '';
-            unset($_SESSION['_client']['auth']['dest']);
-            // Avoid redirect loop to login page
-            if (empty($dest) || strpos($dest, 'login.php') !== false) {
-                $dest = 'tickets.php';
-            }
-
-            // IMPORTANT: Write session data before redirect
-            session_write_close();
-            Http::redirect($dest);
-        }
-    } elseif(!$errors['err']) {
-        $errors['err'] = sprintf('%s - %s', __('Invalid username or password'), __('Please try again!'));
-    }
-    $suggest_pwreset = !$challenge['error'];
-}
-elseif ($_POST && isset($_POST['lticket'])) {
-    if ($challenge['error'])
-        $errors['err'] = $errors['login'] = $challenge['error'];
-    elseif (!Validator::is_email($_POST['lemail']))
-        $errors['err'] = __('Valid email address and ticket number required');
-    elseif (($user = UserAuthenticationBackend::process($_POST['lemail'],
-            $_POST['lticket'], $errors))) {
-
-        // If email address verification is not required, then provide
-        // immediate access to the ticket!
-        if (!$cfg->isClientEmailVerificationRequired()) {
-            session_write_close();
-            Http::redirect('tickets.php');
-        }
-
-        // This will succeed as it is checked in the authentication backend
-        $ticket = Ticket::lookupByNumber($_POST['lticket'], $_POST['lemail']);
-
-        // We're using authentication backend so we can guard aganist brute
-        // force attempts (which doesn't buy much since the link is emailed)
-        if ($ticket) {
-            $ticket->sendAccessLink($user);
-            $msg = sprintf(__("%s - access link sent to your email!"),
-                Format::htmlchars($user->getName()->getFirst()));
-            $_POST = null;
-        } else {
-            $errors['err'] = sprintf('%s - %s',
-                __('Invalid email or ticket number'),
-                __('Please try again!'));
-        }
-    } elseif(!$errors['err']) {
-        $errors['err'] = sprintf('%s - %s', __('Invalid email or ticket number'), __('Please try again!'));
-    }
-}
-elseif (isset($_GET['do'])) {
-    switch($_GET['do']) {
-    case 'ext':
-        // Lookup external backend
-        if ($bk = UserAuthenticationBackend::getBackend($_GET['bk'])) {
-            $result = $bk->triggerAuth();
-            if ($result instanceof AccessDenied) {
-                $errors['err'] = $result->getMessage();
-            }
-        }
-    }
-}
-elseif ($user = UserAuthenticationBackend::processSignOn($errors, false)) {
-    // Users from the ticket access link
-    if ($user && $user instanceof TicketUser && $user->getTicketId()) {
+elseif (!$_POST && ($user = UserAuthenticationBackend::processSignOn($errors, false))) {
+    if ($user instanceof TicketUser && $user->getTicketId()) {
         session_write_close();
         Http::redirect('tickets.php?id='.$user->getTicketId());
     }
-    // Users imported from an external auth backend
     elseif ($user instanceof ClientCreateRequest) {
         if ($cfg && $cfg->isClientRegistrationEnabled()) {
-            // Attempt to automatically register
             if ($user->attemptAutoRegister()) {
                 session_write_close();
                 Http::redirect('tickets.php');
             }
-
-            // Unable to auto-register. Fill in what we have and let the
-            // user complete the info
-            $inc = 'register.inc.php';
+            // the registration page starts with what the service knows about the person
+            $_SESSION['_client']['registration_info'] = array_intersect_key($user->getInfo(), array('email' => 1, 'name' => 1));
+            $info = $user->getInfo();
+            if (isset($info['email']) && is_string($info['email']) && Validator::is_email($info['email']))
+                $_SESSION['_client']['registration_import'] = array(
+                    'token' => Misc::randCode(48), 'backend' => $user->getBackend()->getBkId(), 'username' => $user->getUsername(),
+                    'email' => $info['email'], 'expires' => time() + 900);
+            session_write_close();
+            Http::redirect('account.php?do=import');
         }
-        else {
-            $errors['err'] = __('Access Denied. Contact your help desk administrator to have an account registered for you');
-            // fall through to show login page again
-        }
+        $_SESSION['_client']['auth']['msg'] = __('Access Denied. Contact your help desk administrator to have an account registered for you');
     }
     elseif ($user instanceof AuthenticatedUser) {
-        // Get destination and clear it from session
-        $dest = $_SESSION['_client']['auth']['dest'] ?? '';
+        $dest = isset($_SESSION['_client']['auth']['dest']) ? $_SESSION['_client']['auth']['dest'] : '';
         unset($_SESSION['_client']['auth']['dest']);
-        // Avoid redirect loop to login page
-        if (empty($dest) || strpos($dest, 'login.php') !== false) {
+        if (empty($dest) || strpos($dest, 'login.php') !== false || preg_match('~^[a-z][a-z0-9+.-]*:|^//~i', $dest))
             $dest = 'tickets.php';
-        }
         session_write_close();
         Http::redirect($dest);
     }
 }
-
-// Keep login error inside the form only (avoid header duplicate)
-if (isset($errors['err']) && $errors['err']) {
-    $errors['login'] = $errors['login'] ?: $errors['err'];
-    unset($errors['err']);
-}
-
-if (!$nav) {
-    $nav = new UserNav();
-    $nav->setActiveNav('status');
-}
-
-require CLIENTINC_DIR.'header.inc.php';
-require CLIENTINC_DIR.$inc;
-require CLIENTINC_DIR.'footer.inc.php';
-?>
+client_app_shell();

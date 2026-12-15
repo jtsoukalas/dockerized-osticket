@@ -16,11 +16,13 @@ UP = os.path.join(ROOT, 'osTicket', 'upload')
 # Files added or heavily changed by this fork. Add new ones here.
 FILES = """
 include/class.issue.php include/class.dashstats.php include/class.updatecheck.php
-include/client/status.inc.php include/client/header.inc.php
+include/client/header.inc.php include/client/footer.inc.php
+client-api.php include/client/shell.inc.php
+include/client/api/kb.php include/client/api/tickets.php include/client/api/account.php include/client/api/status.php
 
 scp/app-settings.php scp/app-queue.php scp/app-upgrade.php scp/app-audit.php scp/app-assets.php
 include/staff/templates/thread-entries.tmpl.php
-include/class.nav.php include/class.cron.php include/client/footer.inc.php
+include/class.nav.php include/class.cron.php
 scp/app-api.php status.php scp/issues.php scp/dashboard.php scp/app-system.php
 """.split()
 

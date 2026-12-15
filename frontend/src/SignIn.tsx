@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { t } from './i18n'
+import { Html } from './Html'
 
 /* The sign-in and password reset screens. Nobody is signed in yet, so they talk to signin-api.php. */
 type Config = {
@@ -22,23 +23,6 @@ async function call(route: string, csrf?: string, form?: HTMLFormElement | Recor
   let body = {}
   try { body = await res.json() } catch { /* not JSON */ }
   return { code: res.status, body }
-}
-
-// text the server drew itself (the banner, a bot check, single sign-on links): scripts in it must run too
-function Html({ html, className }: { html: string; className?: string }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.innerHTML = html
-    el.querySelectorAll('script').forEach((old) => {
-      const s = document.createElement('script')
-      for (const a of Array.from(old.attributes)) s.setAttribute(a.name, a.value)
-      s.text = old.text
-      old.replaceWith(s)
-    })
-  }, [html])
-  return <div ref={ref} className={className} />
 }
 
 const Ico = ({ d }: { d: string }) => (

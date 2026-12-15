@@ -1,82 +1,32 @@
 <?php
-
+/*********************************************************************
+    pwreset.php
+    Password reset. React portal page: the form asks for the mail and the
+    new password. The link in the mail lands here, and what must happen
+    before anything is drawn (confirming a new account, signing in with the
+    link) happens here too.
+**********************************************************************/
 require_once('client.inc.php');
-if(!defined('INCLUDE_DIR')) die('Fatal Error');
-define('CLIENTINC_DIR',INCLUDE_DIR.'client/');
-define('OSTCLIENTINC',TRUE); //make includes happy
-
+if (!defined('INCLUDE_DIR')) die('Fatal Error');
 require_once(INCLUDE_DIR.'class.client.php');
+require_once(CLIENTINC_DIR.'shell.inc.php');
 
-$inc = 'pwreset.request.php';
-if($_POST) {
-    if (!$ost->checkCSRFToken()) {
-        Http::response(400, __('Valid CSRF Token Required'));
-        exit;
-    }
-    switch ($_POST['do']) {
-        case 'sendmail':
-            $start = microtime(true);
-            $userid = (string) $_POST['userid'];
-            if (Validator::is_userid($userid)
-                    && ($acct=ClientAccount::lookupByUsername($userid))) {
-                if (!$acct->isPasswdResetEnabled()) {
-                    $banner = __('Password reset is not enabled for your account. Contact your administrator');
-                }
-                elseif (!$acct->hasPassword()
-                        || (($bk=$acct->backend) && ($bk !== 'client')))
-                    $banner = __('Unable to reset password. Contact your administrator');
-                elseif ($acct->sendResetEmail()) {
-                    $inc = 'pwreset.sent.php';
-                }
-                else
-                    $banner = __('Unable to send reset email.')
-                        .' '.__('Internal error occurred');
-            }
-            else
-                $inc = 'pwreset.sent.php';
-
-            $min = 1.4;
-            $jitter = random_int(0, 250) / 1000;
-            $target = $min + $jitter;
-
-            $elapsed = microtime(true) - $start;
-            if ($elapsed < $target)
-                usleep((int)(($target - $elapsed) * 1_000_000));
-
-            break;
-        case 'reset':
-            $inc = 'pwreset.login.php';
-            $errors = array();
-            if ($client = UserAuthenticationBackend::processSignOn($errors)) {
-                Http::redirect('index.php');
-            }
-            elseif (isset($errors['msg'])) {
-                $banner = $errors['msg'];
-            }
-            break;
-    }
-}
-elseif ($_GET['token']) {
-    $banner = __('Re-enter your username or email');
-    $inc = 'pwreset.login.php';
+if (!empty($_GET['token']) && is_string($_GET['token'])) {
     $_config = new Config('pwreset');
     if (!($ts = $_config->lastModified($_GET['token']))
             || ($ost->getConfig()->getPwResetWindow() < (time() - strtotime($ts))))
         Http::redirect('index.php');
     if (($id = $_config->get($_GET['token']))
-            && ($acct = ClientAccount::lookup(array('user_id'=>substr($id,1))))) {
+            && ($acct = ClientAccount::lookup(array('user_id' => substr($id, 1))))) {
         if (!$acct->isConfirmed()) {
-            $inc = 'register.confirmed.inc.php';
+            // the link in the mail that follows a registration: confirm, sign in, and ask for a password
             $acct->confirm();
-            // FIXME: The account has to be uncached in order for the lookup
-            // in the ::processSignOn to detect the confirmation
             ModelInstanceManager::uncache($acct);
-            // Log the user in
-            if ($client = UserAuthenticationBackend::processSignOn($errors)) {
+            $errors = array();
+            if (UserAuthenticationBackend::processSignOn($errors)) {
                 if ($acct->hasPassword() && !$acct->get('backend')) {
                     $acct->cancelResetTokens();
                 }
-                // No password setup yet -- force one to be created
                 else {
                     $_SESSION['_client']['reset-token'] = $_GET['token'];
                     $acct->forcePasswdReset();
@@ -85,18 +35,7 @@ elseif ($_GET['token']) {
             }
         }
     }
-    elseif ($id && ($user = User::lookup($id)))
-        $inc = 'pwreset.create.php';
-    else
+    elseif (!$id || !User::lookup($id))
         Http::redirect('index.php');
 }
-else {
-    $banner = __('Enter your username or email address below');
-}
-
-$nav = new UserNav();
-$nav->setActiveNav('status');
-require CLIENTINC_DIR.'header.inc.php';
-require CLIENTINC_DIR.$inc;
-require CLIENTINC_DIR.'footer.inc.php';
-?>
+client_app_shell();
