@@ -118,6 +118,9 @@ button { font: inherit; color: inherit; }
 :root[data-theme='dark'] .pill.low { background: #1d4a2c; color: #bbf7d0; }
 
 .pane { container-type: inline-size; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; overscroll-behavior: contain; }
+.pane .panebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px 0; }
+.pane .panebar .back { padding: 0; }
+.pane .panebar .expand { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--primary); white-space: nowrap; }
 .pane .empty { padding: 120px 24px; text-align: center; color: var(--muted); font-size: 15px; }
 .pane .back { display: none; padding: 12px 16px 0; }
 .pane .ticketpage.embedded { padding: 14px; max-width: none; }

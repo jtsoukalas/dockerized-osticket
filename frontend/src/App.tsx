@@ -27,7 +27,7 @@ export function applyTheme(set?: string) {
 
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage' | 'logs' | 'system' | 'audits' | 'assets'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number; parent?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
+type Route = { queue?: number; ticket?: number; full?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage' | 'logs' | 'system' | 'audits' | 'assets'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number; parent?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
 function adminScreen(a: NonNullable<Route['admin']>) {
   if (a.kind === 'manage' && a.res === 'queueedit') return <QueueEditor key={'q' + (a.id ?? 'new') + (a.parent ?? '') + (a.clone ?? '')} id={a.id} parent={a.parent} clone={a.clone} />
   if (a.kind === 'manage') { const k = 'm' + a.res + (a.id ?? (a.isNew ? 'new' : '')); return a.isNew || a.id || a.res === 'emailtest' || a.res?.startsWith('set') ? <ManageForm res={a.res!} id={a.id} sub={a.sub} clone={a.clone} key={k + (a.sub ? a.sub.kind + a.sub.n + (a.sub.code ?? '') : '') + (a.clone ?? '')} /> : <ManageList res={a.res!} key={k} /> }
@@ -46,6 +46,7 @@ function parse(hash: string): Route {
   const r: Route = {}
   if (p[0] === 'new') return { create: true }
   if (p[0] === 'dashboard') return { dash: true }
+  if (p[0] === 'full') return { full: Number(p[1]) || undefined }
   if (p[0] === 'issues') {
     const n = Number(p[1]) || undefined
     if (p[1] === 'new') return { issues: { view: 'new' } }
@@ -137,6 +138,7 @@ const SUN = 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.
 const MOON = 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'
 const DESKTOP = 'M2 4h20v12H2zM8 20h8M12 16v4'
 const USER = 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8'
+const EXPAND = 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7'
 const LOGOUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9'
 
 // the same navy sidebar as the classic panel; "st-rail" (wide | narrow) is shared with it
@@ -519,7 +521,7 @@ function MainApp() {
       <div className="content">
       <Header shell={shell} />
       <SubBar admin={route.admin ? (route.admin.kind === 'manage' ? 'manage:' + route.admin.res : route.admin.kind) : undefined} shell={shell} search={route.search} section={route.issues ? 'issues' : route.dash || route.dir || route.profile ? 'dashboard' : route.kb ? 'kbase' : route.tasks ? 'tasks' : route.users || route.orgs ? 'users' : 'tickets'} />
-      {route.admin ? <div className="body usersbody"><div className="dirmain">{adminScreen(route.admin)}</div></div> : route.issues ? <div className="body usersbody"><div className="dirmain">{
+      {route.full ? <div className="body usersbody"><div className="dirmain"><TicketPage id={route.full} key={route.full} /></div></div> : route.admin ? <div className="body usersbody"><div className="dirmain">{adminScreen(route.admin)}</div></div> : route.issues ? <div className="body usersbody"><div className="dirmain">{
         route.issues.view === 'new' ? <IssueForm key="new" /> : route.issues.view === 'edit' && route.issues.id ? <IssueForm id={route.issues.id} key={'e' + route.issues.id} /> :
         route.issues.view === 'one' && route.issues.id ? <IssuePage id={route.issues.id} key={route.issues.id} /> : route.issues.view === 'services' ? <Services /> : <IssueListPage />}</div></div> : route.dash ? <div className="body usersbody"><div className="dirmain"><Dashboard /></div></div> : route.dir ? <div className="body usersbody"><div className="dirmain"><Directory /></div></div> : route.profile ? <div className="body usersbody"><div className="dirmain"><MyProfile onTheme={(v) => { applyTheme(v); setThemeTick((n) => n + 1) }} /></div></div> : route.kb ? <div className="body usersbody"><div className="dirmain">{
         route.kb.view === 'faq' && route.kb.id ? <FaqView id={route.kb.id} key={route.kb.id} /> :
@@ -569,7 +571,10 @@ function MainApp() {
         <section className="pane" aria-label={t('Ticket')}>
           {open ? (
             <>
-              <a className="back" href={link({ queue })}>← {t('Back to the list')}</a>
+              <div className="panebar">
+                <a className="back" href={link({ queue })}>← {t('Back to the list')}</a>
+                <a className="expand" href={`#/full/${open}`} title={t('Open full page')}><Icon d={EXPAND} /> {t('Open full page')}</a>
+              </div>
               <TicketPage id={open} key={open} embedded />
             </>
           ) : (
