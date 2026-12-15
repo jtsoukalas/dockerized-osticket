@@ -634,3 +634,14 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 
 .dfield input.has-error, .dfield .error + input { border-color: #dc2626; }
 .dfield small.error { color: #dc2626; font-weight: 600; }
+
+/* the three-dots menu of the actions on ticked rows */
+.headact { display: flex; align-items: center; gap: 8px; }
+.actmenu { position: relative; }
+.actdots { padding: 6px 8px; display: inline-grid; place-items: center; }
+.actlist { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 190px; display: grid; padding: 6px; background: var(--card); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.16); }
+.acthead { padding: 6px 10px 8px; font-size: 12.5px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.actitem { display: block; text-align: left; width: 100%; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--text); font: inherit; cursor: pointer; text-decoration: none; }
+.actitem:hover:not(:disabled) { background: var(--hover); }
+.actitem.danger { color: #dc2626; }
+.actitem:disabled { opacity: .45; cursor: default; }

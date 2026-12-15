@@ -1,3 +1,4 @@
+import { ActionsMenu, type MenuItem } from './ActionsMenu'
 import { useEffect, useState } from 'react'
 import { Dialog } from './Actions'
 import { adminGet, adminSend, AuthError } from './api'
@@ -80,7 +81,7 @@ function AdminList<R extends { id: number }>({ title, route, mass, cols, acts, n
   }
   return (
     <div className="users admin">
-      <div className="usershead"><h1>{title}<span className="count">{d.total}</span></h1>{newHref && <a className="btn" href={newHref}>＋ {newLabel}</a>}</div>
+      <div className="usershead"><h1>{title}<span className="count">{d.total}</span></h1><div className="headact">{newHref && <a className="btn" href={newHref}>＋ {newLabel}</a>}<ActionsMenu selected={sel.length} items={[...acts.map((a): MenuItem => ({ id: a.id, label: a.label, danger: a.danger, disabled: !sel.length, onClick: () => (a.ask ? setAsk(a) : void run(a)) })), ...(exportHref ? [{ id: 'export', label: t('Export'), href: exportHref }] : [])]} /></div></div>
       <Notice err={err} note={note} warn={warn} />
       {filters && <div className="row">{filters(set, p, d)}</div>}
       <table className="utable">
@@ -98,9 +99,7 @@ function AdminList<R extends { id: number }>({ title, route, mass, cols, acts, n
         </tbody>
       </table>
       <div className="foot">
-        <span className="muted">{t('%d selected', sel.length)}</span>{' '}
-        {acts.map((a) => <button key={a.id} type="button" className={'btn' + (a.danger ? ' danger' : '')} disabled={!sel.length} style={{ marginLeft: 6 }} onClick={() => (a.ask ? setAsk(a) : void run(a))}>{a.label}</button>)}
-        {exportHref && <a className="export link-btn" href={exportHref}>{t('Export')}</a>}
+        <span className="muted">{t('%d selected', sel.length)}</span>
         {d.pages > 1 && (
           <span className="pager">
             <button type="button" disabled={d.page <= 1} onClick={() => set('page', String(d.page - 1))}>‹ {t('Previous')}</button>
