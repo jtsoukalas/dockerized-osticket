@@ -305,7 +305,7 @@ if ($route === 'home') {
     $page = $cfg->getLandingPage();
     $featured = array();
     if ($cfg->isKnowledgebaseEnabled()) {
-        foreach ((array) Category::getFeatured() as $C) {
+        foreach (Category::getFeatured() as $C) {
             $arts = array();
             foreach ($C->getTopArticles() as $F)
                 $arts[] = array('id' => (int) $F->getId(), 'question' => (string) $F->getQuestion(), 'teaser' => cl_text($F->getTeaser()));

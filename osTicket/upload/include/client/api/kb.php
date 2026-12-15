@@ -48,7 +48,7 @@ if ($route === 'kb') {
         if (($p = $C->parent) && $categories->findFirst(array('category_id' => $p->getId())))
             continue;
         $subs = array();
-        foreach ((array) $C->getPublicSubCategories() as $c)
+        foreach ($C->getPublicSubCategories() as $c)
             $subs[] = array('id' => (int) $c->getId(), 'name' => (string) $c->getLocalName(), 'count' => (int) $c->faq_count);
         $faqs = array();
         foreach ($C->faqs->exclude(array('ispublished' => FAQ::VISIBILITY_PRIVATE))->limit(5) as $F)
@@ -91,7 +91,7 @@ if ($route === 'kbcat') {
     if (!$C || !$C->isPublic())
         cl_fail(sprintf(__('%s: Unknown or invalid'), __('FAQ category')), 404);
     $subs = array();
-    foreach ((array) $C->getSubCategories(array('public' => true)) as $c)
+    foreach ($C->getSubCategories(array('public' => true)) as $c)
         $subs[] = array('id' => (int) $c->getId(), 'name' => (string) $c->getLocalName(), 'count' => (int) $c->getNumFAQs());
     $faqs = array();
     $list = FAQ::objects()->filter(array('category' => $C))->exclude(array('ispublished' => FAQ::VISIBILITY_PRIVATE))

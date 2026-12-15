@@ -195,7 +195,10 @@ if ($route === 'register') {
         else {
             $user = null;
             $e2 = array();
-            if (($existing = User::lookupByEmail($addr)) && !$existing->updateInfo($vars, $e2))
+            // somebody else's record is not rewritten by a registration: only a signed-in guest changes their own details
+            $existing = User::lookupByEmail($addr);
+            $own = $existing && $client && (int) $existing->getId() === (int) $client->getId();
+            if ($existing && $own && !$existing->updateInfo($vars, $e2))
                 $errors = $e2 + array('err' => __('Unable to register account. See messages below'));
             elseif ($existing)
                 $user = $existing;

@@ -1768,6 +1768,9 @@ if ($route === 'issuesave') {
     $errors = array();
     if ($title === '') $errors['title'] = __('A title is required');
     $i = !empty($in['id']) ? app_issue_need($in['id']) : null;
+    // an issue is changed by the agent who posted it or by an administrator
+    if ($i && !$thisstaff->isAdmin() && (int) $i['staff_id'] !== (int) $thisstaff->getId())
+        app_json(array('error' => 'denied', 'message' => __('Access Denied')), 403);
     if (!$errors && !$i && Issue::services() && !array_filter($svcs)) $errors['services'] = __('Choose the system this issue affects');
     if ($errors) app_json(array('error' => 'invalid', 'message' => reset($errors), 'errors' => $errors), 422);
     if ($i) {
@@ -1841,8 +1844,9 @@ if ($route === 'issueservices') {
     $rows = array();
     foreach (Issue::services() as $s)
         $rows[] = array('id' => (int) $s['id'], 'name' => (string) $s['name'], 'description' => (string) $s['description'], 'state' => $s['state'], 'stateLabel' => Issue::stateLabel($s['state']),
-            'check' => array('type' => (string) $s['check_type'], 'target' => (string) $s['check_target'], 'expect' => (string) $s['check_expect'], 'auto' => (bool) $s['check_auto'],
-                'ok' => $s['check_ok'] === null ? null : (bool) $s['check_ok'], 'msg' => (string) $s['check_msg'], 'last' => $s['check_last'] ? app_issue_dt($s['check_last']) : '',
+            // where a check connects to and what it expects is for administrators; other agents see only the result
+            'check' => array('type' => (string) $s['check_type'], 'target' => $thisstaff->isAdmin() ? (string) $s['check_target'] : '', 'expect' => $thisstaff->isAdmin() ? (string) $s['check_expect'] : '', 'auto' => (bool) $s['check_auto'],
+                'ok' => $s['check_ok'] === null ? null : (bool) $s['check_ok'], 'msg' => $thisstaff->isAdmin() ? (string) $s['check_msg'] : '', 'last' => $s['check_last'] ? app_issue_dt($s['check_last']) : '',
                 'autoDown' => (bool) ($s['check_auto'] && $s['auto_state']),
                 'beatUrl' => $thisstaff->isAdmin() && $s['check_type'] == 'heartbeat' && $s['check_token'] ? Issue::baseUrl() . '/status.php?a=beat&t=' . $s['check_token'] : ''));
     app_json(array('rows' => $rows, 'admin' => (bool) $thisstaff->isAdmin(), 'states' => app_issue_labels(Issue::$states), 'checkTypes' => app_issue_labels(Issue::$checkTypes), 'csrf' => $ost->getCSRFToken()));
@@ -2016,6 +2020,7 @@ function app_dash_report() {
 }
 
 if ($route === 'dashboard') {
+    DashStats::limit($thisstaff->getDepts());
     $report = app_dash_report();
     $range = isset($_GET['range']) && in_array((int) $_GET['range'], array(7, 30, 90), true) ? (int) $_GET['range'] : 30;
     $plots = $report->getPlotData();
@@ -2851,7 +2856,9 @@ if ($route === 'users') {
     // requester look-up while typing: known users by name or e-mail
     $q = trim((string) (isset($_GET['q']) ? $_GET['q'] : ''));
     $out = array();
-    if (strlen(Format::searchable($q)) >= 2) {
+    // the same agents who may open a ticket or browse the user directory may look users up
+    $may = $thisstaff->hasPerm(Ticket::PERM_CREATE, false) || $thisstaff->hasPerm(User::PERM_DIRECTORY);
+    if ($may && strlen(Format::searchable($q)) >= 2) {
         $q = Format::sanitize($q);
         $users = User::objects()
             ->values_flat('id', 'name', 'default_email__address')
