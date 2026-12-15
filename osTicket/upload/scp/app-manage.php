@@ -412,7 +412,7 @@ function mg_res($name) {
             'fields' => function ($o) use ($mg_status) {
                 $f = array();
                 if ($o) $f[] = array('k' => 'apikey', 'label' => __('API Key'), 'type' => 'readonly', 'help' => __('Only the start of the key is kept; the full key was shown once when it was made'));
-                $f[] = array('k' => 'ipaddr', 'label' => __('IP Address'), 'type' => 'text', 'readonly' => (bool) $o, 'help' => $o ? '' : __('Valid IP is required'));
+                $f[] = array('k' => 'ipaddr', 'label' => __('IP Address'), 'type' => 'text', 'readonly' => (bool) $o, 'help' => $o ? '' : __('The address the requests come from; 0.0.0.0 allows any address'));
                 $f[] = array('k' => 'isactive', 'label' => __('Status'), 'type' => 'select', 'options' => $mg_status, 'num' => true);
                 $f[] = array('k' => 'can_create_tickets', 'label' => __('Permissions'), 'type' => 'check', 'text' => __('Can Create Tickets <em>(XML/JSON/EMAIL)</em>'));
                 $f[] = array('k' => 'can_reply_tickets', 'label' => '', 'type' => 'check', 'text' => __('Can Reply to Tickets <em>(JSON)</em>'));

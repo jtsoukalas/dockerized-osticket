@@ -346,7 +346,7 @@ button { font: inherit; color: inherit; }
 .pop button:disabled { opacity: .45; cursor: default; }
 .pop .hint { display: block; padding: 6px 12px; }
 .state.ok { color: var(--text); background: var(--card); border: 1px solid var(--border); border-left: 3px solid #22a06b; border-radius: 8px; padding: 10px 14px; text-align: left; margin-bottom: 12px; }
-.state.err { text-align: left; }
+.state.err { text-align: left; background: #fef2f2; border: 1px solid #fecaca; border-left: 3px solid #dc2626; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; }
 .utable { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 .utable th { text-align: left; padding: 10px 14px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface2); border-bottom: 1px solid var(--border); }
 .utable th button { background: none; border: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; padding: 0; }
@@ -631,3 +631,6 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .fb-chips .btn:hover { background: var(--primary); color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.18); transform: translateY(-1px); }
 .fb-chips .btn:active { transform: none; box-shadow: none; }
 .fb-chips .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.dfield input.has-error, .dfield .error + input { border-color: #dc2626; }
+.dfield small.error { color: #dc2626; font-weight: 600; }
