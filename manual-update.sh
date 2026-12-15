@@ -323,6 +323,78 @@ offer_install_extensions() {
     return 0
 }
 
+# The staff panel and the support portal are React pages. Their built files (scp/app) are not kept in git:
+# the Docker image and the release zip contain them, a plain git checkout does not.
+# Make sure they exist and are not older than the sources; offer to build them (Node.js 20.19+ or 22.12+).
+# Returns 1 when they are missing and cannot be built. SKIP_FRONTEND_CHECK=1 skips this.
+ensure_frontend_built() {
+    local root=$1 app="$1/osTicket/upload/scp/app" reason="" newest=""
+
+    [ "${SKIP_FRONTEND_CHECK:-0}" = "1" ] && { echo "  ⚠ Check of the built screens skipped (SKIP_FRONTEND_CHECK=1)"; return 0; }
+
+    if [ ! -f "$app/index.html" ] || [ ! -f "$app/client.html" ]; then
+        reason="the built screens (scp/app) are missing"
+    elif [ -d "$root/frontend/src" ]; then
+        newest=$(find "$root/frontend/src" "$root/frontend/index.html" "$root/frontend/client.html" "$root/frontend/package-lock.json" \
+            -type f -newer "$app/index.html" 2>/dev/null | head -1)
+        [ -n "$newest" ] && reason="the built screens are older than the sources (changed: ${newest#$root/})"
+    fi
+    if [ -z "$reason" ]; then
+        echo "  ✓ React screens are built"
+        return 0
+    fi
+
+    echo -e "  ${YELLOW}⚠ $reason${NC}"
+    if [ ! -f "$root/frontend/package.json" ]; then
+        echo -e "  ${RED}✗ There is no frontend/ folder to build them from.${NC}"
+        echo "    Use the release zip from GitHub (it contains the built screens), or a full git checkout."
+        return 1
+    fi
+
+    local node_ok=0
+    if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
+        local nv maj min
+        nv=$(node -p 'process.versions.node' 2>/dev/null)
+        maj=${nv%%.*}; min=${nv#*.}; min=${min%%.*}
+        if [ "${maj:-0}" -gt 22 ] || { [ "${maj:-0}" -eq 22 ] && [ "${min:-0}" -ge 12 ]; } || { [ "${maj:-0}" -eq 20 ] && [ "${min:-0}" -ge 19 ]; }; then
+            node_ok=1
+            echo "  Node.js $nv found"
+        else
+            echo "  Node.js $nv is too old (20.19+ or 22.12+ is needed)"
+        fi
+    else
+        echo "  Node.js and npm are not installed"
+    fi
+    if [ $node_ok -ne 1 ]; then
+        echo -e "  ${RED}✗ Cannot build the screens here.${NC}"
+        echo "    Either download the release zip from GitHub (it contains them and needs no Node.js),"
+        echo "    or install Node.js 22 (https://nodejs.org, or NodeSource / nvm) and run this script again."
+        return 1
+    fi
+
+    if [ ! -t 0 ]; then
+        echo "  Build them yourself, then run this script again:"
+        echo "    cd $root/frontend && npm ci && npm run build"
+        return 1
+    fi
+    echo -e "${YELLOW}  Build them now (npm ci && npm run build in $root/frontend, takes a minute)? (yes/no):${NC}"
+    local answer; read -r answer
+    if [ "$answer" != "yes" ]; then
+        echo "  Skipped."
+        return 1
+    fi
+    if ! ( cd "$root/frontend" && npm ci && npm run build ); then
+        echo -e "  ${RED}✗ The build failed.${NC}"
+        return 1
+    fi
+    if [ ! -f "$app/index.html" ] || [ ! -f "$app/client.html" ]; then
+        echo -e "  ${RED}✗ The build finished but $app has no index.html / client.html.${NC}"
+        return 1
+    fi
+    echo "  ✓ React screens built"
+    return 0
+}
+
 # Verify the PHP that will run osTicket meets the new version's requirements.
 # The web server's PHP can differ from the CLI one, so prefer a php binary that
 # matches an /etc/php/<ver>/apache2 install, and override with PHP_BIN=/path/php.
@@ -638,6 +710,14 @@ if ! check_prerequisites; then
         echo "Fix the items above, or re-run with SKIP_PHP_CHECK=1 to override."
         exit 1
     fi
+fi
+
+# The built React screens must exist before the old files are removed
+echo ""
+echo -e "${YELLOW}Checking the React screens...${NC}"
+if ! ensure_frontend_built "$SCRIPT_DIR"; then
+    echo -e "${RED}The React screens are not available. Nothing has been changed.${NC}"
+    exit 1
 fi
 
 # Confirm before proceeding
