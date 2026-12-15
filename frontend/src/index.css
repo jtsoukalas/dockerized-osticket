@@ -645,3 +645,12 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .actitem:hover:not(:disabled) { background: var(--hover); }
 .actitem.danger { color: #dc2626; }
 .actitem:disabled { opacity: .45; cursor: default; }
+
+/* admin forms: short fields in two columns, long ones across, group headings, save bar that stays in view */
+.admin .kbform { max-width: 900px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; align-items: start; }
+.admin .kbform > * { grid-column: 1 / -1; }
+.admin .kbform > label.dfield:not(:has(textarea)):not(.wide), .admin .kbform > div.dfield:has(> label.check):not(.wide) { grid-column: auto; }
+.admin .kbform > .fgroup { margin: 14px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.admin .kbform > .fgroup:first-child, .admin .kbform > .admtabs + .fgroup { margin-top: 4px; }
+.admin .kbform > .dfoot { position: sticky; bottom: 0; z-index: 20; margin: 8px -4px 0; padding: 12px 4px; background: var(--bg); border-top: 1px solid var(--border); }
+@media (max-width: 700px) { .admin .kbform { grid-template-columns: 1fr; } .admin .kbform > label.dfield:not(.wide) { grid-column: 1 / -1; } }

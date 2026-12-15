@@ -411,27 +411,27 @@ function mg_res($name) {
             'acts' => array(array('enable', __('Enable')), array('disable', __('Disable'), true), array('delete', __('Delete'), true, '1')),
             'fields' => function ($o) use ($mg_status) {
                 $f = array();
-                if ($o) $f[] = array('k' => 'apikey', 'label' => __('API Key'), 'type' => 'readonly', 'help' => __('Only the start of the key is kept; the full key was shown once when it was made'));
-                $f[] = array('k' => 'ipaddr', 'label' => __('IP Address'), 'type' => 'text', 'readonly' => (bool) $o, 'help' => $o ? '' : __('The address the requests come from; 0.0.0.0 allows any address'));
-                $f[] = array('k' => 'isactive', 'label' => __('Status'), 'type' => 'select', 'options' => $mg_status, 'num' => true);
-                $f[] = array('k' => 'can_create_tickets', 'label' => __('Permissions'), 'type' => 'check', 'text' => __('Can Create Tickets <em>(XML/JSON/EMAIL)</em>'));
-                $f[] = array('k' => 'can_reply_tickets', 'label' => '', 'type' => 'check', 'text' => __('Can Reply to Tickets <em>(JSON)</em>'));
-                $f[] = array('k' => 'scope_read', 'label' => '', 'type' => 'check', 'text' => __('Can read tickets and their attachments'));
-                $f[] = array('k' => 'scope_assign', 'label' => '', 'type' => 'check', 'text' => __('Can assign tickets to agents'));
-                $f[] = array('k' => 'scope_meta', 'label' => '', 'type' => 'check', 'text' => __('Can read help topics, departments, teams and lists'));
-                $f[] = array('k' => 'scope_manage', 'label' => '', 'type' => 'check', 'text' => __('Can manage filters and list items'));
-                $f[] = array('k' => 'can_exec_cron', 'label' => '', 'type' => 'check', 'text' => __('Can Execute Cron'));
-                $f[] = array('k' => 'extra_ips', 'label' => __('More addresses'), 'type' => 'textarea', 'help' => __('One address or range (such as 10.0.0.0/24) per line; the key also works from these'));
-                $f[] = array('k' => 'expires', 'label' => __('Expires'), 'type' => 'date', 'help' => __('Works until the end of this day; leave empty for no end'));
+                if ($o) $f[] = array('k' => 'apikey', 'label' => __('API Key'), 'type' => 'readonly', 'group' => __('Key'), 'wide' => true, 'help' => __('Only the start of the key is kept; the full key was shown once when it was made'));
+                $f[] = array('k' => 'ipaddr', 'label' => __('IP Address'), 'type' => 'text', 'group' => __('Key'), 'readonly' => (bool) $o, 'help' => $o ? '' : __('The address the requests come from; 0.0.0.0 allows any address'));
+                $f[] = array('k' => 'isactive', 'label' => __('Status'), 'type' => 'select', 'group' => __('Key'), 'options' => $mg_status, 'num' => true);
+                if ($o) $f[] = array('k' => 'usage', 'label' => __('Use'), 'type' => 'readonly', 'group' => __('Key'), 'wide' => true);
+                $f[] = array('k' => 'can_create_tickets', 'label' => '', 'group' => __('Permissions'), 'type' => 'check', 'text' => __('Can Create Tickets <em>(XML/JSON/EMAIL)</em>'));
+                $f[] = array('k' => 'can_reply_tickets', 'label' => '', 'group' => __('Permissions'), 'type' => 'check', 'text' => __('Can Reply to Tickets <em>(JSON)</em>'));
+                $f[] = array('k' => 'scope_read', 'label' => '', 'group' => __('Permissions'), 'type' => 'check', 'text' => __('Can read tickets and their attachments'));
+                $f[] = array('k' => 'scope_assign', 'label' => '', 'group' => __('Permissions'), 'type' => 'check', 'text' => __('Can assign tickets to agents'));
+                $f[] = array('k' => 'scope_meta', 'label' => '', 'group' => __('Permissions'), 'type' => 'check', 'text' => __('Can read help topics, departments, teams and lists'));
+                $f[] = array('k' => 'scope_manage', 'label' => '', 'group' => __('Permissions'), 'type' => 'check', 'text' => __('Can manage filters and list items'));
+                $f[] = array('k' => 'can_exec_cron', 'label' => '', 'group' => __('Permissions'), 'type' => 'check', 'text' => __('Can Execute Cron'));
+                $f[] = array('k' => 'extra_ips', 'label' => __('More addresses'), 'group' => __('Limits'), 'type' => 'textarea', 'help' => __('One address or range (such as 10.0.0.0/24) per line; the key also works from these'));
+                $f[] = array('k' => 'expires', 'label' => __('Expires'), 'group' => __('Limits'), 'type' => 'date', 'help' => __('Works until the end of this day; leave empty for no end'));
                 $topics = array();
                 foreach (Topic::getHelpTopics(false, Topic::DISPLAY_DISABLED) as $tid => $tname) $topics[] = array('id' => (string) $tid, 'name' => (string) $tname);
                 $depts = array();
                 foreach (Dept::getDepartments() as $did => $dname) $depts[] = array('id' => (string) $did, 'name' => (string) $dname);
-                $f[] = array('k' => 'topic_ids', 'label' => __('Only these help topics'), 'type' => 'multi', 'options' => $topics, 'help' => __('Tickets from this key may only use the ticked topics; tick none for any'));
-                $f[] = array('k' => 'dept_ids', 'label' => __('Only these departments'), 'type' => 'multi', 'options' => $depts, 'help' => __('Tickets from this key may only go to the ticked departments; tick none for any'));
-                $f[] = array('k' => 'rate_limit', 'label' => __('Requests per minute'), 'type' => 'number', 'help' => __('Over this many requests in a minute the key gets "too many requests" until the next minute; leave empty for no limit'));
-                if ($o) $f[] = array('k' => 'usage', 'label' => __('Use'), 'type' => 'readonly');
-                $f[] = array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'textarea');
+                $f[] = array('k' => 'topic_ids', 'label' => __('Only these help topics'), 'group' => __('Limits'), 'type' => 'multi', 'options' => $topics, 'help' => __('Tickets from this key may only use the ticked topics; tick none for any'));
+                $f[] = array('k' => 'dept_ids', 'label' => __('Only these departments'), 'group' => __('Limits'), 'type' => 'multi', 'options' => $depts, 'help' => __('Tickets from this key may only go to the ticked departments; tick none for any'));
+                $f[] = array('k' => 'rate_limit', 'label' => __('Requests per minute'), 'group' => __('Limits'), 'type' => 'number', 'help' => __('Over this many requests in a minute the key gets "too many requests" until the next minute; leave empty for no limit'));
+                $f[] = array('k' => 'notes', 'label' => __('Internal Notes'), 'type' => 'textarea', 'group' => __('Notes'));
                 return $f;
             },
             'values' => function ($o) {

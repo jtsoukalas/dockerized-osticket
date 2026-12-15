@@ -252,7 +252,7 @@ export function AgentPage({ id }: { id?: number }) {
   const d = data
   const set = <K extends keyof typeof v>(k: K, x: (typeof v)[K]) => setV((c) => (c ? { ...c, [k]: x } : c))
   const text = (k: 'firstname' | 'lastname' | 'email' | 'phone' | 'phone_ext' | 'mobile' | 'username', label: string, type = 'text') => (
-    <label className="dfield"><span>{label}</span><input type={type} value={v[k]} onChange={(e) => set(k, e.target.value)} /><Fe e={f.fe[k]} /></label>)
+    <label className={'dfield' + (k === 'email' ? ' wide' : '')}><span>{label}</span><input type={type} value={v[k]} onChange={(e) => set(k, e.target.value)} /><Fe e={f.fe[k]} /></label>)
   const save = () => f.save({ ...v, passwd1: p1, passwd2: p2, change_passwd: force })
   const usedTeams = v.teams.map((x) => x.id)
   const usedDepts = v.access.map((x) => x.id)
@@ -267,7 +267,11 @@ export function AgentPage({ id }: { id?: number }) {
       {audit && d.values.id > 0 && <AuditDialog scope="staff" id={d.values.id} title={t('Audit Logs')} onClose={() => setAudit(false)} />}
       <Tabs cur={tab} onPick={setTab} tabs={[['account', t('Account')], ['access', t('Access')], ['perms', t('Permissions')], ['teams', t('Teams')]]} />
       {tab === 'account' && <>
-        {text('firstname', t('First Name'))}{text('lastname', t('Last Name'))}{text('email', t('Email Address'), 'email')}{text('phone', t('Phone Number'))}{text('phone_ext', t('Extension'))}{text('mobile', t('Mobile Number'))}
+        <h3 className="fgroup">{t('Identity')}</h3>
+        {text('firstname', t('First Name'))}{text('lastname', t('Last Name'))}{text('email', t('Email Address'), 'email')}
+        <h3 className="fgroup">{t('Contact')}</h3>
+        {text('phone', t('Phone Number'))}{text('phone_ext', t('Extension'))}{text('mobile', t('Mobile Number'))}
+        <h3 className="fgroup">{t('Sign-in')}</h3>
         {text('username', t('Username'))}
         {d.backends.length > 0 && <label className="dfield"><span>{t('Authentication Backend')}</span><select value={v.backend} onChange={(e) => set('backend', e.target.value)}><option value="">{t('Use any available backend')}</option>{d.backends.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
         {d.isNew ? (

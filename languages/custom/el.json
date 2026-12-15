@@ -870,5 +870,11 @@
  "The previous key still works until %s": "Το προηγούμενο κλειδί λειτουργεί ακόμη μέχρι %s",
  "Your new API key": "Το νέο σας κλειδί API",
  "Only the start of the key is kept; the full key was shown once when it was made": "Διατηρείται μόνο η αρχή του κλειδιού· ολόκληρο το κλειδί εμφανίστηκε μία φορά κατά τη δημιουργία",
- "The address the requests come from; 0.0.0.0 allows any address": "Η διεύθυνση από την οποία έρχονται τα αιτήματα· το 0.0.0.0 επιτρέπει οποιαδήποτε διεύθυνση"
+ "The address the requests come from; 0.0.0.0 allows any address": "Η διεύθυνση από την οποία έρχονται τα αιτήματα· το 0.0.0.0 επιτρέπει οποιαδήποτε διεύθυνση",
+ "Identity": "Ταυτότητα",
+ "Contact": "Επικοινωνία",
+ "Sign-in": "Σύνδεση",
+ "Key": "Κλειδί",
+ "Limits": "Όρια",
+ "Notes": "Σημειώσεις"
 }

@@ -1,5 +1,5 @@
 import { FormBlocks, type FRow, type NRow } from './FormBuilder'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { AdminList, Fe, FormPage, Loading, Tabs, useForm, useLoad, useNote, Notice } from './Admin'
 import { adminGet, adminSend, adminSendForm } from './api'
 import { Dialog } from './Actions'
@@ -11,7 +11,7 @@ import { t } from './i18n'
    (columns, actions, fields), so a help topic, an SLA plan, an API key or a page differ only on the server. */
 type Cond = [string, unknown, boolean?]
 type Opt = { id: number | string; name: string; group?: string }
-type Field = { disabled?: boolean; k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time' | 'auth' | 'color'; account?: string; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: Cond | Cond[] }
+type Field = { group?: string; wide?: boolean; disabled?: boolean; k: string; label: string; type: 'text' | 'number' | 'textarea' | 'check' | 'select' | 'readonly' | 'rich' | 'password' | 'multi' | 'info' | 'date' | 'time' | 'auth' | 'color'; account?: string; tab?: string; options?: Opt[]; none?: string; num?: boolean; zero?: string; text?: string; help?: string; readonly?: boolean; when?: Cond | Cond[] }
 type Item = { note?: string; isNew: boolean; title: string; fields: Field[]; values: Record<string, unknown>; tabs?: [string, string][]; extra?: { forms: { id: number; title: string; type?: string; fields: { id: number; label: string; type: string; visibility: string; name: string }[] }[] }; csrf: string }
 type Row = { id: number; locked?: boolean }
 
@@ -52,7 +52,7 @@ export function ManageForm({ res, id, sub, clone }: { res: string; id?: number; 
       {sent && <Notice note={sent} />}
       {d.note && <p className="muted">{d.note}</p>}
       {d.tabs && <Tabs cur={tab} onPick={setTab} tabs={d.tabs} />}
-      {d.fields.filter(shown).map((fl) => <FieldView key={fl.k} fl={fl} v={v} set={set} fe={f.fe} isNew={d.isNew} ctx={{ id, csrf: d.csrf }} />)}
+      {d.fields.filter(shown).map((fl, i, all) => <Fragment key={fl.k}>{fl.group && fl.group !== all[i - 1]?.group && <h3 className="fgroup">{fl.group}</h3>}<FieldView fl={fl} v={v} set={set} fe={f.fe} isNew={d.isNew} ctx={{ id, csrf: d.csrf }} /></Fragment>)}
       {d.tabs && tab === 'forms' && d.extra?.forms && <TopicForms extra={d.extra as NonNullable<Item['extra']>} v={v} set={set} />}
       {res === 'apikey' && !sub && !d.isNew && id && <RotateKey id={id} csrf={d.csrf} />}
       {res === 'plugin' && !sub && !d.isNew && d.extra && <Instances pid={id!} extra={d.extra as unknown as { instances: { id: number; name: string; enabled: boolean }[]; warn: string }} csrf={d.csrf} />}
@@ -86,14 +86,14 @@ function FieldView({ fl, v, set, fe, isNew, ctx }: { fl: Field; v: Record<string
           const none = fl.none !== undefined
           const groups = [...new Set((fl.options ?? []).map((o) => o.group ?? ''))]
           return (
-            <label key={fl.k} className="dfield"><span>{fl.label}</span>
+            <label key={fl.k} className={'dfield' + (fl.wide ? ' wide' : '')}><span>{fl.label}</span>
               <select value={String(val ?? '')} onChange={(e) => set(fl.k, fl.num ? Number(e.target.value) : e.target.value)}>
                 {none && <option value={fl.num ? 0 : fl.zero ?? ''}>— {fl.none} —</option>}
                 {groups.map((g) => { const os = (fl.options ?? []).filter((o) => (o.group ?? '') === g); const list = os.map((o) => <option key={String(o.id)} value={String(o.id)}>{o.name}</option>); return g ? <optgroup key={g} label={g}>{list}</optgroup> : list })}
               </select>{err}</label>)
         }
         if (fl.type === 'readonly') return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type="text" readOnly value={String(val ?? '')} onFocus={(e) => e.currentTarget.select()} /></label>
-        return <label key={fl.k} className="dfield"><span>{fl.label}</span><input type={fl.type === 'color' ? 'color' : fl.type === 'number' ? 'number' : fl.type === 'date' ? 'date' : fl.type === 'time' ? 'time' : 'text'} step="any" readOnly={fl.readonly && !isNew} value={String(val ?? '')} onChange={(e) => set(fl.k, e.target.value)} />{fl.help && <small className="muted">{fl.help}</small>}{err}</label>
+        return <label key={fl.k} className={'dfield' + (fl.wide ? ' wide' : '')}><span>{fl.label}</span><input type={fl.type === 'color' ? 'color' : fl.type === 'number' ? 'number' : fl.type === 'date' ? 'date' : fl.type === 'time' ? 'time' : 'text'} step="any" readOnly={fl.readonly && !isNew} value={String(val ?? '')} onChange={(e) => set(fl.k, e.target.value)} />{fl.help && <small className="muted">{fl.help}</small>}{err}</label>
 }
 
 /* the forms of a help topic: which ones are attached and which of their fields are switched on */
