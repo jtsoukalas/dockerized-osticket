@@ -1,4 +1,4 @@
-/* Same design tokens as the classic panel (scp/css/staff-modern.css), so both look alike. */
+/* Design tokens of the panel (they come from the classic panel's stylesheet, which is gone). */
 :root {
   --bg: #f1f5f9; --card: #ffffff; --border: #dbe3ee; --text: #1e293b; --muted: #475569;
   --primary: #1e40af; --primary-solid: #1e40af; --surface2: #f8fafc; --line: #eef2f7;

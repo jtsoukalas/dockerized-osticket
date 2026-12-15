@@ -2,6 +2,7 @@ import { ManageForm, ManageList, type Sub } from './Manage'
 import { QueueEditor } from './QueueEdit'
 import { Upgrader } from './Upgrade'
 import { AuditLogs } from './Audit'
+import { Assets } from './Assets'
 import { AgentList, AgentPage, DeptList, DeptPage, LogList, RoleList, RolePage, SystemInfo, TeamList, TeamPage } from './Admin'
 import { useEffect, useState } from 'react'
 import NewTicket from './NewTicket'
@@ -26,12 +27,13 @@ export function applyTheme(set?: string) {
 
 
 /* ---- routes: #/  ·  #/queue/3  ·  #/queue/3/ticket/14  ·  #/ticket/14 ---- */
-type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage' | 'logs' | 'system' | 'audits'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number; parent?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
+type Route = { queue?: number; ticket?: number; search?: string; create?: boolean; users?: boolean; user?: number; orgs?: boolean; org?: number; adv?: string; tasks?: boolean; tq?: string; task?: number; dash?: boolean; dir?: boolean; issues?: { view: 'list' | 'new' | 'services' | 'one' | 'edit'; id?: number }; profile?: boolean; admin?: { kind: 'agents' | 'teams' | 'roles' | 'departments' | 'manage' | 'logs' | 'system' | 'audits' | 'assets'; res?: string; id?: number; isNew?: boolean; sub?: Sub; clone?: number; parent?: number }; kb?: { view: 'browse' | 'faq' | 'faqedit' | 'faqnew' | 'cats' | 'canned'; id?: number } }
 function adminScreen(a: NonNullable<Route['admin']>) {
   if (a.kind === 'manage' && a.res === 'queueedit') return <QueueEditor key={'q' + (a.id ?? 'new') + (a.parent ?? '') + (a.clone ?? '')} id={a.id} parent={a.parent} clone={a.clone} />
   if (a.kind === 'manage') { const k = 'm' + a.res + (a.id ?? (a.isNew ? 'new' : '')); return a.isNew || a.id || a.res === 'emailtest' || a.res?.startsWith('set') ? <ManageForm res={a.res!} id={a.id} sub={a.sub} clone={a.clone} key={k + (a.sub ? a.sub.kind + a.sub.n + (a.sub.code ?? '') : '') + (a.clone ?? '')} /> : <ManageList res={a.res!} key={k} /> }
   if (a.kind === 'logs') return <LogList />
   if (a.kind === 'audits') return <AuditLogs />
+  if (a.kind === 'assets') return <Assets />
   if (a.kind === 'system') return <SystemInfo />
   const key = a.kind + (a.id ?? (a.isNew ? 'new' : ''))
   if (a.kind === 'teams') return a.isNew ? <TeamPage key={key} /> : a.id ? <TeamPage id={a.id} key={key} /> : <TeamList />
@@ -53,7 +55,7 @@ function parse(hash: string): Route {
   }
   if (p[0] === 'admin') {
     if (p[1] === 'manage') return { admin: { kind: 'manage', res: p[2] || 'topic', id: Number(p[3]) || undefined, isNew: p[3] === 'new', sub: p[4] === 'tpl' ? { kind: 'tpl', n: 0, code: p[5] } : p[4] === 'instance' || p[4] === 'entry' || p[4] === 'field' || p[4] === 'item' ? { kind: p[4], n: p[5] === 'new' ? 0 : Number(p[5]) || 0 } : undefined, clone: p[4] === 'clone' ? Number(p[5]) || undefined : undefined, parent: p[4] === 'sub' ? Number(p[5]) || undefined : undefined } }
-    const kind = (['agents', 'teams', 'roles', 'departments', 'logs', 'system', 'audits'].includes(p[1] ?? '') ? p[1] : 'agents') as 'agents' | 'teams' | 'roles' | 'departments' | 'logs' | 'system' | 'audits'
+    const kind = (['agents', 'teams', 'roles', 'departments', 'logs', 'system', 'audits', 'assets'].includes(p[1] ?? '') ? p[1] : 'agents') as 'agents' | 'teams' | 'roles' | 'departments' | 'logs' | 'system' | 'audits' | 'assets'
     return { admin: { kind, id: Number(p[2]) || undefined, isNew: p[2] === 'new' } }
   }
   if (p[0] === 'directory') return { dir: true }
@@ -128,6 +130,7 @@ const NAV_ICONS: Record<string, string> = {
   settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
   manage: 'M4 6h16M4 12h16M4 18h16',
   emails: 'M4 4h16v16H4zM4 6l8 7 8-7',
+  assets: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12',
   dot: 'M12 12h.01',
 }
 const SUN = 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4'
@@ -154,6 +157,7 @@ const ADMIN_TABS = (audit = false): AdminTab[] => [
   { key: 'emails', name: t('Emails'), href: '#/admin/manage/email', icon: 'emails', subs: [
     ['manage:email', t('Emails'), '#/admin/manage/email'], ['manage:setemails', t('Settings'), '#/admin/manage/setemails'], ['manage:ban', t('Banlist'), '#/admin/manage/ban'], ['manage:tplset', t('Templates'), '#/admin/manage/tplset'], ['manage:emailtest', t('Diagnostic'), '#/admin/manage/emailtest'],
   ] },
+  { key: 'assets', name: t('Assets'), href: '#/admin/assets', icon: 'assets' },
   { key: 'staff', name: t('Agents'), href: '#/admin/agents', icon: 'users', subs: [
     ['agents', t('Agents'), '#/admin/agents'], ['teams', t('Teams'), '#/admin/teams'], ['roles', t('Roles'), '#/admin/roles'], ['departments', t('Departments'), '#/admin/departments'],
   ] },
@@ -179,7 +183,7 @@ function Rail({ shell, onTheme, section, sub, admin }: { shell: Shell | null; on
           <li className="switch"><a href="/scp/admin.php" title={t('Switch to the Admin Panel')}><Icon d={NAV_ICONS.admin!} size={20} /><span>{t('Admin')}</span></a></li>
         )}
         {admin && ADMIN_TABS(!!shell?.audit).map((tab) => {
-          const on = tab.key === 'dashboard' ? ['logs', 'system', 'audits'].includes(admin) : tab.key === 'emails' ? MAIL.includes(admin) : tab.key === 'settings' ? SET.includes(admin) : tab.key === 'manage' ? admin.startsWith('manage:') && !MAIL.includes(admin) && !SET.includes(admin) : admin.startsWith('agent') || (tab.key === 'staff' && ['teams', 'roles', 'departments'].includes(admin))
+          const on = tab.key === 'dashboard' ? ['logs', 'system', 'audits'].includes(admin) : tab.key === 'emails' ? MAIL.includes(admin) : tab.key === 'settings' ? SET.includes(admin) : tab.key === 'manage' ? admin.startsWith('manage:') && !MAIL.includes(admin) && !SET.includes(admin) : tab.key === 'assets' ? admin === 'assets' : admin.startsWith('agent') || (tab.key === 'staff' && ['teams', 'roles', 'departments'].includes(admin))
           return (
             <li key={tab.key} className={on ? 'active' : ''}>
               <a href={tab.href} title={tab.name} aria-current={on ? 'page' : undefined}><Icon d={NAV_ICONS[tab.icon] ?? NAV_ICONS.dot!} size={20} /><span>{tab.name}</span></a>
@@ -275,7 +279,7 @@ function SubBar({ shell, search, section, admin }: { shell: Shell | null; search
   useEffect(() => setText(search ?? ''), [search])
   return (
     <div className="subbar">
-      <div className="crumbs"><span>{admin ? t('Admin panel') : t('Agent panel')}</span><i aria-hidden="true">›</i>{admin ? <a href={admin.startsWith('manage:') ? '#/admin/manage/' + admin.slice(7) : '#/admin/' + admin}>{SET.includes(admin) ? t('Settings') : MAIL.includes(admin) ? t('Emails') : admin.startsWith('manage:') ? t('Manage') : admin === 'logs' || admin === 'system' || admin === 'audits' ? t('Dashboard') : admin === 'agents' ? t('Agents') : admin === 'teams' ? t('Teams') : admin === 'roles' ? t('Roles') : t('Departments')}</a> : section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : section === 'issues' ? <a href="#/issues">{t('Issues')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
+      <div className="crumbs"><span>{admin ? t('Admin panel') : t('Agent panel')}</span><i aria-hidden="true">›</i>{admin ? <a href={admin.startsWith('manage:') ? '#/admin/manage/' + admin.slice(7) : '#/admin/' + admin}>{SET.includes(admin) ? t('Settings') : MAIL.includes(admin) ? t('Emails') : admin.startsWith('manage:') ? t('Manage') : admin === 'assets' ? t('Assets') : admin === 'logs' || admin === 'system' || admin === 'audits' ? t('Dashboard') : admin === 'agents' ? t('Agents') : admin === 'teams' ? t('Teams') : admin === 'roles' ? t('Roles') : t('Departments')}</a> : section === 'users' ? <a href="#/users">{t('Users')}</a> : section === 'tasks' ? <a href="#/tasks">{t('Tasks')}</a> : section === 'kbase' ? <a href="#/kb">{t('Knowledgebase')}</a> : section === 'dashboard' ? <a href="#/dashboard">{t('Dashboard')}</a> : section === 'issues' ? <a href="#/issues">{t('Issues')}</a> : <a href="#/">{t('Tickets')}</a>}</div>
       {!admin && section === 'tickets' && <>
       <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); location.hash = text.trim() ? link({ search: text.trim() }) : '#/' }}>
         <Icon d={SEARCH} />

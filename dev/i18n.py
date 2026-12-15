@@ -18,10 +18,10 @@ FILES = """
 include/class.issue.php include/class.dashstats.php include/class.updatecheck.php
 include/client/status.inc.php include/client/header.inc.php
 include/staff/issues.inc.php include/staff/dashboard.inc.php include/staff/profile.inc.php
-include/staff/update-dialog.inc.php include/staff/header.inc.php scp/app-settings.php scp/app-queue.php scp/app-upgrade.php scp/app-audit.php
-include/staff/templates/navigation.tmpl.php include/staff/templates/subnav-icons.php include/staff/templates/thread-entries.tmpl.php include/staff/templates/queue-views-panel.tmpl.php include/staff/templates/queue-tickets.tmpl.php include/staff/templates/sub-navigation.tmpl.php
-include/class.nav.php include/class.cron.php include/staff/footer.inc.php include/client/footer.inc.php
-scp/app-api.php status.php scp/issues.php scp/updates.php scp/dashboard.php scp/app-system.php
+scp/app-settings.php scp/app-queue.php scp/app-upgrade.php scp/app-audit.php scp/app-assets.php
+include/staff/templates/thread-entries.tmpl.php include/staff/templates/queue-views-panel.tmpl.php include/staff/templates/queue-tickets.tmpl.php
+include/class.nav.php include/class.cron.php include/client/footer.inc.php
+scp/app-api.php status.php scp/issues.php scp/dashboard.php scp/app-system.php
 """.split()
 
 # Texts that come from data and are translated when shown (channel names on the dashboard)

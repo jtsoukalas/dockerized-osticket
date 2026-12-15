@@ -533,6 +533,10 @@ if ($route === 'admindeptexport') {
     exit;
 }
 
+/* the Asset Manager */
+if (strncmp($route, 'adminasset', 10) === 0)
+    require(__DIR__ . '/app-assets.php');
+
 /* the Help Desk Audit plugin's logs */
 if (strncmp($route, 'adminaudit', 10) === 0)
     require(__DIR__ . '/app-audit.php');
