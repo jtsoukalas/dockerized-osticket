@@ -11,6 +11,9 @@
         GET  r=adminsystem                                             information
         POST r=adminsystemcheck                                        check for a new release
 **********************************************************************/
+if (!defined('OSTSCPINC') || !isset($thisstaff))
+    die('Access Denied');
+
 
 if ($route === 'adminlogs') {
     $types = array('Error' => __('ERROR'), 'Warning' => __('WARN'), 'Debug' => __('DEBUG'));

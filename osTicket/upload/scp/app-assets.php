@@ -10,6 +10,9 @@
         POST r=adminassetupload   (multipart)       files[] - one or more images
         POST r=adminassetdelete   {name}            delete one
 **********************************************************************/
+if (!defined('OSTSCPINC') || !isset($thisstaff))
+    die('Access Denied');
+
 $au_dir = dirname(__DIR__) . '/images/';
 // Build URLs from the configured helpdesk URL, never from the Host header
 $au_url = rtrim($cfg->getBaseUrl(), '/') . '/images/';

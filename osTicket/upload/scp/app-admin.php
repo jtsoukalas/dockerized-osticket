@@ -12,6 +12,9 @@
         GET  r=adminagentexport                           CSV download
         the same for adminteam(s), adminrole(s) and admindept(s)
 **********************************************************************/
+if (!defined('OSTSCPINC') || !isset($thisstaff))
+    die('Access Denied');
+
 if (!$thisstaff->isAdmin())
     app_json(array('error' => 'denied', 'message' => __('Access Denied')), 403);
 
@@ -65,12 +68,6 @@ function ad_opts($map) {
 }
 function ad_flag($in, $k) { return !empty($in[$k]) && $in[$k] !== 'false' && $in[$k] !== '0'; }
 function ad_str($in, $k) { return isset($in[$k]) && is_scalar($in[$k]) ? (string) $in[$k] : ''; }
-function ad_idmap($in, $k) {
-    // {"5": 1} or [5] from the form: keep ids that are numbers
-    $o = array();
-    foreach ((array) (isset($in[$k]) ? $in[$k] : array()) as $a => $b) $o[(string) $a] = $b;
-    return $o;
-}
 function ad_perm_groups($primary) {
     $out = array();
     foreach (RolePermission::allPermissions() as $g => $perms) {

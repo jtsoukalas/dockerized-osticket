@@ -154,7 +154,7 @@ function app_event($ev) {
         'files' => array(),
         'avatar' => app_avatar($ev),
         'ts' => (int) strtotime($ev->timestamp),
-        'html' => $desc,
+        'html' => (string) Format::safe_html($desc),
     );
 }
 
@@ -1374,7 +1374,7 @@ function app_kb_faq_page($faq) {
     return array(
         'id' => (int) $faq->getId(),
         'question' => (string) $faq->getLocalQuestion(),
-        'html' => (string) $faq->getLocalAnswerWithImages(),
+        'html' => (string) Format::safe_html($faq->getLocalAnswerWithImages()),
         'category' => $cat ? array('id' => (int) $cat->getId(), 'name' => (string) $cat->getFullName(), 'public' => (bool) $cat->isPublic()) : null,
         'visibility' => (string) $faq->getVisibilityDescription(),
         'ispublished' => (int) $faq->ispublished,

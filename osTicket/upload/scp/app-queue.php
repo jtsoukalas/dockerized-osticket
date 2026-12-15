@@ -15,6 +15,9 @@
     search criteria arrive as a list of [field, method, value] instead of the
     classic form's input names.
 **********************************************************************/
+if (!defined('OSTSCPINC') || !isset($thisstaff))
+    die('Access Denied');
+
 require_once(INCLUDE_DIR.'class.queue.php');
 require_once(INCLUDE_DIR.'class.search.php');
 

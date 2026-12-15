@@ -12,6 +12,9 @@
         POST r=managesave&res=sla                     {id?, ...values}
         POST r=managemass&res=sla                     {action, ids[]}
 **********************************************************************/
+if (!defined('OSTSCPINC') || !isset($thisstaff))
+    die('Access Denied');
+
 if (!$thisstaff->isAdmin())
     app_json(array('error' => 'denied', 'message' => __('Access Denied')), 403);
 
@@ -1337,6 +1340,8 @@ if ($route === 'managelist') {
     $sort = isset($_GET['sort']) && isset($R['sorts'][strtolower($_GET['sort'])]) ? strtolower($_GET['sort']) : $R['defsort'];
     $dir = isset($_GET['order']) && strtoupper($_GET['order']) === 'DESC' ? 'DESC' : 'ASC';
     $per = max(1, (int) $cfg->getPageSize());
+    if (!isset($R['all']) && !isset($R['sql']) && !isset($R['query']))
+        app_json(array('error' => 'route', 'message' => 'This resource has no list'), 404);
     if (isset($R['all'])) {
         $all = $R['all'](); $count = count($all);
     } elseif (isset($R['sql'])) {

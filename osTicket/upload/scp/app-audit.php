@@ -12,6 +12,9 @@
     The plugin's own class does the querying; it reads its filters from
     $_REQUEST, so they are put there first.
 **********************************************************************/
+if (!defined('OSTSCPINC') || !isset($thisstaff))
+    die('Access Denied');
+
 if (!PluginManager::auditPlugin())
     app_json(array('error' => 'plugin', 'message' => __('The Help Desk Audit plugin is not enabled'), 'active' => false), 404);
 require_once('phar://' . INCLUDE_DIR . '/plugins/audit.phar/class.audit.php');

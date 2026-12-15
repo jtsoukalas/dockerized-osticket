@@ -17,9 +17,9 @@ UP = os.path.join(ROOT, 'osTicket', 'upload')
 FILES = """
 include/class.issue.php include/class.dashstats.php include/class.updatecheck.php
 include/client/status.inc.php include/client/header.inc.php
-include/staff/issues.inc.php include/staff/dashboard.inc.php include/staff/profile.inc.php
+
 scp/app-settings.php scp/app-queue.php scp/app-upgrade.php scp/app-audit.php scp/app-assets.php
-include/staff/templates/thread-entries.tmpl.php include/staff/templates/queue-views-panel.tmpl.php include/staff/templates/queue-tickets.tmpl.php
+include/staff/templates/thread-entries.tmpl.php
 include/class.nav.php include/class.cron.php include/client/footer.inc.php
 scp/app-api.php status.php scp/issues.php scp/dashboard.php scp/app-system.php
 """.split()

@@ -8,6 +8,9 @@
     Used by app-manage.php as the resources "set<tab>" (setemails, setkb,
     setusers, setagents, settasks).
 **********************************************************************/
+if (!defined('OSTSCPINC') || !isset($thisstaff))
+    die('Access Denied');
+
 
 function st_opts($rows) { $o = array(); foreach ($rows as $id => $name) $o[] = array('id' => (string) $id, 'name' => (string) $name); return $o; }
 function st_range($from, $to) { $o = array(); for ($i = $from; $i <= $to; $i++) $o[] = array('id' => (string) $i, 'name' => (string) $i); return $o; }
