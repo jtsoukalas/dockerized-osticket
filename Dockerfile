@@ -7,7 +7,7 @@ COPY frontend/ ./
 RUN mkdir -p /src/osTicket/upload && npm run build
 
 # Stage 2: the helpdesk
-FROM php:8.5.13-apache-bookworm
+FROM php:8.5.14-apache-bookworm
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
