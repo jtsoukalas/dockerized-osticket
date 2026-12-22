@@ -69,6 +69,13 @@ docker cp ./images-backup/. osticket-web:/var/www/html/images/
 docker compose restart web
 ```
 
+**Installs moved with `migrate-to-docker.sh`** have their own compose file, and their web container is
+`osticket-migrated-web-1` (use that name in both `docker cp` commands). Before `docker compose up`, add the volume to it, once:
+
+```bash
+sed -i -e 's#^\( *\)- osticket_attachments:/var/www/html/attachments$#&\n\1- osticket_images:/var/www/html/images#' -e '$a\  osticket_images:' docker-compose.migrate.yml
+```
+
 **Database version.** The database image is MySQL 8.4 (long-term support; MySQL 8.0 no longer gets security fixes).
 An install that still runs 8.0 is upgraded in place by `git pull && docker compose up -d --build`: the server converts
 its tables on first start, which takes a few seconds, and there is no way back to 8.0 afterwards. Take a dump first:
