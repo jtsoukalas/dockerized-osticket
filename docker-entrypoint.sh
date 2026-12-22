@@ -9,6 +9,11 @@ else
     echo "Cron daemon not started (OST_DISABLE_CRON=1)"
 fi
 
+# images/ is a volume (Asset Manager uploads): bring in this image's own files, also after an upgrade
+if [ -d /opt/osticket-images ]; then
+    cp -a /opt/osticket-images/. /var/www/html/images/
+fi
+
 # 2. Wait for MySQL (Ensures the DB is ready before we attempt installation)
 echo "Waiting for MySQL (db:3306) to become available..."
 while ! timeout 1s bash -c "echo > /dev/tcp/db/3306" 2>/dev/null; do
