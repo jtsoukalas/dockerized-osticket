@@ -60,6 +60,9 @@ COPY php.ini /usr/local/etc/php/
 # Bake osTicket into the image (dev overrides this with a bind mount, see docker-compose.dev.yml)
 COPY --chown=www-data:www-data osTicket/upload/ /var/www/html/
 
+# The bundled images, to refresh the volume mounted over images/ (see docker-entrypoint.sh)
+RUN cp -a /var/www/html/images /opt/osticket-images
+
 # Keep ost-config.php on a volume so the install survives container recreation
 RUN mkdir -p /var/osticket-config \
     && chown www-data:www-data /var/osticket-config \

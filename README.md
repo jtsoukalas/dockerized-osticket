@@ -58,9 +58,23 @@ Then open `http://<host>/setup/` to run the database upgrader if the site shows
 "offline", and remove `setup/` afterwards. Back up the database first
 (`docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' > backup.sql`).
 
-Files uploaded through **Custom Assets** are written to `images/` inside the
-container and are not on a volume, so they are lost when the container is
-recreated; keep a copy in `osTicket/upload/images/` and rebuild.
+Files uploaded through **Custom Assets** are written to `images/`, which is kept on the `osticket_images` volume, so they
+survive a rebuild. **Updating from a version without that volume:** copy them out first, and back after the rebuild:
+
+```bash
+docker cp osticket-web:/var/www/html/images ./images-backup
+git pull
+docker compose up -d --build
+docker cp ./images-backup/. osticket-web:/var/www/html/images/
+docker compose restart web
+```
+
+**Installs moved with `migrate-to-docker.sh`** have their own compose file, and their web container is
+`osticket-migrated-web-1` (use that name in both `docker cp` commands). Before `docker compose up`, add the volume to it, once:
+
+```bash
+sed -i -e 's#^\( *\)- osticket_attachments:/var/www/html/attachments$#&\n\1- osticket_images:/var/www/html/images#' -e '$a\  osticket_images:' docker-compose.migrate.yml
+```
 
 **Database version.** The database image is MySQL 8.4 (long-term support; MySQL 8.0 no longer gets security fixes).
 An install that still runs 8.0 is upgraded in place by `git pull && docker compose up -d --build`: the server converts

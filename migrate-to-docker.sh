@@ -392,6 +392,7 @@ services:
     volumes:
       - osticket_config:/var/osticket-config
       - osticket_attachments:/var/www/html/attachments
+      - osticket_images:/var/www/html/images
     depends_on:
       db:
         condition: service_healthy
@@ -399,6 +400,7 @@ volumes:
   db_data:
   osticket_config:
   osticket_attachments:
+  osticket_images:
 EOF
     chmod 600 "$COMPOSE_FILE"; own "$COMPOSE_FILE"
 }
