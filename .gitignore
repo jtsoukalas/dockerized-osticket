@@ -26,6 +26,5 @@ osTicket/upload/include/plugins/*
 !osTicket/upload/include/plugins/.keep
 !osTicket/upload/include/plugins/updates.pem
 
-# migrate-to-docker.sh working files (generated on the server)
-/docker-compose.migrate.yml
+# migrate-to-docker.sh state (written on the server)
 /.migrate-state
