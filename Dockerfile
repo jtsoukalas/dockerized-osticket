@@ -56,6 +56,7 @@ RUN docker-php-ext-install gettext
 
 # Permissions and entrypoint
 COPY docker-entrypoint.sh /usr/local/bin/
+COPY docker/set-trusted-proxies.php /usr/local/lib/osticket/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Copy PHP configuration
