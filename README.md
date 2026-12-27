@@ -40,6 +40,25 @@ docker compose up -d --build
 
 No database or `.env` changes are needed for the hardening update itself.
 
+**The web container no longer receives the whole `.env`** (it holds the database root password): `docker-compose.yml`
+names the settings it gets. If you added your own variables to `.env` for the web container, list them there too.
+
+**Network, logs and passwords.**
+
+- The database is no longer published on the server: only the web container reaches it, on an internal network. For a
+  tool or backup job that connects from the server itself, add `docker-compose.db-port.yml`:
+  `docker compose -f docker-compose.yml -f docker-compose.db-port.yml up -d` (or set
+  `COMPOSE_FILE=docker-compose.yml:docker-compose.db-port.yml` in `.env`). `docker compose exec db ...` needs nothing.
+- `WEB_BIND` in `.env` makes the web port listen on one address only (default: all).
+- Apache logs the path without its query string, and no Referer, so login codes and tokens stay out of the logs.
+- Container logs are kept up to 5 files of 10 MB.
+- After the first install, delete `OST_PASSWD` and `OST_PASSWD2` from `.env`: only the installer needs them.
+
+**Installs moved with `migrate-to-docker.sh`** use `docker-compose.migrate.yml` (their `.env` names it), so the same
+`git pull && docker compose up -d --build` updates them. Keep local changes in `.env` or in an extra file added to
+`COMPOSE_FILE`: an older install has its own generated copy of the file, which the first pull replaces. If that copy
+still says `mysql:8.0`, the database is upgraded to 8.4 on the next start, so take a dump first.
+
 **Coming from the old layout** (code bind-mounted from `./osTicket/upload`, with
 `ost-config.php` inside that folder)? The image now keeps the config in a Docker
 volume. The container detects your existing database, skips the automatic
@@ -69,12 +88,8 @@ docker cp ./images-backup/. osticket-web:/var/www/html/images/
 docker compose restart web
 ```
 
-**Installs moved with `migrate-to-docker.sh`** have their own compose file, and their web container is
-`osticket-migrated-web-1` (use that name in both `docker cp` commands). Before `docker compose up`, add the volume to it, once:
-
-```bash
-sed -i -e 's#^\( *\)- osticket_attachments:/var/www/html/attachments$#&\n\1- osticket_images:/var/www/html/images#' -e '$a\  osticket_images:' docker-compose.migrate.yml
-```
+**Installs moved with `migrate-to-docker.sh`** call their web container `osticket-migrated-web-1`: use that name in both
+`docker cp` commands. Their compose file already has the volume.
 
 **Database version.** The database image is MySQL 8.4 (long-term support; MySQL 8.0 no longer gets security fixes).
 An install that still runs 8.0 is upgraded in place by `git pull && docker compose up -d --build`: the server converts
