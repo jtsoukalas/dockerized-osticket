@@ -10,6 +10,16 @@ dockerized-osticket
 ### Docker Installation
 
 - **Prerequisites:** Docker and Docker Compose (v2) installed.
+- **Set the passwords** (new installs only). This copies the template and fills in random ones, then shows the
+  administrator's sign-in. A new install does not start with empty or default passwords.
+
+```bash
+cp .env.template .env && chmod 600 .env && db=$(openssl rand -hex 16) && sed -i.bak -e "s/^OST_DB_PASS=$/OST_DB_PASS=$db/" -e "s/^MYSQL_PASSWORD=$/MYSQL_PASSWORD=$db/" -e "s/^MYSQL_ROOT_PASSWORD=$/MYSQL_ROOT_PASSWORD=$(openssl rand -hex 16)/" -e "s/^OST_PASSWD=$/OST_PASSWD=$(openssl rand -hex 12)/" .env && rm .env.bak && grep -E '^OST_(USERNAME|PASSWD)=' .env
+```
+
+- **Who can reach it:** a new `.env` has `WEB_BIND=127.0.0.1`, so the site answers only on the server itself. Before
+  others use it, set `WEB_BIND` to the address your proxy connects to, or `0.0.0.0` for every address.
+
 - **Build & run:**
 
 ```bash
@@ -26,6 +36,67 @@ docker compose logs -f
 
 ```bash
 docker compose down
+```
+
+### Optional settings
+
+These go in `.env`. Nothing here is required, and a line that is missing keeps the default. Apply a change with
+`docker compose up -d` (a plain `restart` does not read `.env` again).
+
+| Setting | Default | What it does |
+|---|---|---|
+| `WEB_BIND` | every address (a new `.env` has `127.0.0.1`) | The one address of the server the site listens on |
+| `WEB_PORT` | `8080` in the template | The port of the site |
+| `TRUSTED_PROXIES` | none | The reverse proxy whose headers are believed |
+| `STAFF_ALLOWED_IPS` | everyone | Who may open the staff side, `/scp` |
+| `WEB_MEM_LIMIT`, `DB_MEM_LIMIT` | `2g`, `1536m` | The most memory each container may use |
+| `WEB_PIDS_LIMIT`, `DB_PIDS_LIMIT` | `300`, `300` | The most processes each container may run |
+| `OST_DISABLE_CRON` | off | `1` stops the scheduled tasks: no mail fetching, no overdue checks |
+| `COMPOSE_FILE` | `docker-compose.yml` | Adds optional parts, see below |
+
+**Behind a reverse proxy: `TRUSTED_PROXIES`.** Every request reaches this server from the proxy, so without this setting
+all visitors appear to have the proxy's address. The proxy writes the real address in the `X-Forwarded-For` header, but
+anyone can send that header, so it is believed only when the request comes from an address listed here:
+
+```bash
+TRUSTED_PROXIES=10.0.0.5
+```
+
+- Use the address the proxy connects **from** (IP or CIDR range, comma separated for more than one).
+- The logs, failed sign-ins, bans and `STAFF_ALLOWED_IPS` then use the visitor's address, and HTTPS is recognised, so
+  cookies are marked secure.
+- The proxy must add the visitor to `X-Forwarded-For` and set `X-Forwarded-Proto` itself, replacing what the visitor
+  sent. For nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;` and
+  `proxy_set_header X-Forwarded-Proto $scheme;`
+- A mistake in the value is reported in `docker compose logs web` and the setting is not applied.
+- Removing the line later does not clear the value from `ost-config.php`; edit it there too.
+
+**Limiting the staff side: `STAFF_ALLOWED_IPS`.** Apache answers "403 Forbidden" on `/scp` to every address that is not
+in the list, before osTicket runs:
+
+```bash
+STAFF_ALLOWED_IPS=10.20.30.0/24,192.0.2.15/32
+```
+
+- `/24` is a whole network (here 10.20.30.0 to 10.20.30.255); `/32`, or no ending, is one address. IPv6 works too.
+- The public site stays open to everyone. So does `/scp/app/`, which holds only scripts and styles the public pages use.
+- **Behind a proxy, set `TRUSTED_PROXIES` first.** Otherwise every visitor has the proxy's address: all of them are
+  refused, or all of them get in if the proxy is in the list.
+- It covers `/scp` only. The API (`/api`) has its own keys, each tied to an address.
+- A mistake in the list closes `/scp` to everyone, and `docker compose logs web` says which entry is wrong.
+- Locked out? Correct or remove the line on the server and run `docker compose up -d`.
+
+**Optional parts: `COMPOSE_FILE`.** The files are separated by `:` and the main one comes first. An install moved with
+`migrate-to-docker.sh` starts with `docker-compose.migrate.yml` instead.
+
+| File to add | What it does | Its settings |
+|---|---|---|
+| `docker-compose.db-port.yml` | Publishes the database, for a tool that connects from the server | `DB_BIND` (`127.0.0.1`), `DB_PORT` (`3306`) |
+| `docker-compose.tls.yml` | HTTPS between the proxy and this server (steps further down) | `TLS_BIND` (every address), `TLS_PORT` (`443`) |
+| `docker-compose.tls-only.yml` | Closes the HTTP port once HTTPS works; goes last | |
+
+```bash
+COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml
 ```
 
 ### Updating an existing Docker install
@@ -49,10 +120,33 @@ names the settings it gets. If you added your own variables to `.env` for the we
   tool or backup job that connects from the server itself, add `docker-compose.db-port.yml`:
   `docker compose -f docker-compose.yml -f docker-compose.db-port.yml up -d` (or set
   `COMPOSE_FILE=docker-compose.yml:docker-compose.db-port.yml` in `.env`). `docker compose exec db ...` needs nothing.
-- `WEB_BIND` in `.env` makes the web port listen on one address only (default: all).
 - Apache logs the path without its query string, and no Referer, so login codes and tokens stay out of the logs.
 - Container logs are kept up to 5 files of 10 MB.
-- After the first install, delete `OST_PASSWD` and `OST_PASSWD2` from `.env`: only the installer needs them.
+- Both containers are read-only: they can write only to their volumes and to in-memory `/tmp` and `/run`, so a flaw
+  in the web app cannot change its code. To change a file in the image, rebuild it (`docker compose up -d --build`).
+- PHP cannot run system commands and opens files only in the app, its config and `/tmp` (`php-docker.ini`).
+- Both containers drop all Linux capabilities except the few their start-up needs.
+- Each container has a memory and process limit, so one of them cannot take the whole server down.
+- After the first install, delete `OST_PASSWD` from `.env`: only the installer needs them.
+
+**HTTPS between the reverse proxy and this server** (optional, TLS 1.3). Put the certificate and key in `certs/`; for a
+self-signed one, with your site's name:
+
+```bash
+mkdir -p certs && openssl req -x509 -newkey rsa:3072 -nodes -days 730 -keyout certs/server.key -out certs/server.crt -subj "/CN=helpdesk.example.com" -addext "subjectAltName=DNS:helpdesk.example.com"
+chmod 600 certs/server.key
+```
+
+1. Add `docker-compose.tls.yml` to `.env`: `COMPOSE_FILE=docker-compose.yml:docker-compose.tls.yml` (a migrated install:
+   `docker-compose.migrate.yml:docker-compose.tls.yml`), then `docker compose up -d`. Port 443 (`TLS_PORT`) now serves
+   HTTPS; the HTTP port keeps working.
+2. Give the proxy a copy of `server.crt` (never the key) and have it connect over HTTPS and verify it. For nginx:
+   `proxy_pass https://SERVER:443;` `proxy_ssl_protocols TLSv1.3;` `proxy_ssl_verify on;`
+   `proxy_ssl_trusted_certificate /path/server.crt;` `proxy_ssl_name helpdesk.example.com;`
+3. When the site works through the proxy, add `:docker-compose.tls-only.yml` at the end of `COMPOSE_FILE` and run
+   `docker compose up -d`. The HTTP port is closed (Docker Compose 2.24.4 or later).
+
+After renewing the certificate, run `docker compose up -d --force-recreate web`.
 
 **Installs moved with `migrate-to-docker.sh`** use `docker-compose.migrate.yml` (their `.env` names it), so the same
 `git pull && docker compose up -d --build` updates them. Keep local changes in `.env` or in an extra file added to

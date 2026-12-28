@@ -36,6 +36,29 @@ database_has_install() {
     '
 }
 
+# Applies the .env settings about addresses, then becomes Apache
+start_apache() {
+    local options=()
+    php /usr/local/lib/osticket/set-trusted-proxies.php "$CONFIG_FILE"
+    export OST_APACHE_PROXIES="" OST_APACHE_STAFF=""
+    if [ -n "${OST_TRUSTED_PROXIES:-}" ] \
+            && OST_APACHE_PROXIES=$(php /usr/local/lib/osticket/check-addresses.php OST_TRUSTED_PROXIES 2>/dev/null); then
+        options+=(-DOstProxy)
+    fi
+    if [ -n "${OST_STAFF_ALLOWED_IPS:-}" ]; then
+        if OST_APACHE_STAFF=$(php /usr/local/lib/osticket/check-addresses.php OST_STAFF_ALLOWED_IPS); then
+            options+=(-DOstStaff)
+            echo "Staff pages (/scp) only from: $OST_APACHE_STAFF"
+        else
+            options+=(-DOstStaffClosed)
+            echo "Staff pages (/scp) are closed to everyone until STAFF_ALLOWED_IPS is corrected in .env"
+        fi
+    fi
+    unset OST_PASSWD OST_DB_PASS
+    echo "Starting Apache..."
+    exec apache2-foreground "${options[@]}"
+}
+
 # 3. Prepare for Installation
 CONFIG_FILE="/var/www/html/include/ost-config.php"
 SAMPLE_FILE="/var/www/html/include/ost-sampleconfig.php"
@@ -70,24 +93,36 @@ MSG
         exec tail -f /dev/null
     fi
 
+    for name in OST_PASSWD OST_DB_PASS; do
+        case "${!name}" in
+            password|'superadmin!')
+                echo "osTicket is not installed: $name in .env is a well known default. Set your own, then run: docker compose up -d"
+                exec tail -f /dev/null ;;
+        esac
+    done
+
     echo "osTicket not installed. Preparing for automatic installation..."
+    [ -f /var/www/html/setup/install.php ] || cp -a /opt/osticket-setup/. /var/www/html/setup/
     
     # Create writable config file from sample
     # cat (not cp) so it writes through the config symlink baked into the image
     cat "$SAMPLE_FILE" > "$CONFIG_FILE"
     chmod 0666 "$CONFIG_FILE"
     
-    # 4. Start Apache in background to handle the install request
-    env -u OST_PASSWD -u OST_DB_PASS apache2-foreground &
-    APACHE_PID=$!
-    
-    # Wait for Apache to be ready to accept the curl request
-    sleep 5
+    # 4. The installer runs on a temporary server that only this container can reach: Apache, which
+    # listens on the published port, starts after the installation
+    runuser -u www-data -- env -u OST_PASSWD -u OST_DB_PASS \
+        php -S 127.0.0.1:8000 -t /var/www/html > /tmp/installer-server.log 2>&1 &
+    INSTALLER_PID=$!
+    for i in {1..30}; do
+        timeout 1s bash -c "echo > /dev/tcp/127.0.0.1/8000" 2>/dev/null && break
+        sleep 1
+    done
     
     # 5. Automatically submit the installer form using URL-encoding for safety
     echo "Submitting installation form..."
     
-    curl -s -X POST http://localhost/setup/install.php \
+    curl -s -X POST http://127.0.0.1:8000/setup/install.php \
         --data-urlencode "s=install" \
         --data-urlencode "name=${OST_NAME:-osTicket Support}" \
         --data-urlencode "helpdesk_url=${OST_HELPDESK_URL:-http://localhost:${WEB_PORT:-8080}/}" \
@@ -118,30 +153,29 @@ MSG
         sleep 2
     done
     
-    if [ $SUCCESS -eq 1 ]; then
-        # Rename setup directory for security
-        if [ -d "/var/www/html/setup" ]; then
-            mv /var/www/html/setup /var/www/html/setup_disabled_$(date +%s)
-            echo "Setup directory secured."
-        fi
+    kill "$INSTALLER_PID" 2>/dev/null || true
+    wait "$INSTALLER_PID" 2>/dev/null || true
 
-        # Lock down config file and ownership post-install
+    if [ $SUCCESS -ne 1 ]; then
         chmod 0644 "$CONFIG_FILE"
-        chown -R www-data:www-data /var/www/html
-    else
-        echo "Installation timed out or failed. Check /tmp/install_response.txt"
+        echo "Installation failed, so the web server was not started. See /tmp/install_response.txt in the container,"
+        echo "fix .env, then run: docker compose up -d --force-recreate web"
+        exec tail -f /dev/null
     fi
+
+    # Remove the installer; a bind-mounted setup/ (docker-compose.dev.yml) is left alone
+    if mountpoint -q /var/www/html/setup; then
+        find /var/www/html/setup -mindepth 1 -delete
+        echo "Setup directory secured."
+    fi
+
+    # Lock down config file and ownership post-install
+    chmod 0644 "$CONFIG_FILE"
+    chown -R www-data:www-data /var/www/html/attachments /var/www/html/images
     
-    # Apache is already running in the background, we must wait on it
-    wait $APACHE_PID
+    start_apache
 else
     echo "osTicket already installed."
-    # every new container gets setup/ back from the image; a bind-mounted tree (docker-compose.dev.yml) is left alone
-    if ! mountpoint -q /var/www/html; then
-        rm -rf /var/www/html/setup /var/www/html/setup_disabled_*
-    fi
-    chown -R www-data:www-data /var/www/html
-    echo "Starting Apache..."
-    unset OST_PASSWD OST_DB_PASS
-    exec apache2-foreground
+    chown -R www-data:www-data /var/www/html/attachments /var/www/html/images
+    start_apache
 fi

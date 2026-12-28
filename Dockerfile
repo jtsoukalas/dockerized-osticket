@@ -45,6 +45,11 @@ COPY apache/zz-osticket-security.conf /etc/apache2/conf-available/zz-osticket-se
 RUN a2enconf zz-osticket-security
 COPY apache/zz-osticket-logs.conf /etc/apache2/conf-available/zz-osticket-logs.conf
 RUN a2enconf zz-osticket-logs
+COPY apache/zz-osticket-uploads.conf /etc/apache2/conf-available/zz-osticket-uploads.conf
+RUN a2enconf zz-osticket-uploads
+RUN a2enmod remoteip
+COPY apache/zz-osticket-access.conf /etc/apache2/conf-available/zz-osticket-access.conf
+RUN a2enconf zz-osticket-access
 
 # Configure Apache to allow .htaccess overrides
 RUN sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/{s/AllowOverride None/AllowOverride All/}' /etc/apache2/apache2.conf
@@ -54,16 +59,21 @@ RUN docker-php-ext-install gettext
 
 # Permissions and entrypoint
 COPY docker-entrypoint.sh /usr/local/bin/
+COPY docker/addresses.php docker/check-addresses.php docker/set-trusted-proxies.php /usr/local/lib/osticket/
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Copy PHP configuration
 COPY php.ini /usr/local/etc/php/
+COPY php-docker.ini /usr/local/etc/php/conf.d/zz-osticket.ini
 
 # Bake osTicket into the image (dev overrides this with a bind mount, see docker-compose.dev.yml)
 COPY --chown=www-data:www-data osTicket/upload/ /var/www/html/
 
 # The bundled images, to refresh the volume mounted over images/ (see docker-entrypoint.sh)
 RUN cp -a /var/www/html/images /opt/osticket-images
+
+# The installer is kept out of the web root; docker-entrypoint.sh copies it in only to install
+RUN mv /var/www/html/setup /opt/osticket-setup && mkdir /var/www/html/setup
 
 # Keep ost-config.php on a volume so the install survives container recreation
 RUN mkdir -p /var/osticket-config \
